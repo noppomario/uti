@@ -1,4 +1,4 @@
-//! Selection and keys of the special item palette (no GTK types)
+//! Selection and keys of the item palette (no GTK types)
 
 use super::list::Key;
 

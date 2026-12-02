@@ -44,13 +44,19 @@ impl PowerAction {
     pub const ALL: [PowerAction; 5] =
         [Self::Lock, Self::Suspend, Self::LogOut, Self::Restart, Self::PowerOff];
 
+    /// Name in the main window's language.
     pub fn label(self) -> &'static str {
+        crate::i18n::t(self.key())
+    }
+
+    /// Translation key of its name.
+    pub fn key(self) -> &'static str {
         match self {
-            Self::Lock => "Lock",
-            Self::Suspend => "Suspend",
-            Self::LogOut => "Log Out",
-            Self::Restart => "Restart",
-            Self::PowerOff => "Power Off",
+            Self::Lock => "main.power.lock",
+            Self::Suspend => "main.power.suspend",
+            Self::LogOut => "main.power.logOut",
+            Self::Restart => "main.power.restart",
+            Self::PowerOff => "main.power.powerOff",
         }
     }
 
@@ -141,5 +147,6 @@ mod tests {
     #[test]
     fn every_action_has_a_label_and_an_icon() {
         assert!(PowerAction::ALL.iter().all(|a| !a.label().is_empty() && !a.icons().is_empty()));
+        crate::i18n::tests::assert_translated(PowerAction::ALL.map(PowerAction::key));
     }
 }

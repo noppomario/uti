@@ -65,21 +65,15 @@
       "description": "スニペット設定ファイルをエディタで開く"
     },
     "manager": {
-      "add": "スニペットを追加",
-      "empty": "スニペットはまだありません",
-      "moveUp": "上へ移動",
-      "moveDown": "下へ移動",
-      "delete": "削除",
       "editTitle": "スニペットを編集",
       "newTitle": "新しいスニペット",
-      "label": "ラベル（省略可）",
-      "value": "テキスト",
-      "save": "保存"
-    }
+      "label": "ラベル（省略可）"
+    },
+    "hint": "スニペットはポップアップで右クリック（または F2）して編集できます"
   },
   "launcher": {
     "palette": {
-      "label": "特殊項目を追加",
+      "label": "項目を追加",
       "description": "ランチャーの横にパレットを開き、項目をドラッグして追加します"
     },
     "openConfig": {
@@ -134,7 +128,16 @@
       "delete": "削除",
       "cancel": "キャンセル",
       "deleteFolder": "「{name}」を削除しますか？",
-      "deleteFolderBody": "中の {count} 項目も削除されます。"
+      "deleteFolderBody": "中の {count} 項目も削除されます。",
+      "hintKeys": "↵ 保存　Esc 取消",
+      "hintMultiline": "Ctrl+↵ 保存　Esc 取消"
+    },
+    "reset": {
+      "label": "既定に戻す",
+      "description": "ランチャーの項目をすべて既定の項目に置き換えます",
+      "confirm": "ランチャーを既定に戻しますか？",
+      "confirmBody": "ランチャーの項目はすべて既定の項目に置き換わります。元に戻せません。",
+      "button": "既定に戻す"
     }
   },
   "advanced": {
@@ -153,5 +156,100 @@
       "description": "プロジェクトリポジトリをブラウザで開く"
     }
   },
-  "windowTitle": "uti 設定"
+  "windowTitle": "uti 設定",
+  "main": {
+    "tabs": {
+      "clipboard": "クリップボード",
+      "snippets": "スニペット",
+      "launcher": "ランチャー"
+    },
+    "search": {
+      "clipboard": "履歴を検索",
+      "snippets": "スニペットを検索",
+      "launcher": "アプリを検索"
+    },
+    "hints": {
+      "clipboard": "<b>↵</b> コピー   <b>1–9</b> 選択   <b>S</b> スニペットに追加",
+      "snippets": "<b>↵</b> コピー   <b>1–9</b> 選択   <b>F2</b> 編集   <b>Del</b> 削除",
+      "launcher": "<b>↵</b> 起動   <b>→</b> 開く   <b>F2</b> 編集   <b>Del</b> 削除",
+      "cascade": "<b>↵</b> 起動   <b>→</b> 開く   <b>←</b> 戻る   <b>F2</b> 編集",
+      "palette": "<b>↵</b> 追加   <b>←→</b> カテゴリ   <b>Esc</b> 閉じる"
+    },
+    "empty": {
+      "clipboard": "クリップボードの履歴はありません",
+      "clipboardBody": "コピーしたテキストがここに表示されます",
+      "snippets": "スニペットはありません",
+      "snippetsBody": "クリップボードの項目を右クリックするか S キーで追加します",
+      "launcher": "アプリはありません"
+    },
+    "more": "メニュー (Menu)",
+    "pin": "常に手前に表示",
+    "menu": {
+      "addToSnippets": "スニペットに追加",
+      "deleteFromHistory": "履歴から削除",
+      "edit": "編集…",
+      "newSnippet": "新しいスニペット…",
+      "moveUp": "上へ移動",
+      "moveDown": "下へ移動",
+      "delete": "削除",
+      "addFolder": "フォルダを追加…",
+      "addSeparator": "区切り線を追加",
+      "addCommand": "コマンドを追加…",
+      "addFile": "ファイルを追加…",
+      "addDirectory": "フォルダへのリンクを追加…",
+      "addUrl": "URL を追加…",
+      "allItems": "すべての項目…",
+      "addToLauncher": "ランチャーに追加",
+      "openFolder": "フォルダを開く",
+      "copyPath": "パスをコピー",
+      "removeFromHistory": "履歴から削除",
+      "fixConfig": "launcher.json にエラーがあります…"
+    },
+    "rows": {
+      "empty": "（空）",
+      "noRecent": "最近のファイルはありません",
+      "openThisFolder": "このフォルダを開く",
+      "more": "他 {n} 件…",
+      "recentFiles": "最近のファイル",
+      "applications": "アプリケーション",
+      "power": "電源"
+    },
+    "palette": {
+      "title": "項目を追加",
+      "hint": "ランチャーへドラッグして追加（Enter でも可）",
+      "close": "閉じる (Esc)",
+      "newFolder": "新しいフォルダ",
+      "separator": "区切り線",
+      "home": "ホーム",
+      "trash": "ゴミ箱",
+      "categories": {
+        "basic": "基本",
+        "applications": "アプリケーション",
+        "power": "電源とセッション",
+        "settings": "GNOME 設定",
+        "places": "場所"
+      }
+    },
+    "apps": {
+      "utility": "アクセサリ",
+      "education": "教育",
+      "game": "ゲーム",
+      "graphics": "グラフィックス",
+      "network": "インターネット",
+      "office": "オフィス",
+      "development": "開発",
+      "science": "科学",
+      "settings": "設定",
+      "audioVideo": "サウンドとビデオ",
+      "system": "システムツール",
+      "other": "その他"
+    },
+    "power": {
+      "lock": "ロック",
+      "suspend": "サスペンド",
+      "logOut": "ログアウト",
+      "restart": "再起動",
+      "powerOff": "電源オフ"
+    }
+  }
 }

@@ -1,5 +1,6 @@
-//! Items of the special item palette, by category (no GIO types)
+//! Items of the item palette, by category (no GIO types)
 
+use crate::i18n::t;
 use std::path::Path;
 
 use super::apps::{self, AppMeta};
@@ -24,13 +25,19 @@ impl PaletteCategory {
     pub const ALL: [PaletteCategory; 5] =
         [Self::Basic, Self::Applications, Self::Places, Self::Power, Self::Settings];
 
+    /// Name in the main window's language.
     pub fn label(self) -> &'static str {
+        crate::i18n::t(self.key())
+    }
+
+    /// Translation key of its name.
+    pub fn key(self) -> &'static str {
         match self {
-            Self::Basic => "Basic",
-            Self::Applications => "Applications",
-            Self::Power => "Power and Session",
-            Self::Settings => "GNOME Settings",
-            Self::Places => "Places",
+            Self::Basic => "main.palette.categories.basic",
+            Self::Applications => "main.palette.categories.applications",
+            Self::Power => "main.palette.categories.power",
+            Self::Settings => "main.palette.categories.settings",
+            Self::Places => "main.palette.categories.places",
         }
     }
 
@@ -66,8 +73,9 @@ fn directory(path: &str, name: Option<&str>) -> NodeKind {
 /// Home, the user directories, bookmarks (not already listed), the trash
 /// and recent files; paths under home saved with `~`.
 fn places_items(p: &Places) -> Vec<PaletteItem> {
+    let (home_name, trash) = (t("main.palette.home"), t("main.palette.trash"));
     let home = Path::new(&p.home);
-    let mut out = vec![item("Home", &["user-home"], directory("~", Some("Home")))];
+    let mut out = vec![item(home_name, &["user-home"], directory("~", Some(home_name)))];
     for (dir, path) in &p.user {
         let saved = places::contract(path, home);
         out.push(item(&places::base_name(path), dir.icons(), directory(&saved, None)));
@@ -80,9 +88,9 @@ fn places_items(p: &Places) -> Vec<PaletteItem> {
         let saved = places::contract(&b.path, home);
         out.push(item(&name, &["folder"], directory(&saved, b.label.as_deref())));
     }
-    out.push(item("Trash", &["user-trash"], directory("trash:///", Some("Trash"))));
+    out.push(item(trash, &["user-trash"], directory("trash:///", Some(trash))));
     out.push(item(
-        "Recent Files",
+        t("main.rows.recentFiles"),
         &["document-open-recent-symbolic"],
         NodeKind::Recent { name: None },
     ));
@@ -144,18 +152,18 @@ pub fn items(
         PaletteCategory::Places => places_items(places),
         PaletteCategory::Basic => vec![
             item(
-                "New Folder",
+                t("main.palette.newFolder"),
                 &["folder"],
                 NodeKind::Folder {
-                    name: "New Folder".to_string(),
+                    name: t("main.palette.newFolder").to_string(),
                     children: Vec::new(),
                 },
             ),
-            item("Separator", &["list-remove-symbolic"], NodeKind::Separator),
+            item(t("main.palette.separator"), &["list-remove-symbolic"], NodeKind::Separator),
         ],
         PaletteCategory::Applications => {
             let all = item(
-                "Applications",
+                t("main.rows.applications"),
                 &["view-app-grid-symbolic"],
                 NodeKind::Apps {
                     name: None,
@@ -176,7 +184,7 @@ pub fn items(
         },
         PaletteCategory::Power => {
             let all = item(
-                "Power",
+                t("main.rows.power"),
                 &["system-shutdown-symbolic"],
                 NodeKind::Power {
                     name: None,

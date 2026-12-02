@@ -1,6 +1,7 @@
 //! Rows of the launcher levels: tree nodes, generated rows and recent files
 //! (no GTK)
 
+use crate::i18n::t;
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::Path;
@@ -298,15 +299,17 @@ impl<'a> Sources<'a> {
                 return Some(named(name, || places::base_name(path)));
             },
             NodeKind::Url { url, name, .. } => return Some(named(name, || external::host(url))),
-            NodeKind::Recent { name } => name.as_deref().unwrap_or("Recent Files"),
+            NodeKind::Recent { name } => {
+                name.as_deref().unwrap_or_else(|| t("main.rows.recentFiles"))
+            },
             NodeKind::Folder { name, .. } => name,
             NodeKind::Command(c) => &c.name,
             NodeKind::Apps { name, category } => name
                 .as_deref()
-                .unwrap_or_else(|| category.map_or("Applications", Category::label)),
-            NodeKind::Power { name, action } => {
-                name.as_deref().unwrap_or_else(|| action.map_or("Power", PowerAction::label))
-            },
+                .unwrap_or_else(|| category.map_or(t("main.rows.applications"), Category::label)),
+            NodeKind::Power { name, action } => name
+                .as_deref()
+                .unwrap_or_else(|| action.map_or(t("main.rows.power"), PowerAction::label)),
             NodeKind::App {
                 name: Some(name), ..
             } if self.app_at(path).is_some() => name,

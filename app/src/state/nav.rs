@@ -21,7 +21,7 @@ pub enum Focus {
     Pin,
     /// A row's context menu is open; it handles its own keys.
     Menu,
-    /// The special item palette, which never takes GTK focus either.
+    /// The item palette, which never takes GTK focus either.
     Palette,
 }
 
@@ -79,7 +79,7 @@ pub struct Nav {
     lists: HashMap<Tab, ListState>,
     /// Launcher levels; the root is the Launcher tab's list.
     tree: Tree,
-    /// The special item palette, while open (Launcher tab only).
+    /// The item palette, while open (Launcher tab only).
     palette: Option<Palette>,
 }
 

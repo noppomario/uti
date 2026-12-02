@@ -65,22 +65,16 @@
       "description": "Open snippets configuration file in default editor"
     },
     "manager": {
-      "add": "Add Snippet",
-      "empty": "No snippets yet",
-      "moveUp": "Move Up",
-      "moveDown": "Move Down",
-      "delete": "Delete",
       "editTitle": "Edit Snippet",
       "newTitle": "New Snippet",
-      "label": "Label (optional)",
-      "value": "Text",
-      "save": "Save"
-    }
+      "label": "Label (optional)"
+    },
+    "hint": "Right-click a snippet in the popup (or press F2) to edit it"
   },
   "launcher": {
     "palette": {
-      "label": "Add Special Items",
-      "description": "Open the palette beside the launcher and drag items onto it"
+      "label": "Add Items",
+      "description": "Open the item palette beside the launcher and drag items onto it"
     },
     "openConfig": {
       "label": "Edit launcher.json",
@@ -134,7 +128,16 @@
       "delete": "Delete",
       "cancel": "Cancel",
       "deleteFolder": "Delete “{name}”?",
-      "deleteFolderBody": "The {count} items in it are deleted too."
+      "deleteFolderBody": "The {count} items in it are deleted too.",
+      "hintKeys": "↵ Save   Esc Cancel",
+      "hintMultiline": "Ctrl+↵ Save   Esc Cancel"
+    },
+    "reset": {
+      "label": "Reset to Default",
+      "description": "Replace all launcher items with the default ones",
+      "confirm": "Reset the launcher?",
+      "confirmBody": "All launcher items are replaced with the default ones. This cannot be undone.",
+      "button": "Reset"
     }
   },
   "advanced": {
@@ -153,5 +156,100 @@
       "description": "Open project repository in browser"
     }
   },
-  "windowTitle": "uti Settings"
+  "windowTitle": "uti Settings",
+  "main": {
+    "tabs": {
+      "clipboard": "Clipboard",
+      "snippets": "Snippets",
+      "launcher": "Launcher"
+    },
+    "search": {
+      "clipboard": "Search history",
+      "snippets": "Search snippets",
+      "launcher": "Search apps"
+    },
+    "hints": {
+      "clipboard": "<b>↵</b> Copy   <b>1–9</b> Pick   <b>S</b> Add to Snippets",
+      "snippets": "<b>↵</b> Copy   <b>1–9</b> Pick   <b>F2</b> Edit   <b>Del</b> Delete",
+      "launcher": "<b>↵</b> Launch   <b>→</b> Open   <b>F2</b> Edit   <b>Del</b> Delete",
+      "cascade": "<b>↵</b> Launch   <b>→</b> Open   <b>←</b> Back   <b>F2</b> Edit",
+      "palette": "<b>↵</b> Add   <b>←→</b> Category   <b>Esc</b> Close"
+    },
+    "empty": {
+      "clipboard": "No Clipboard History",
+      "clipboardBody": "Copied text appears here",
+      "snippets": "No Snippets",
+      "snippetsBody": "Right-click a clipboard item or press S to add it",
+      "launcher": "No Apps"
+    },
+    "more": "More (Menu)",
+    "pin": "Keep on Top",
+    "menu": {
+      "addToSnippets": "Add to Snippets",
+      "deleteFromHistory": "Delete from History",
+      "edit": "Edit…",
+      "newSnippet": "New Snippet…",
+      "moveUp": "Move Up",
+      "moveDown": "Move Down",
+      "delete": "Delete",
+      "addFolder": "Add Folder…",
+      "addSeparator": "Add Separator",
+      "addCommand": "Add Command…",
+      "addFile": "Add File…",
+      "addDirectory": "Add Folder Link…",
+      "addUrl": "Add URL…",
+      "allItems": "All Items…",
+      "addToLauncher": "Add to Launcher",
+      "openFolder": "Open Folder",
+      "copyPath": "Copy Path",
+      "removeFromHistory": "Remove from History",
+      "fixConfig": "launcher.json Has Errors…"
+    },
+    "rows": {
+      "empty": "Empty",
+      "noRecent": "No recent files",
+      "openThisFolder": "Open This Folder",
+      "more": "{n} More…",
+      "recentFiles": "Recent Files",
+      "applications": "Applications",
+      "power": "Power"
+    },
+    "palette": {
+      "title": "Add Items",
+      "hint": "Drag onto the launcher (or press Enter)",
+      "close": "Close (Esc)",
+      "newFolder": "New Folder",
+      "separator": "Separator",
+      "home": "Home",
+      "trash": "Trash",
+      "categories": {
+        "basic": "Basic",
+        "applications": "Applications",
+        "power": "Power and Session",
+        "settings": "GNOME Settings",
+        "places": "Places"
+      }
+    },
+    "apps": {
+      "utility": "Accessories",
+      "education": "Education",
+      "game": "Games",
+      "graphics": "Graphics",
+      "network": "Internet",
+      "office": "Office",
+      "development": "Programming",
+      "science": "Science",
+      "settings": "Settings",
+      "audioVideo": "Sound and Video",
+      "system": "System Tools",
+      "other": "Other"
+    },
+    "power": {
+      "lock": "Lock",
+      "suspend": "Suspend",
+      "logOut": "Log Out",
+      "restart": "Restart",
+      "powerOff": "Power Off"
+    }
+  }
 }

@@ -172,26 +172,51 @@ popover.uti-cascade > contents {
 popover.uti-cascade .navigation-sidebar {
   padding: 0;
 }
-/* The special item palette (ADR-040): tabs above, a hint below. */
+/* The item palette (ADR-040): title, tabs and category above, a hint
+ * below. */
 popover.uti-palette > contents {
-  min-width: 240px;
   padding: 0;
 }
+.uti-palette-heading {
+  padding: 6px 6px 2px 12px;
+}
 .uti-palette-tabs {
-  padding: 4px 8px 4px 4px;
-  border-bottom: 1px solid alpha(currentColor, 0.15);
+  padding: 2px 8px 6px;
 }
 .uti-palette-tabs > togglebutton {
-  min-width: 24px;
-  min-height: 24px;
+  min-width: 28px;
+  min-height: 28px;
   padding: 2px 4px;
 }
+.uti-palette-category {
+  padding: 6px 12px 2px;
+  border-top: 1px solid alpha(currentColor, 0.15);
+}
 .uti-palette .navigation-sidebar {
-  padding: 4px 0;
+  padding: 2px 0 6px;
 }
 .uti-palette-footer {
-  padding: 2px 4px 2px 12px;
+  padding: 6px 12px;
   border-top: 1px solid alpha(currentColor, 0.15);
+}
+window.density-minimal .uti-palette-tabs > togglebutton {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0 2px;
+}
+
+/* The item editor (ADR-043): a small form beside the popup. */
+popover.uti-editor > contents {
+  padding: 0;
+}
+.uti-editor-body {
+  padding: 12px;
+}
+.uti-editor-text {
+  border-radius: 12px;
+}
+window.density-minimal .uti-editor-body {
+  padding: 8px;
 }
 
 /* Key hints under the list. */

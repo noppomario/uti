@@ -72,21 +72,27 @@ impl Category {
         app.categories.iter().find_map(|c| Self::parse(c)).unwrap_or(Self::Other)
     }
 
-    /// Menu name, as in GNOME's classic menus.
+    /// Menu name, as in GNOME's classic menus, in the main window's
+    /// language.
     pub fn label(self) -> &'static str {
+        crate::i18n::t(self.key())
+    }
+
+    /// Translation key of its name.
+    pub fn key(self) -> &'static str {
         match self {
-            Self::Utility => "Accessories",
-            Self::Education => "Education",
-            Self::Game => "Games",
-            Self::Graphics => "Graphics",
-            Self::Network => "Internet",
-            Self::Office => "Office",
-            Self::Development => "Programming",
-            Self::Science => "Science",
-            Self::Settings => "Settings",
-            Self::AudioVideo => "Sound and Video",
-            Self::System => "System Tools",
-            Self::Other => "Other",
+            Self::Utility => "main.apps.utility",
+            Self::Education => "main.apps.education",
+            Self::Game => "main.apps.game",
+            Self::Graphics => "main.apps.graphics",
+            Self::Network => "main.apps.network",
+            Self::Office => "main.apps.office",
+            Self::Development => "main.apps.development",
+            Self::Science => "main.apps.science",
+            Self::Settings => "main.apps.settings",
+            Self::AudioVideo => "main.apps.audioVideo",
+            Self::System => "main.apps.system",
+            Self::Other => "main.apps.other",
         }
     }
 

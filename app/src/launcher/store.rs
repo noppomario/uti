@@ -102,6 +102,25 @@ impl LauncherFile {
     }
 }
 
+impl LauncherFile {
+    /// Replaces the file with the default tree (also when it fails to
+    /// parse).
+    pub fn reset(&mut self, path: &Path) -> Result<(), EditError> {
+        *self = Self {
+            nodes: Vec::new(),
+            error: None,
+            extra: Map::new(),
+            // As read now: the edit below must not read it again.
+            on_disk: std::fs::read_to_string(path).ok(),
+        };
+        self.edit(path, |nodes| {
+            *nodes = super::default_tree();
+            true
+        })
+        .map(|_| ())
+    }
+}
+
 /// Why an edit was not saved.
 #[derive(Debug)]
 pub enum EditError {
@@ -220,6 +239,18 @@ mod tests {
         assert!(matches!(f.edit(&path, push_separator), Err(EditError::Invalid(_))));
         assert!(!f.editable());
         assert!(!f.reload_if_changed(&path), "unchanged since");
+    }
+
+    #[test]
+    fn reset_writes_the_default_tree_even_over_an_invalid_file() {
+        let dir = TempDir::new().unwrap();
+        let path = file(&dir, Some(r#"{ not json, "future": 1"#));
+        let mut f = LauncherFile::load(&path);
+        f.reset(&path).unwrap();
+        assert!(f.editable());
+        let items = saved(&path)["items"].as_array().unwrap().clone();
+        assert_eq!(items.len(), crate::launcher::default_tree().len());
+        assert!(!f.reload_if_changed(&path), "the written file is known");
     }
 
     #[test]
