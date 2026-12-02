@@ -1,15 +1,32 @@
-// Editing the launcher from its context menus (ADR-038): checks launcher.json
-// and the rows after each edit. Fixture rows as in launcher.js (0 Files,
-// 1 Dev/, 2 Office/, 3 ---, 4 Settings, 5 ---, 6 Applications, ...).
+// Editing the launcher from its context menus (ADR-038) and the item
+// editor beside the popup (ADR-043): checks launcher.json and the rows after
+// each edit. Menu entries are picked by action, not label. Fixture rows as
+// in launcher.js (0 Files, 1 Dev/, 2 Office/, 3 ---, 4 Settings, 5 ---,
+// 6 Applications, ...).
 
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {check, finish, Input, Keys, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {
+    centerOf,
+    check,
+    finish,
+    Input,
+    Keys,
+    menuActions,
+    pick as pickAt,
+    rowCenter,
+    showLauncher,
+    sleep,
+    snapshot,
+    state,
+    waitFor,
+} from './lib.js';
 
-const ORIGIN = [200, 150];
+// Room on the left for the editor.
+const ORIGIN = [600, 150];
 const work = GLib.getenv('E2E_WORK');
 const CONFIG = `${work}/config/uti/launcher.json`;
 const input = new Input();
+const ADD = ['add-folder', 'add-separator', 'add-command', 'add-file', 'add-directory', 'add-url', 'all-items'];
 
 function read(path) {
     const [, bytes] = GLib.file_get_contents(path);
@@ -18,42 +35,22 @@ function read(path) {
 
 const items = () => JSON.parse(read(CONFIG)).items;
 const texts = (depth = 0) => state().levels[depth]?.texts ?? [];
+const editor = () => state().editor;
+const pick = action => pickAt(input, ORIGIN, action);
 
-/** Right-clicks row `index` of level `depth`; the menu's labels. */
+/** Right-clicks row `index` of level `depth`; the menu's actions. */
 function menuAt(depth, index) {
     input.glide(...rowCenter(state(), ORIGIN, depth, index), 60);
     input.rightClick();
     waitFor(() => state().menu);
-    return state().menuItems.map(i => i.label);
+    return menuActions();
 }
 
-/** Clicks the shown menu entry `label`; false when there is none. */
-function pick(label) {
-    const item = state().menuItems.find(i => i.label === label);
-    if (!item) return false;
-    const [x, y, w, h] = item.rect;
-    input.glide(ORIGIN[0] + x + w / 2, ORIGIN[1] + y + h / 2, 60);
+/** Clicks field `name` of the editor. */
+function clickField(name) {
+    input.glide(...centerOf(ORIGIN, editor().fields[name].rect), 60);
     input.click();
-    sleep(400);
-    return true;
-}
-
-/** Copies the last debug snapshot (taken when the settings window opened). */
-function keepSnapshot(name) {
-    sleep(900);
-    Gio.File.new_for_path(`${work}/last.png`).copy(
-        Gio.File.new_for_path(`${work}/${name}.png`),
-        Gio.FileCopyFlags.OVERWRITE,
-        null,
-        null,
-    );
-}
-
-/** Gives the popup keyboard focus again (after the settings window). */
-function focusPopup() {
-    input.glide(ORIGIN[0] + 190, ORIGIN[1] + 12, 60);
-    input.click();
-    sleep(300);
+    sleep(200);
 }
 
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
@@ -66,30 +63,26 @@ input.key(Keys.Left);
 s = state();
 check(s.pinned && s.levels[0].more === 11, 'pinned rows show their more buttons');
 
-// New > Separator goes before the row.
-let labels = menuAt(0, 4);
+// Add Separator goes before the row; no submenu.
+let actions = menuAt(0, 4);
 check(
-    ['Edit…', 'New', 'Move Up', 'Move Down', 'Delete'].every(l => labels.includes(l)),
-    `a node's menu: ${labels.join(', ')}`,
+    actions.join() === ['edit', ...ADD, 'move-up', 'move-down', 'delete'].join(),
+    `a node's menu lists the add items: ${actions.join(', ')}`,
 );
+check(state().menuItems.find(i => i.action === 'all-items')?.sensitive, 'All Items… is offered');
 snapshot('edit-menu');
-check(pick('New'), 'New opens its submenu');
-labels = state().menuItems.map(i => i.label);
-check(labels.includes('Folder…') && labels.includes('Separator'), `New lists the kinds: ${labels.join(', ')}`);
-check(state().menuItems.find(i => i.label === 'Special Item…')?.sensitive, 'Special Item… is offered');
-snapshot('edit-new');
-pick('Separator');
+pick('add-separator');
 check(items()[4].type === 'separator' && items()[5].name === 'Settings', 'a separator is saved before Settings');
 check(texts()[4] === '' && texts()[5] === 'Settings', 'and shown there');
 check(items().every(i => typeof i.id === 'string' && i.id.length > 0), 'every item is saved with its id');
 
 // Move Up, then delete the new separator (no Edit on separators).
 menuAt(0, 5);
-pick('Move Up');
+pick('move-up');
 check(items()[4].name === 'Settings' && texts()[4] === 'Settings', 'Move Up swaps Settings and the separator');
-labels = menuAt(0, 5);
-check(!labels.includes('Edit…'), 'a separator has no Edit');
-pick('Delete');
+actions = menuAt(0, 5);
+check(!actions.includes('edit'), 'a separator has no Edit');
+pick('delete');
 check(items().length === 13 && texts()[5] === '', 'Delete removes the separator');
 
 // Inside a level: the level stays open after the edit.
@@ -98,7 +91,7 @@ input.click();
 sleep(300);
 menuAt(1, 0);
 snapshot('edit-level-menu');
-pick('Move Down');
+pick('move-down');
 s = state();
 check(items()[1].children[1].name === 'Terminal', 'Move Down inside Dev is saved');
 check(s.levels.length === 2 && s.levels[1].texts[1] === 'Terminal', 'Dev stays open, showing the move');
@@ -112,9 +105,9 @@ const programming = texts(1).indexOf('Programming');
 input.glide(...rowCenter(state(), ORIGIN, 1, programming), 60);
 input.click();
 sleep(300);
-labels = menuAt(2, texts(2).indexOf('E2E Editor'));
-check(labels.join() === 'Add to Launcher', 'a generated app offers Add to Launcher');
-pick('Add to Launcher');
+actions = menuAt(2, texts(2).indexOf('E2E Editor'));
+check(actions.join() === 'add-to-launcher', 'a generated app offers Add to Launcher');
+pick('add-to-launcher');
 check(
     items()[6].type === 'app' && items()[6].desktopId === 'uti-e2e-editor.desktop' && items()[7].type === 'apps',
     'the app is saved before Applications',
@@ -124,46 +117,83 @@ check(
 input.key(Keys.Escape);
 input.key(Keys.Escape);
 menuAt(0, 2);
-pick('Delete');
+pick('delete');
 sleep(400);
 check(items()[2].name === 'Office', 'the folder stays until confirmed');
 input.key(Keys.Enter);
 sleep(400);
 check(!items().some(i => i.name === 'Office') && !texts().includes('Office'), 'confirming deletes the folder');
 
-// F2 edits the selected row in Settings; Enter saves.
+// F2 opens the editor beside the popup; Enter saves.
 input.glide(...rowCenter(state(), ORIGIN, 0, 0), 60);
 input.key(Keys.F2);
-check(waitFor(() => state().editor === 'Edit Command'), 'F2 opens the command in the editor');
-keepSnapshot('edit-editor');
+check(waitFor(() => editor()?.name === 'edit-command'), 'F2 opens the command in the editor');
+let e = editor();
+check(e.fields.name.focus && e.fields.name.text === 'Files', `the name has the focus: ${JSON.stringify(e.fields.name)}`);
+check(e.fields.history.text !== '' && e.fields.historyValue.text.endsWith('files.xbel'), 'the history is shown');
+check(state().visible && state().levels[0].texts[0] === 'Files', 'the popup stays');
+snapshot('edit-editor');
 input.key(Keys.BackSpace);
 input.type('Docs');
 input.key(Keys.Enter);
 check(waitFor(() => items()[0].name === 'Docs'), 'the new name is saved');
 check(items()[0].historySource?.path?.endsWith('files.xbel'), 'unchanged fields are kept');
-check(texts()[0] === 'Docs', 'and shown');
+check(texts()[0] === 'Docs' && editor() === null, 'shown, and the editor is closed');
 
-// New > Folder… in the empty space below the rows: appended.
-focusPopup();
+// Esc cancels; an invalid URL cannot be saved.
+menuAt(0, 1);
+pick('add-url');
+check(waitFor(() => editor()?.name === 'new-url'), 'Add URL… opens a new link editor');
+check(!editor().valid, 'an empty link cannot be saved');
+input.type('example');
+input.key(Keys.Enter);
+sleep(300);
+check(editor()?.name === 'new-url' && !editor().valid, 'Enter does not save a link without a scheme');
+snapshot('edit-url-invalid');
+input.key(Keys.Escape);
+check(waitFor(() => editor() === null), 'Esc closes the editor');
+check(items().length === 13, 'nothing is saved');
+const before = state().levels[0].selected;
+input.key(Keys.Up);
+check(state().levels[0].selected === before - 1, `keys are back in the popup: ${before} -> ${state().levels[0].selected}`);
+
+// Unpinned: click into a field and on Save; the popup stays.
+for (let i = 0; i < 30 && state().focus !== 'Search'; i++) input.key(Keys.Up);
+input.key(Keys.Right);
+input.key(Keys.Enter);
+input.key(Keys.Left);
+check(!state().pinned, 'unpinned');
+menuAt(0, 1);
+pick('add-command');
+check(waitFor(() => editor()?.name === 'new-command'), 'Add Command… opens a new command editor');
+clickField('command');
+input.type('true');
+clickField('name');
+input.type('Tool');
+check(editor()?.valid && state().visible, 'typed into clicked fields, the popup stays');
+snapshot('edit-new-command');
+input.glide(...centerOf(ORIGIN, editor().save), 60);
+input.click();
+check(waitFor(() => items()[1].name === 'Tool' && items()[1].command === 'true'), 'Save adds the command before Dev');
+check(state().visible && editor() === null, 'the popup stays, the editor closes');
+
+// Add Folder… in the empty space below the rows: appended.
 const [, lastY, , lastH] = state().levels[0].rows.at(-1);
 input.glide(ORIGIN[0] + 150, ORIGIN[1] + lastY + lastH + 24, 60);
 input.rightClick();
 waitFor(() => state().menu);
-check(state().menuItems.map(i => i.label).join() === 'New', 'the empty space offers New');
-pick('New');
-sleep(300); // the popup grows to the submenu after its slide
-snapshot('edit-empty-new');
-pick('Folder…');
-check(waitFor(() => state().editor === 'New Folder'), 'Folder… opens a new folder editor');
+check(menuActions().join() === ADD.join(), `the empty space offers the add items: ${menuActions().join()}`);
+snapshot('edit-empty-menu');
+pick('add-folder');
+check(waitFor(() => editor()?.name === 'new-folder'), 'Add Folder… opens a new folder editor');
 input.type('Web');
 input.key(Keys.Enter);
 check(waitFor(() => items().at(-1).name === 'Web'), 'the folder is saved at the end');
 
 // A broken file is not edited.
-focusPopup();
 GLib.file_set_contents(CONFIG, '{ broken');
-labels = menuAt(0, 0);
-check(labels.join() === 'launcher.json Has Errors…', 'a broken file only offers to fix it');
+actions = menuAt(0, 0);
+check(actions.join() === 'fix-config', 'a broken file only offers to fix it');
 input.key(Keys.Escape);
 check(read(CONFIG) === '{ broken', 'and is left as it is');
 

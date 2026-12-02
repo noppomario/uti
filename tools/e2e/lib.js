@@ -25,6 +25,7 @@ export const Keys = {
     Delete: 0xffff,
     F2: 0xffbf,
     Menu: 0xff67,
+    Control: 0xffe3,
 };
 
 const work = GLib.getenv('E2E_WORK');
@@ -147,6 +148,13 @@ export class Input {
         sleep(120);
     }
 
+    /** Presses `keys` together (`Keys.Control, Keys.Enter`). */
+    chord(...keys) {
+        for (const k of keys) this._rd('NotifyKeyboardKeysym', new GLib.Variant('(ub)', [k, true]));
+        for (const k of keys.reverse()) this._rd('NotifyKeyboardKeysym', new GLib.Variant('(ub)', [k, false]));
+        sleep(120);
+    }
+
     type(text) {
         for (const ch of text) this.key(ch.codePointAt(0));
     }
@@ -248,6 +256,30 @@ export function startDragSource(input, items) {
 export function check(ok, what) {
     print(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
     if (!ok) failures.push(what);
+}
+
+/**
+ * Clicks the shown menu entry with GAction `action` (`edit`, `add-folder`;
+ * language independent); false when there is none.
+ */
+export function pick(input, origin, action) {
+    const item = state().menuItems.find(i => i.action === action);
+    if (!item) return false;
+    const [x, y, w, h] = item.rect;
+    input.glide(origin[0] + x + w / 2, origin[1] + y + h / 2, 60);
+    input.click();
+    sleep(400);
+    return true;
+}
+
+/** Actions of the shown menu's entries. */
+export function menuActions() {
+    return state().menuItems.map(i => i.action);
+}
+
+/** Center of a rectangle in window coordinates, in global pixels. */
+export function centerOf(origin, [x, y, w, h]) {
+    return [origin[0] + x + w / 2, origin[1] + y + h / 2];
 }
 
 /** Saves a PNG of the window and its open levels to target/e2e/<name>.png. */
