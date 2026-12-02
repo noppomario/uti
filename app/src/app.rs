@@ -17,6 +17,7 @@ use gtk::{gdk, gio, glib};
 use crate::clipboard::ClipboardStore;
 use crate::config::AppConfig;
 use crate::dbus;
+use crate::editor::{self, EditorEvent, EditorUi, Saved};
 use crate::launcher::apps::{AppMeta, Category};
 use crate::launcher::edit::{self, Anchor, Place};
 use crate::launcher::entry::{self, Entry, Opener, Sources};
@@ -31,13 +32,14 @@ use crate::launcher::{get_launcher_config_path, LauncherFile, LauncherNode, Node
 use crate::settings;
 use crate::snippets::{load_snippets, save_snippets, SnippetsStore};
 use crate::state::drop::{self, Hit, Spot};
+use crate::state::editor::{EditTarget, NewNode};
 use crate::state::launcher::{match_command, rank, SearchText};
 use crate::state::list::{self, Key, Tab};
-use crate::state::menu::{launcher_menu, row_menu, MenuEntry, MenuItem, Sections};
+use crate::state::menu::{launcher_menu, row_menu, MenuItem, Sections};
 use crate::state::nav::{Effect, Focus, Nav};
 use crate::state::palette::PaletteEffect;
 use crate::state::scrollbar::Scrollbar;
-use crate::state::settings::{LauncherTarget, NewNode, SettingsTarget, SnippetTarget};
+use crate::state::settings::SettingsPage;
 use crate::state::size::Size;
 use crate::state::tree::{Row, TreeAction, HOVER_DELAY};
 use crate::state::window::{WindowCommand, WindowState};
@@ -70,7 +72,7 @@ pub enum Msg {
     ServicesAppeared,
     SetPinned(bool),
     /// Opens the settings window, at the General page for `None`.
-    OpenSettings(Option<SettingsTarget>),
+    OpenSettings(Option<SettingsPage>),
     CheckUpdates,
     Quit,
     /// A tab button was clicked.
@@ -125,9 +127,11 @@ pub enum Msg {
     PaletteTab(usize),
     /// A palette row was pressed (selects it; the palette takes the keys).
     PalettePress(usize),
-    /// A palette row was double-clicked: add its item.
-    PaletteAdd(usize),
     PaletteClose,
+    /// Something happened in the item editor.
+    Editor(EditorEvent),
+    /// Shortly after the editor's file chooser closed.
+    DialogSettled,
     /// New clipboard text (extension signal or read on focus).
     ClipboardText(String),
     /// Installed applications changed.
@@ -154,7 +158,7 @@ pub enum DropList {
     /// Launcher level `depth` (0: the tab's list).
     Launcher(usize),
     Snippets,
-    /// The special item palette (a drag source only).
+    /// The item palette (a drag source only).
     Palette,
 }
 
@@ -199,17 +203,25 @@ enum Indicator {
     Into(usize),
 }
 
-/// The open special item palette (ADR-040).
+/// The open item palette (ADR-040).
 struct OpenPalette {
     ui: ui::PaletteUi,
     /// Items of each category ([`PaletteCategory::ALL`]).
     items: Vec<Vec<PaletteItem>>,
-    /// Where Enter and double-click add items.
+    /// Where Enter adds items.
     anchor: Anchor,
     /// The popup was pinned for the palette: unpin when it closes.
     restore_pin: bool,
     /// Category whose rows the list shows.
     shown: Option<usize>,
+}
+
+/// The open item editor (ADR-043).
+struct OpenEditor {
+    ui: EditorUi,
+    target: EditTarget,
+    /// [`EditTarget::debug_name`].
+    name: String,
 }
 
 /// An open Launcher level below the tab's list.
@@ -288,6 +300,8 @@ struct App {
     settings: Option<settings::SettingsUi>,
     drag: Option<DragState>,
     palette: Option<OpenPalette>,
+    /// The item editor beside the popup, when open.
+    editor: Option<OpenEditor>,
     /// Category the palette opens on (the last one shown).
     palette_category: usize,
     /// Next token of a drag from another app leaving a list.
@@ -424,6 +438,7 @@ impl Drop for Watchers {
 pub fn start(app: &adw::Application, minimized: bool) {
     let (tx, rx) = async_channel::unbounded();
     let config = AppConfig::load();
+    crate::i18n::set_language(&config.language);
     let ui = build_ui(app, &tx, Size::parse(&config.theme.size));
     register_actions(app, &tx);
 
@@ -484,6 +499,7 @@ pub fn start(app: &adw::Application, minimized: bool) {
         drag: None,
         drag_token: 0,
         palette: None,
+        editor: None,
         palette_category: 0,
         palette_pending: false,
         parked: Vec::new(),
@@ -576,8 +592,8 @@ impl App {
                 }
                 None
             },
-            Msg::OpenSettings(target) => {
-                self.open_settings(target.unwrap_or_default());
+            Msg::OpenSettings(page) => {
+                self.open_settings(page.unwrap_or_default());
                 None
             },
             Msg::Setting(event) => {
@@ -595,6 +611,7 @@ impl App {
                     popovers.push(self.ui.menu.clone().upcast());
                 }
                 popovers.extend(self.palette.as_ref().map(|p| p.ui.popover.clone()));
+                popovers.extend(self.editor.as_ref().map(|e| e.ui.popover.clone()));
                 debug_snapshot(&self.ui.root, &popovers);
                 None
             },
@@ -844,9 +861,10 @@ impl App {
                 self.sync_focus();
                 None
             },
-            Msg::PaletteAdd(index) => {
-                self.palette_add(index);
-                None
+            Msg::Editor(event) => self.editor_event(event),
+            Msg::DialogSettled => {
+                self.sync_focus();
+                self.window.popover_closed(self.ui.root.is_active())
             },
             Msg::PaletteClose => {
                 self.nav.close_palette();
@@ -868,6 +886,8 @@ impl App {
     fn navigate(&mut self, effect: Option<Effect>) -> Option<WindowCommand> {
         let command = match effect {
             Some(Effect::ShowTab(tab)) => {
+                // The editor belongs to the tab it was opened on.
+                self.close_editor();
                 self.show_tab(tab);
                 None
             },
@@ -984,9 +1004,9 @@ impl App {
         self.read_recent_apps();
         let entries = self.sources().children(&entry);
         let empty = if self.sources().menu_children(&entry).is_some() {
-            "Empty"
+            crate::i18n::t("main.rows.empty")
         } else {
-            "No recent files"
+            crate::i18n::t("main.rows.noRecent")
         };
         let (popover, list) = ui::cascade_popover(&parent);
         self.fill_level(&list, depth + 1, &entries, false);
@@ -1070,9 +1090,9 @@ impl App {
         }
         if self.nav.tab() == Tab::Launcher {
             self.ui.footer.set_markup(if self.nav.focus() == Focus::Palette {
-                ui::PALETTE_HINTS
+                ui::palette_hints()
             } else if depth > 0 {
-                ui::CASCADE_HINTS
+                ui::cascade_hints()
             } else {
                 ui::key_hints(Tab::Launcher)
             });
@@ -1081,6 +1101,10 @@ impl App {
 
     /// Puts GTK focus where [`Nav`] says it is.
     fn sync_focus(&self) {
+        // The editor's fields keep the focus while it is open.
+        if self.editor.is_some() {
+            return;
+        }
         // Focus is moved by our own key handling, and GTK only draws focus
         // rings after its own keyboard navigation; keep them on (the popup
         // is keyboard-driven).
@@ -1193,6 +1217,7 @@ impl App {
             },
             WindowCommand::Hide => {
                 self.ui.menu.popdown();
+                self.close_editor();
                 self.nav.close_palette();
                 self.sync_palette();
                 self.close_cascade();
@@ -1345,7 +1370,12 @@ impl App {
             MenuItem::AddToSnippets => self.add_snippet(index),
             MenuItem::Delete | MenuItem::DeleteFromHistory => self.delete_row(index),
             MenuItem::Edit => self.edit_snippet(index),
-            MenuItem::AddNew => self.open_settings(SettingsTarget::snippet(SnippetTarget::New)),
+            MenuItem::NewSnippet => {
+                let before =
+                    self.source(Tab::Snippets, index).and_then(|i| self.snippets.items.get(i));
+                let before = before.map(|i| i.id.clone());
+                self.open_editor(EditTarget::NewSnippet(before));
+            },
             MenuItem::MoveUp => self.move_snippet(index, -1),
             MenuItem::MoveDown => self.move_snippet(index, 1),
             _ => {},
@@ -1355,7 +1385,7 @@ impl App {
     /// F2 / Delete on a Launcher row: the first of `items` its menu has.
     fn launcher_key(&mut self, items: &[MenuItem], depth: usize, index: usize) {
         let sections = self.menu_sections(depth, index);
-        let has = |item: &MenuItem| sections.iter().flatten().any(|e| *e == MenuEntry::Item(*item));
+        let has = |item: &MenuItem| sections.iter().flatten().any(|e| e == item);
         if let Some(item) = items.iter().find(|i| has(i)) {
             self.launcher_action(*item, depth, index);
         }
@@ -1385,27 +1415,27 @@ impl App {
         match item {
             MenuItem::Edit => {
                 if let Some(id) = node_id {
-                    self.open_settings(SettingsTarget::launcher(Some(LauncherTarget::Edit(id))));
+                    self.open_editor(EditTarget::Node(id));
                 }
             },
-            MenuItem::NewFolder
-            | MenuItem::NewCommand
-            | MenuItem::NewFile
-            | MenuItem::NewDirectory
-            | MenuItem::NewUrl => {
+            MenuItem::AddFolder
+            | MenuItem::AddCommand
+            | MenuItem::AddFile
+            | MenuItem::AddDirectory
+            | MenuItem::AddUrl => {
                 let kind = match item {
-                    MenuItem::NewFolder => NewNode::Folder,
-                    MenuItem::NewFile => NewNode::File,
-                    MenuItem::NewDirectory => NewNode::Directory,
-                    MenuItem::NewUrl => NewNode::Url,
+                    MenuItem::AddFolder => NewNode::Folder,
+                    MenuItem::AddFile => NewNode::File,
+                    MenuItem::AddDirectory => NewNode::Directory,
+                    MenuItem::AddUrl => NewNode::Url,
                     _ => NewNode::Command,
                 };
                 if let Some(place) = new_place() {
-                    let target = LauncherTarget::New(kind, place);
-                    self.open_settings(SettingsTarget::launcher(Some(target)));
+                    let anchor = edit::anchor_of(&self.launcher.nodes, &place);
+                    self.open_editor(EditTarget::NewNode(kind, anchor));
                 }
             },
-            MenuItem::NewSeparator => {
+            MenuItem::AddSeparator => {
                 if let Some(place) = new_place() {
                     let node = LauncherNode::new(NodeKind::Separator);
                     let id = node.id.clone();
@@ -1448,13 +1478,13 @@ impl App {
                     _ => {},
                 }
             },
-            MenuItem::NewSpecial => {
+            MenuItem::AllItems => {
                 if let Some(place) = new_place() {
                     let anchor = edit::anchor_of(&self.launcher.nodes, &place);
                     self.open_palette(anchor);
                 }
             },
-            MenuItem::FixConfig => self.open_settings(SettingsTarget::launcher(None)),
+            MenuItem::FixConfig => self.open_settings(SettingsPage::Launcher),
             _ => {},
         }
     }
@@ -1503,11 +1533,12 @@ impl App {
             _ => return,
         };
         let count = edit::descendants(&self.launcher.nodes, id);
+        let t = crate::i18n::t;
         let dialog = ui::delete_folder_dialog(
-            &format!("Delete “{name}”?"),
-            &format!("The {count} items in it are deleted too."),
-            "Cancel",
-            "Delete",
+            &t("launcher.editor.deleteFolder").replace("{name}", &name),
+            &t("launcher.editor.deleteFolderBody").replace("{count}", &count.to_string()),
+            t("launcher.editor.cancel"),
+            t("launcher.editor.delete"),
         );
         let (t, id) = (self.tx.clone(), id.to_owned());
         dialog.connect_response(None, move |_, response| {
@@ -1751,12 +1782,13 @@ impl App {
             .collect()
     }
 
-    /// Opens the special item palette (or moves its anchor) on the
-    /// Launcher tab, pinning the popup while it is open (ADR-040).
+    /// Opens the item palette (or moves its anchor) on the Launcher tab,
+    /// pinning the popup while it is open (ADR-040); closes the editor.
     fn open_palette(&mut self, anchor: Anchor) {
         if self.nav.tab() != Tab::Launcher || !self.launcher.editable() {
             return;
         }
+        self.close_editor();
         if let Some(p) = &mut self.palette {
             p.anchor = anchor;
             self.nav.focus_palette();
@@ -1772,7 +1804,7 @@ impl App {
             .collect();
         let tabs: Vec<(&str, &str)> =
             PaletteCategory::ALL.iter().map(|c| (c.icon(), c.label())).collect();
-        let pui = ui::palette_popover(&self.ui.toolbar, &tabs);
+        let pui = ui::palette_popover(&self.ui.toolbar, &tabs, self.size().panel_width());
         for (i, tab) in pui.tabs.iter().enumerate() {
             let t = self.tx.clone();
             tab.connect_toggled(move |b| {
@@ -1783,17 +1815,11 @@ impl App {
         }
         let t = self.tx.clone();
         pui.close.connect_clicked(move |_| send(&t, Msg::PaletteClose));
-        let t = self.tx.clone();
-        pui.list
-            .connect_row_activated(move |_, r| send(&t, Msg::PaletteAdd(r.index() as usize)));
         let press = gtk::GestureClick::new();
         let (t, lb) = (self.tx.clone(), pui.list.clone());
-        press.connect_pressed(move |_, n, _, y| {
+        press.connect_pressed(move |_, _, _, y| {
             if let Some(row) = lb.row_at_y(y as i32) {
-                // The second press of a double click is row-activated's.
-                if n == 1 {
-                    send(&t, Msg::PalettePress(row.index() as usize));
-                }
+                send(&t, Msg::PalettePress(row.index() as usize));
             }
         });
         pui.list.add_controller(press);
@@ -1818,6 +1844,121 @@ impl App {
         self.sync_focus();
         if let Some(p) = &self.palette {
             p.ui.popover.popup();
+        }
+    }
+
+    /// Opens the item editor for `target` beside the popup (ADR-043),
+    /// closing the palette or another editor.
+    fn open_editor(&mut self, target: EditTarget) {
+        self.close_editor();
+        self.nav.close_palette();
+        self.sync_palette();
+        let t = self.tx.clone();
+        let on_event: editor::OnEvent = Rc::new(move |e| send(&t, Msg::Editor(e)));
+        let width = self.size().panel_width();
+        let parent = &self.ui.toolbar;
+        let (ui, kind) = match &target {
+            EditTarget::Snippet(_) | EditTarget::NewSnippet(_) => {
+                let item = match &target {
+                    EditTarget::Snippet(id) => {
+                        match self.snippets.items.iter().find(|i| i.id == *id) {
+                            Some(item) => Some(item),
+                            None => return,
+                        }
+                    },
+                    _ => None,
+                };
+                let title = crate::i18n::t(target.title_key(&NodeKind::Separator));
+                let ui = editor::snippet_editor(parent, title, item, width, on_event);
+                (ui, NodeKind::Separator)
+            },
+            EditTarget::Node(_) | EditTarget::NewNode(..) => {
+                if !self.launcher.editable() {
+                    return;
+                }
+                let kind = match &target {
+                    EditTarget::Node(id) => match edit::find(&self.launcher.nodes, id) {
+                        Some(node) => node.kind.clone(),
+                        None => return,
+                    },
+                    EditTarget::NewNode(new, _) => new.template(),
+                    _ => unreachable!("snippets above"),
+                };
+                let app = match &kind {
+                    NodeKind::App { desktop_id, .. } => {
+                        self.app_meta.iter().find(|a| a.id == *desktop_id)
+                    },
+                    _ => None,
+                };
+                let title = crate::i18n::t(target.title_key(&kind));
+                let root = self.ui.root.clone();
+                let Some(ui) =
+                    editor::node_editor(parent, &root, title, kind.clone(), app, width, on_event)
+                else {
+                    return;
+                };
+                (ui, kind)
+            },
+        };
+        ui.show(self.ui.toolbar.height());
+        let name = target.debug_name(&kind);
+        self.editor = Some(OpenEditor { ui, target, name });
+    }
+
+    /// Closes the item editor without saving; keys go back to the popup.
+    fn close_editor(&mut self) {
+        if let Some(e) = self.editor.take() {
+            e.ui.popover.popdown();
+            e.ui.popover.unparent();
+            self.sync_focus();
+        }
+    }
+
+    fn editor_event(&mut self, event: EditorEvent) -> Option<WindowCommand> {
+        match event {
+            EditorEvent::Cancel => self.close_editor(),
+            EditorEvent::Save(saved) => {
+                let target = self.editor.as_ref().map(|e| e.target.clone())?;
+                self.close_editor();
+                self.save_edit(target, saved);
+            },
+            // The chooser takes focus from the popup, like a menu (ADR-036).
+            EditorEvent::Dialog(true) => self.window.popover_opened(),
+            EditorEvent::Dialog(false) => {
+                let t = self.tx.clone();
+                glib::timeout_add_local_once(MENU_SETTLE, move || send(&t, Msg::DialogSettled));
+            },
+        }
+        None
+    }
+
+    /// Saves what the editor of `target` returned.
+    fn save_edit(&mut self, target: EditTarget, saved: Saved) {
+        match (target, saved) {
+            (EditTarget::Node(id), Saved::Node(kind)) => {
+                self.edit_launcher(Some(id.clone()), |nodes| edit::update(nodes, &id, kind));
+            },
+            (EditTarget::NewNode(_, anchor), Saved::Node(kind)) => {
+                let node = LauncherNode::new(kind);
+                let id = node.id.clone();
+                self.edit_launcher(Some(id), |nodes| {
+                    let place = edit::resolve(nodes, &anchor);
+                    edit::insert(nodes, &place, node)
+                });
+            },
+            (EditTarget::Snippet(id), Saved::Snippet { label, value }) => {
+                if self.snippets.update(&id, label, value) {
+                    self.snippets_changed();
+                    self.select_snippet(&id);
+                }
+            },
+            (EditTarget::NewSnippet(before), Saved::Snippet { label, value }) => {
+                let id = self.snippets.add(value, label);
+                self.snippets.move_before(&id, before.as_deref());
+                self.snippets_changed();
+                self.select_snippet(&id);
+            },
+            _ => {},
         }
     }
 
@@ -1896,7 +2037,7 @@ impl App {
                 list.append(&row);
             }
             if p.items[category].is_empty() {
-                list.append(&ui::empty_row("Empty"));
+                list.append(&ui::empty_row(crate::i18n::t("main.rows.empty")));
             }
             // A shown popup keeps its size: grow it to the new rows.
             if p.ui.popover.is_visible() {
@@ -2041,7 +2182,7 @@ impl App {
         self.sync_focus();
     }
 
-    /// Opens a visible Snippets row in the settings editor.
+    /// Opens a visible Snippets row in the editor.
     fn edit_snippet(&mut self, visible_index: usize) {
         let Some(id) = self
             .source(Tab::Snippets, visible_index)
@@ -2050,7 +2191,7 @@ impl App {
         else {
             return;
         };
-        self.open_settings(SettingsTarget::snippet(SnippetTarget::Edit(id)));
+        self.open_editor(EditTarget::Snippet(id));
     }
 
     /// Moves a visible Snippets row and keeps it selected.
@@ -2087,9 +2228,6 @@ impl App {
             eprintln!("Failed to save snippets: {e}");
         }
         self.refresh(Tab::Snippets);
-        if let Some(settings) = &self.settings {
-            settings.set_snippets(&self.snippets);
-        }
     }
 
     fn add_history(&mut self, text: String) {
@@ -2264,7 +2402,7 @@ impl App {
     }
 
     /// Shows the settings window at `target`, creating it on first use.
-    fn open_settings(&mut self, target: SettingsTarget) {
+    fn open_settings(&mut self, page: SettingsPage) {
         // GNOME does not raise an existing window from the popup (focus
         // stealing prevention), but focuses a new one: open it anew.
         if let Some(ui) = self.settings.take_if(|ui| !ui.window.is_active()) {
@@ -2280,10 +2418,10 @@ impl App {
                 send(&t, Msg::SettingsClosed);
                 glib::Propagation::Proceed
             });
-            self.settings = Some(self.populate_settings(&window, target.page));
+            self.settings = Some(self.populate_settings(&window, page));
         }
         if let Some(ui) = &self.settings {
-            ui.open(&target, &self.snippets, &self.launcher, &self.app_meta);
+            ui.open(page);
             ui.window.present();
             debug_snapshot(&ui.window, &[]);
         }
@@ -2292,13 +2430,12 @@ impl App {
     fn populate_settings(
         &self,
         window: &adw::ApplicationWindow,
-        page: crate::state::settings::SettingsPage,
+        page: SettingsPage,
     ) -> settings::SettingsUi {
         let t = self.tx.clone();
         settings::populate(
             window,
             &self.config,
-            &self.snippets,
             &self.launcher,
             page,
             std::rc::Rc::new(move |e| send(&t, Msg::Setting(e))),
@@ -2335,6 +2472,7 @@ impl App {
                     return;
                 }
                 self.config.language = lang;
+                self.apply_language();
                 // Rebuilt after the combo's handler returns.
                 let t = self.tx.clone();
                 glib::idle_add_local_once(move || send(&t, Msg::RepopulateSettings));
@@ -2361,45 +2499,15 @@ impl App {
                 self.window.set_left_right_click(enabled);
                 self.sync_left_right_click();
             },
-            settings::Event::SnippetSave { id, label, value } => {
-                match id {
-                    Some(id) => {
-                        self.snippets.update(&id, label, value);
-                    },
-                    None => {
-                        self.snippets.add(value, label);
-                    },
+            settings::Event::ResetLauncher => {
+                let path = get_launcher_config_path();
+                self.close_editor();
+                if let Err(e) = self.launcher.reset(&path) {
+                    eprintln!("Failed to reset {}: {e}", path.display());
                 }
-                self.snippets_changed();
-                return;
-            },
-            settings::Event::SnippetDelete(id) => {
-                self.snippets.remove(&id);
-                self.snippets_changed();
-                return;
-            },
-            settings::Event::LauncherSave { target, kind } => {
-                match target {
-                    LauncherTarget::Edit(id) => {
-                        self.edit_launcher(Some(id.clone()), |nodes| {
-                            edit::update(nodes, &id, kind)
-                        });
-                    },
-                    LauncherTarget::New(_, place) => {
-                        let node = LauncherNode::new(kind);
-                        let id = node.id.clone();
-                        self.edit_launcher(Some(id), |nodes| edit::insert(nodes, &place, node));
-                    },
-                }
-                return;
-            },
-            settings::Event::LauncherDelete(id) => {
-                self.edit_launcher(None, |nodes| edit::remove(nodes, &id).is_some());
-                return;
-            },
-            settings::Event::SnippetMove(id, delta) => {
-                if self.snippets.move_by(&id, delta) {
-                    self.snippets_changed();
+                self.rerender_launcher(None);
+                if let Some(ui) = &self.settings {
+                    ui.set_launcher(&self.launcher);
                 }
                 return;
             },
@@ -2411,6 +2519,7 @@ impl App {
                 self.history.max_items = self.config.clipboard_history_limit;
                 self.apply_size();
                 self.apply_scrollbar();
+                self.apply_language();
                 self.launcher = LauncherFile::load(&get_launcher_config_path());
                 self.snippets = load_snippets();
                 for tab in Tab::ALL {
@@ -2422,6 +2531,26 @@ impl App {
         }
         if let Err(e) = self.config.save() {
             eprintln!("{e}");
+        }
+    }
+
+    /// Re-labels the main window in the configured language.
+    fn apply_language(&mut self) {
+        crate::i18n::set_language(&self.config.language);
+        for tab in Tab::ALL {
+            if let Some(toggle) = self.ui.tab_group.toggle_by_name(ui::page_name(tab)) {
+                toggle.set_tooltip(ui::tab_label(tab).0);
+            }
+            if let Some(list) = self.ui.lists.get(&tab) {
+                list.set_placeholder(Some(&ui::empty_page(tab)));
+            }
+        }
+        self.ui.pin.set_tooltip_text(Some(crate::i18n::t("main.pin")));
+        self.nav.close_palette();
+        self.sync_palette();
+        self.show_tab(self.nav.tab());
+        for tab in Tab::ALL {
+            self.refresh(tab);
         }
     }
 
@@ -2732,8 +2861,15 @@ impl App {
             .filter(|b| b.is_mapped())
             .filter_map(|b| {
                 let r = b.compute_bounds(menu)?;
+                let label = b.property::<Option<String>>("text").unwrap_or_default();
                 Some(serde_json::json!({
-                    "label": b.property::<Option<String>>("text").unwrap_or_default(),
+                    "label": label,
+                    // Language independent (model buttons do not expose
+                    // their action).
+                    "action": MenuItem::ALL
+                        .into_iter()
+                        .find(|i| crate::i18n::t(i.key()) == label)
+                        .map(|i| ui::menu_action(i).0),
                     "sensitive": b.is_sensitive(),
                     "rect": [f64::from(r.x()) + ox, f64::from(r.y()) + oy, r.width(), r.height()],
                 }))
@@ -2793,7 +2929,11 @@ impl App {
             "levels": levels,
             "menu": self.ui.menu.is_visible(),
             "menuItems": self.debug_menu_items(),
-            "editor": self.settings.as_ref().and_then(|s| s.editor_title()),
+            "editor": self.debug_editor(),
+            // The tab buttons, equal widths in tab order.
+            "tabs": self.ui.tab_group.compute_bounds(&self.ui.root).map(|b| {
+                serde_json::json!([b.x(), b.y(), b.width(), b.height()])
+            }),
             "drag": self.drag.is_some(),
             "drop": self.drop_shown().map(|(list, indicator)| {
                 let list = match list {
@@ -2842,6 +2982,46 @@ impl App {
             "rows": rows,
             "tabs": p.ui.tabs.iter().map(|t| rect(t.upcast_ref())).collect::<Vec<_>>(),
             "close": rect(p.ui.close.upcast_ref()),
+        })
+    }
+
+    /// The item editor: its kind (`edit-url`), fields with their text and
+    /// rectangle, and the Save button (window coordinates).
+    fn debug_editor(&self) -> serde_json::Value {
+        let Some(e) = &self.editor else {
+            return serde_json::Value::Null;
+        };
+        let popover = &e.ui.popover;
+        let origin = popover_origin(&self.ui.root, popover);
+        let rect = |w: &gtk::Widget| {
+            let b = w.compute_bounds(popover).unwrap_or_else(gtk::graphene::Rect::zero);
+            serde_json::json!([
+                f64::from(b.x()) + origin.0,
+                f64::from(b.y()) + origin.1,
+                b.width(),
+                b.height()
+            ])
+        };
+        let fields: serde_json::Map<String, serde_json::Value> =
+            e.ui.fields
+                .iter()
+                .filter(|(_, w)| w.is_visible())
+                .map(|(name, w)| {
+                    let value = serde_json::json!({
+                        "text": EditorUi::text(w),
+                        "rect": rect(w),
+                        "focus": w.has_focus() || w.focus_child().is_some(),
+                    });
+                    ((*name).to_string(), value)
+                })
+                .collect();
+        serde_json::json!({
+            "name": e.name,
+            "visible": popover.is_visible(),
+            "fields": fields,
+            "save": rect(e.ui.save.upcast_ref()),
+            "browse": e.ui.browse.as_ref().map(|b| rect(b.upcast_ref())),
+            "valid": e.ui.save.is_sensitive(),
         })
     }
 
@@ -2896,8 +3076,13 @@ impl App {
             Entry::Recent { file, .. } => (file.name.clone(), file.path.clone()),
             Entry::App(a) => app_text(*a),
             Entry::Listed { path, .. } => (places::base_name(path), path.clone()),
-            Entry::OpenDir(path) => ("Open This Folder".to_string(), path.clone()),
-            Entry::More { dir, hidden } => (format!("{hidden} More…"), dir.clone()),
+            Entry::OpenDir(path) => {
+                (crate::i18n::t("main.rows.openThisFolder").to_string(), path.clone())
+            },
+            Entry::More { dir, hidden } => (
+                crate::i18n::t("main.rows.more").replace("{n}", &hidden.to_string()),
+                dir.clone(),
+            ),
             Entry::Gap => Default::default(),
         }
     }
@@ -2983,7 +3168,7 @@ fn build_ui(app: &adw::Application, tx: &Sender, size: Size) -> Ui {
 
     let pin = gtk::ToggleButton::builder()
         .icon_name("view-pin-symbolic")
-        .tooltip_text("Keep on Top")
+        .tooltip_text(crate::i18n::t("main.pin"))
         .build();
     let t = tx.clone();
     pin.connect_toggled(move |b| send(&t, Msg::SetPinned(b.is_active())));
@@ -3149,7 +3334,7 @@ fn row_actions(tx: &Sender) -> gio::SimpleActionGroup {
     let group = gio::SimpleActionGroup::new();
     // Both deletes share one action, which runs the tab's delete.
     for item in MenuItem::ALL.into_iter().filter(|i| *i != MenuItem::DeleteFromHistory) {
-        let (_, name, _) = ui::menu_entry(item);
+        let (name, _) = ui::menu_action(item);
         let action = gio::SimpleAction::new(name, Some(&<(i32, i32)>::static_variant_type()));
         let t = tx.clone();
         action.connect_activate(move |_, v| {

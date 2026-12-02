@@ -9,17 +9,17 @@ pub enum MenuItem {
     DeleteFromHistory,
     Edit,
     Delete,
-    AddNew,
+    NewSnippet,
     MoveUp,
     MoveDown,
-    NewFolder,
-    NewSeparator,
-    NewCommand,
-    NewFile,
-    NewDirectory,
-    NewUrl,
-    /// Opens the special item palette (ADR-040).
-    NewSpecial,
+    AddFolder,
+    AddSeparator,
+    AddCommand,
+    AddFile,
+    AddDirectory,
+    AddUrl,
+    /// Opens the item palette (ADR-040).
+    AllItems,
     AddToLauncher,
     OpenFolder,
     CopyPath,
@@ -36,16 +36,16 @@ impl MenuItem {
             DeleteFromHistory,
             Edit,
             Delete,
-            AddNew,
+            NewSnippet,
             MoveUp,
             MoveDown,
-            NewFolder,
-            NewSeparator,
-            NewCommand,
-            NewFile,
-            NewDirectory,
-            NewUrl,
-            NewSpecial,
+            AddFolder,
+            AddSeparator,
+            AddCommand,
+            AddFile,
+            AddDirectory,
+            AddUrl,
+            AllItems,
             AddToLauncher,
             OpenFolder,
             CopyPath,
@@ -53,24 +53,36 @@ impl MenuItem {
             FixConfig,
         ]
     };
-}
 
-/// An entry, or the "New" submenu of launcher rows.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MenuEntry {
-    Item(MenuItem),
-    New(Vec<MenuItem>),
+    /// Translation key of its label.
+    pub fn key(self) -> &'static str {
+        use MenuItem::*;
+        match self {
+            AddToSnippets => "main.menu.addToSnippets",
+            DeleteFromHistory => "main.menu.deleteFromHistory",
+            Edit => "main.menu.edit",
+            Delete => "main.menu.delete",
+            NewSnippet => "main.menu.newSnippet",
+            MoveUp => "main.menu.moveUp",
+            MoveDown => "main.menu.moveDown",
+            AddFolder => "main.menu.addFolder",
+            AddSeparator => "main.menu.addSeparator",
+            AddCommand => "main.menu.addCommand",
+            AddFile => "main.menu.addFile",
+            AddDirectory => "main.menu.addDirectory",
+            AddUrl => "main.menu.addUrl",
+            AllItems => "main.menu.allItems",
+            AddToLauncher => "main.menu.addToLauncher",
+            OpenFolder => "main.menu.openFolder",
+            CopyPath => "main.menu.copyPath",
+            RemoveFromHistory => "main.menu.removeFromHistory",
+            FixConfig => "main.menu.fixConfig",
+        }
+    }
 }
 
 /// Menu sections, separated in the menu.
-pub type Sections = Vec<Vec<MenuEntry>>;
-
-fn items(sections: Vec<Vec<MenuItem>>) -> Sections {
-    sections
-        .into_iter()
-        .map(|s| s.into_iter().map(MenuEntry::Item).collect())
-        .collect()
-}
+pub type Sections = Vec<Vec<MenuItem>>;
 
 /// Up and down moves for row `index` of `len` (empty at both ends).
 fn moves(index: usize, len: usize) -> Vec<MenuItem> {
@@ -89,20 +101,20 @@ fn moves(index: usize, len: usize) -> Vec<MenuItem> {
 pub fn row_menu(tab: Tab, index: usize, len: usize) -> Sections {
     use MenuItem::*;
     let has_row = index < len;
-    items(match tab {
+    match tab {
         Tab::Clipboard if has_row => vec![vec![AddToSnippets], vec![DeleteFromHistory]],
         Tab::Snippets if has_row => {
             let moves = moves(index, len);
-            let mut sections = vec![vec![Edit, AddNew]];
+            let mut sections = vec![vec![Edit, NewSnippet]];
             if !moves.is_empty() {
                 sections.push(moves);
             }
             sections.push(vec![Delete]);
             sections
         },
-        Tab::Snippets => vec![vec![AddNew]],
+        Tab::Snippets => vec![vec![NewSnippet]],
         Tab::Clipboard | Tab::Launcher => Vec::new(),
-    })
+    }
 }
 
 /// What a Launcher row is, for its menu.
@@ -129,31 +141,30 @@ pub enum LauncherRow {
     Empty,
 }
 
-/// The "New" submenu of launcher rows.
-const NEW: [MenuItem; 7] = {
+/// The section that adds items before a launcher row.
+pub const ADD: [MenuItem; 7] = {
     use MenuItem::*;
-    [NewFolder, NewSeparator, NewCommand, NewFile, NewDirectory, NewUrl, NewSpecial]
+    [AddFolder, AddSeparator, AddCommand, AddFile, AddDirectory, AddUrl, AllItems]
 };
 
 /// Sections for a Launcher row; `editable` is false while `launcher.json`
 /// fails to parse.
 pub fn launcher_menu(row: LauncherRow, editable: bool) -> Sections {
     use MenuItem::*;
-    let new = || MenuEntry::New(NEW.to_vec());
     match row {
         LauncherRow::Recent { removable } => {
             let mut sections = vec![vec![OpenFolder, CopyPath]];
             if removable {
                 sections.push(vec![RemoveFromHistory]);
             }
-            return items(sections);
+            return sections;
         },
         LauncherRow::Fixed => return Vec::new(),
-        LauncherRow::Listed if !editable => return items(vec![vec![OpenFolder, CopyPath]]),
+        LauncherRow::Listed if !editable => return vec![vec![OpenFolder, CopyPath]],
         _ => {},
     }
     if !editable {
-        return items(vec![vec![FixConfig]]);
+        return vec![vec![FixConfig]];
     }
     match row {
         LauncherRow::Node {
@@ -162,23 +173,22 @@ pub fn launcher_menu(row: LauncherRow, editable: bool) -> Sections {
             len,
             searching,
         } => {
-            let edit = (!separator).then_some(MenuEntry::Item(Edit));
+            let edit = (!separator).then_some(vec![Edit]);
             if searching {
-                let mut sections: Sections = edit.into_iter().map(|e| vec![e]).collect();
-                sections.push(vec![MenuEntry::Item(Delete)]);
-                return sections;
+                return edit.into_iter().chain([vec![Delete]]).collect();
             }
-            let mut sections = vec![edit.into_iter().chain([new()]).collect()];
+            let mut sections: Sections = edit.into_iter().collect();
+            sections.push(ADD.to_vec());
             let moves = moves(index, len);
             if !moves.is_empty() {
-                sections.push(moves.into_iter().map(MenuEntry::Item).collect());
+                sections.push(moves);
             }
-            sections.push(vec![MenuEntry::Item(Delete)]);
+            sections.push(vec![Delete]);
             sections
         },
-        LauncherRow::Generated => items(vec![vec![AddToLauncher]]),
-        LauncherRow::Listed => items(vec![vec![OpenFolder, CopyPath], vec![AddToLauncher]]),
-        LauncherRow::Empty => vec![vec![new()]],
+        LauncherRow::Generated => vec![vec![AddToLauncher]],
+        LauncherRow::Listed => vec![vec![OpenFolder, CopyPath], vec![AddToLauncher]],
+        LauncherRow::Empty => vec![ADD.to_vec()],
         LauncherRow::Recent { .. } | LauncherRow::Fixed => unreachable!("handled above"),
     }
 }
@@ -187,20 +197,6 @@ pub fn launcher_menu(row: LauncherRow, editable: bool) -> Sections {
 mod tests {
     use super::*;
     use MenuItem::*;
-
-    fn flat(sections: &Sections) -> Vec<Vec<MenuItem>> {
-        sections
-            .iter()
-            .map(|s| {
-                s.iter()
-                    .map(|e| match e {
-                        MenuEntry::Item(i) => *i,
-                        MenuEntry::New(_) => AddNew,
-                    })
-                    .collect()
-            })
-            .collect()
-    }
 
     fn node(index: usize, len: usize) -> LauncherRow {
         LauncherRow::Node {
@@ -212,43 +208,40 @@ mod tests {
     }
 
     #[test]
+    fn every_item_is_translated() {
+        crate::i18n::tests::assert_translated(MenuItem::ALL.map(MenuItem::key));
+    }
+
+    #[test]
     fn clipboard_rows() {
-        assert_eq!(
-            flat(&row_menu(Tab::Clipboard, 0, 2)),
-            [vec![AddToSnippets], vec![DeleteFromHistory]]
-        );
+        assert_eq!(row_menu(Tab::Clipboard, 0, 2), [vec![AddToSnippets], vec![DeleteFromHistory]]);
         assert!(row_menu(Tab::Clipboard, 0, 0).is_empty());
     }
 
     #[test]
     fn snippet_moves_depend_on_position() {
-        let menu = |i, len| flat(&row_menu(Tab::Snippets, i, len));
-        assert_eq!(menu(0, 3), [vec![Edit, AddNew], vec![MoveDown], vec![Delete]]);
-        assert_eq!(menu(1, 3), [vec![Edit, AddNew], vec![MoveUp, MoveDown], vec![Delete]]);
-        assert_eq!(menu(2, 3), [vec![Edit, AddNew], vec![MoveUp], vec![Delete]]);
-        assert_eq!(menu(0, 1), [vec![Edit, AddNew], vec![Delete]]);
+        let menu = |i, len| row_menu(Tab::Snippets, i, len);
+        assert_eq!(menu(0, 3), [vec![Edit, NewSnippet], vec![MoveDown], vec![Delete]]);
+        assert_eq!(menu(1, 3), [vec![Edit, NewSnippet], vec![MoveUp, MoveDown], vec![Delete]]);
+        assert_eq!(menu(2, 3), [vec![Edit, NewSnippet], vec![MoveUp], vec![Delete]]);
+        assert_eq!(menu(0, 1), [vec![Edit, NewSnippet], vec![Delete]]);
     }
 
     #[test]
     fn empty_snippets_only_add_and_launcher_has_no_row_menu() {
-        assert_eq!(flat(&row_menu(Tab::Snippets, 0, 0)), [vec![AddNew]]);
+        assert_eq!(row_menu(Tab::Snippets, 0, 0), [vec![NewSnippet]]);
         assert!(row_menu(Tab::Launcher, 0, 3).is_empty());
     }
 
     #[test]
-    fn launcher_nodes_follow_the_snippet_sections() {
-        let new = MenuEntry::New(NEW.to_vec());
+    fn launcher_nodes_list_the_add_items_without_a_submenu() {
         assert_eq!(
-            NEW,
-            [NewFolder, NewSeparator, NewCommand, NewFile, NewDirectory, NewUrl, NewSpecial]
+            ADD,
+            [AddFolder, AddSeparator, AddCommand, AddFile, AddDirectory, AddUrl, AllItems]
         );
         assert_eq!(
             launcher_menu(node(1, 3), true),
-            [
-                vec![MenuEntry::Item(Edit), new.clone()],
-                vec![MenuEntry::Item(MoveUp), MenuEntry::Item(MoveDown)],
-                vec![MenuEntry::Item(Delete)]
-            ]
+            [vec![Edit], ADD.to_vec(), vec![MoveUp, MoveDown], vec![Delete]]
         );
         let separator = LauncherRow::Node {
             separator: true,
@@ -256,11 +249,8 @@ mod tests {
             len: 1,
             searching: false,
         };
-        assert_eq!(
-            launcher_menu(separator, true),
-            [vec![new.clone()], vec![MenuEntry::Item(Delete)]]
-        );
-        assert_eq!(launcher_menu(LauncherRow::Empty, true), [vec![new]]);
+        assert_eq!(launcher_menu(separator, true), [ADD.to_vec(), vec![Delete]]);
+        assert_eq!(launcher_menu(LauncherRow::Empty, true), [ADD.to_vec()]);
     }
 
     #[test]
@@ -271,18 +261,18 @@ mod tests {
             len: 5,
             searching: true,
         };
-        assert_eq!(flat(&launcher_menu(found, true)), [vec![Edit], vec![Delete]]);
+        assert_eq!(launcher_menu(found, true), [vec![Edit], vec![Delete]]);
     }
 
     #[test]
     fn generated_and_recent_rows() {
-        assert_eq!(flat(&launcher_menu(LauncherRow::Generated, true)), [vec![AddToLauncher]]);
+        assert_eq!(launcher_menu(LauncherRow::Generated, true), [vec![AddToLauncher]]);
         assert_eq!(
-            flat(&launcher_menu(LauncherRow::Recent { removable: true }, true)),
+            launcher_menu(LauncherRow::Recent { removable: true }, true),
             [vec![OpenFolder, CopyPath], vec![RemoveFromHistory]]
         );
         assert_eq!(
-            flat(&launcher_menu(LauncherRow::Recent { removable: false }, false)),
+            launcher_menu(LauncherRow::Recent { removable: false }, false),
             [vec![OpenFolder, CopyPath]]
         );
     }
@@ -290,17 +280,17 @@ mod tests {
     #[test]
     fn listed_files_open_copy_or_add_and_fixed_rows_have_no_menu() {
         assert_eq!(
-            flat(&launcher_menu(LauncherRow::Listed, true)),
+            launcher_menu(LauncherRow::Listed, true),
             [vec![OpenFolder, CopyPath], vec![AddToLauncher]]
         );
-        assert_eq!(flat(&launcher_menu(LauncherRow::Listed, false)), [vec![OpenFolder, CopyPath]]);
+        assert_eq!(launcher_menu(LauncherRow::Listed, false), [vec![OpenFolder, CopyPath]]);
         assert!(launcher_menu(LauncherRow::Fixed, true).is_empty());
     }
 
     #[test]
     fn an_invalid_file_only_offers_to_fix_it() {
         for row in [node(0, 2), LauncherRow::Generated, LauncherRow::Empty] {
-            assert_eq!(flat(&launcher_menu(row, false)), [vec![FixConfig]]);
+            assert_eq!(launcher_menu(row, false), [vec![FixConfig]]);
         }
     }
 }

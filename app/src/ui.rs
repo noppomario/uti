@@ -3,8 +3,9 @@
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
+use crate::i18n::t;
 use crate::state::list::{Key, Tab};
-use crate::state::menu::{MenuEntry, MenuItem};
+use crate::state::menu::MenuItem;
 
 /// View stack page names.
 pub fn page_name(tab: Tab) -> &'static str {
@@ -18,45 +19,45 @@ pub fn page_name(tab: Tab) -> &'static str {
 /// Tab title and icon.
 pub fn tab_label(tab: Tab) -> (&'static str, &'static str) {
     match tab {
-        Tab::Clipboard => ("Clipboard", "edit-paste-symbolic"),
-        Tab::Snippets => ("Snippets", "starred-symbolic"),
-        Tab::Launcher => ("Launcher", "view-app-grid-symbolic"),
+        Tab::Clipboard => (t("main.tabs.clipboard"), "edit-paste-symbolic"),
+        Tab::Snippets => (t("main.tabs.snippets"), "starred-symbolic"),
+        Tab::Launcher => (t("main.tabs.launcher"), "view-app-grid-symbolic"),
     }
 }
 
 /// Search placeholder for a list tab.
 pub fn search_placeholder(tab: Tab) -> &'static str {
     match tab {
-        Tab::Clipboard => "Search history",
-        Tab::Snippets => "Search snippets",
-        Tab::Launcher => "Search apps",
+        Tab::Clipboard => t("main.search.clipboard"),
+        Tab::Snippets => t("main.search.snippets"),
+        Tab::Launcher => t("main.search.launcher"),
     }
 }
 
 /// Footer key hints for a tab (Pango markup).
 pub fn key_hints(tab: Tab) -> &'static str {
     match tab {
-        Tab::Clipboard => "<b>↵</b> Copy   <b>1–9</b> Pick   <b>S</b> Add to Snippets",
-        Tab::Snippets => "<b>↵</b> Copy   <b>1–9</b> Pick   <b>F2</b> Edit   <b>Del</b> Delete",
-        Tab::Launcher => "<b>↵</b> Launch   <b>→</b> Open   <b>F2</b> Edit   <b>Del</b> Delete",
+        Tab::Clipboard => t("main.hints.clipboard"),
+        Tab::Snippets => t("main.hints.snippets"),
+        Tab::Launcher => t("main.hints.launcher"),
     }
 }
 
 /// Footer key hints while a Launcher level is open.
-pub const CASCADE_HINTS: &str = "<b>↵</b> Launch   <b>→</b> Open   <b>←</b> Back   <b>F2</b> Edit";
+pub fn cascade_hints() -> &'static str {
+    t("main.hints.cascade")
+}
 
 /// Empty-state page shown as the list placeholder.
 pub fn empty_page(tab: Tab) -> adw::StatusPage {
     let (icon, title, description) = match tab {
         Tab::Clipboard => {
-            ("edit-paste-symbolic", "No Clipboard History", "Copied text appears here")
+            ("edit-paste-symbolic", t("main.empty.clipboard"), t("main.empty.clipboardBody"))
         },
-        Tab::Snippets => (
-            "starred-symbolic",
-            "No Snippets",
-            "Right-click a clipboard item or press S to add it",
-        ),
-        Tab::Launcher => ("view-app-grid-symbolic", "No Apps", ""),
+        Tab::Snippets => {
+            ("starred-symbolic", t("main.empty.snippets"), t("main.empty.snippetsBody"))
+        },
+        Tab::Launcher => ("view-app-grid-symbolic", t("main.empty.launcher"), ""),
     };
     adw::StatusPage::builder()
         .icon_name(icon)
@@ -199,7 +200,7 @@ pub fn build_row(
     if spec.more {
         let more = gtk::Button::builder()
             .icon_name("view-more-symbolic")
-            .tooltip_text("More (Menu)")
+            .tooltip_text(t("main.more"))
             .valign(gtk::Align::Center)
             .css_classes(["flat", "uti-row-button", "uti-more"])
             .focusable(false)
@@ -262,25 +263,50 @@ pub fn cascade_popover(parent: &gtk::ListBox) -> (gtk::Popover, gtk::ListBox) {
     (popover, list)
 }
 
-/// Footer key hints while the special item palette has the keys.
-pub const PALETTE_HINTS: &str = "<b>↵</b> Add   <b>←→</b> Category   <b>Esc</b> Close";
+/// Footer key hints while the item palette has the keys.
+pub fn palette_hints() -> &'static str {
+    t("main.hints.palette")
+}
 
-/// Widgets of the special item palette.
+/// Widgets of the item palette.
 pub struct PaletteUi {
     pub popover: gtk::Popover,
     /// One per category, in order.
     pub tabs: Vec<gtk::ToggleButton>,
+    /// Name of the shown category.
     pub title: gtk::Label,
     pub list: gtk::ListBox,
     pub close: gtk::Button,
 }
 
-/// The special item palette (ADR-040): category tabs (`(icon, label)`),
-/// the items and a hint, in a popover left of `parent` that does not grab
-/// (like the Launcher levels). The caller fills `list` and sets
-/// `pointing_to`.
-pub fn palette_popover(parent: &impl IsA<gtk::Widget>, categories: &[(&str, &str)]) -> PaletteUi {
-    let header = gtk::Box::builder().spacing(2).css_classes(["uti-palette-tabs"]).build();
+/// The item palette "Add Items" (ADR-040, ADR-043): a title and a close
+/// button, category tabs (`(icon, label)`), the category's name, its items
+/// and a hint, `width` wide whatever the category, in a popover left of
+/// `parent` that does not grab (like the Launcher levels). The caller
+/// fills `list` and sets `pointing_to`.
+pub fn palette_popover(
+    parent: &impl IsA<gtk::Widget>,
+    categories: &[(&str, &str)],
+    width: i32,
+) -> PaletteUi {
+    let close = gtk::Button::builder()
+        .icon_name("window-close-symbolic")
+        .tooltip_text(t("main.palette.close"))
+        .focusable(false)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "circular", "uti-row-button"])
+        .build();
+    let heading = gtk::Box::builder().spacing(6).css_classes(["uti-palette-heading"]).build();
+    heading.append(
+        &gtk::Label::builder()
+            .label(t("main.palette.title"))
+            .hexpand(true)
+            .xalign(0.0)
+            .css_classes(["heading"])
+            .build(),
+    );
+    heading.append(&close);
+    let tabs_box = gtk::Box::builder().spacing(2).css_classes(["uti-palette-tabs"]).build();
     let mut tabs: Vec<gtk::ToggleButton> = Vec::new();
     for (icon, label) in categories {
         let tab = gtk::ToggleButton::builder()
@@ -292,47 +318,42 @@ pub fn palette_popover(parent: &impl IsA<gtk::Widget>, categories: &[(&str, &str
         if let Some(first) = tabs.first() {
             tab.set_group(Some(first));
         }
-        header.append(&tab);
+        tabs_box.append(&tab);
         tabs.push(tab);
     }
     let title = gtk::Label::builder()
-        .hexpand(true)
-        .xalign(1.0)
+        .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
-        .css_classes(["dim-label", "caption"])
+        .css_classes(["dim-label", "caption", "uti-palette-category"])
         .build();
-    header.append(&title);
+    // Clicks only select (the window's press handler): items are added by
+    // dragging or Enter.
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::Single)
+        .activate_on_single_click(false)
         .focusable(false)
         .css_classes(["navigation-sidebar", "uti-tree"])
         .build();
     let scrolled = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .propagate_natural_height(true)
-        .max_content_height(360)
+        .max_content_height(420)
         .vexpand(true)
         .child(&list)
         .build();
-    let close = gtk::Button::builder()
-        .icon_name("window-close-symbolic")
-        .tooltip_text("Close (Esc)")
-        .focusable(false)
-        .valign(gtk::Align::Center)
-        .css_classes(["flat", "circular", "uti-row-button"])
+    let footer = gtk::Label::builder()
+        .label(t("main.palette.hint"))
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["dim-label", "caption", "uti-palette-footer"])
         .build();
-    let footer = gtk::Box::builder().spacing(6).css_classes(["uti-palette-footer"]).build();
-    footer.append(
-        &gtk::Label::builder()
-            .label("Drag onto the launcher")
-            .hexpand(true)
-            .xalign(0.0)
-            .css_classes(["dim-label", "caption"])
-            .build(),
-    );
-    footer.append(&close);
-    let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-    content.append(&header);
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .width_request(width)
+        .build();
+    content.append(&heading);
+    content.append(&tabs_box);
+    content.append(&title);
     content.append(&scrolled);
     content.append(&footer);
     let popover = gtk::Popover::builder()
@@ -356,7 +377,7 @@ pub fn palette_popover(parent: &impl IsA<gtk::Widget>, categories: &[(&str, &str
 }
 
 /// Pixels a Launcher level overlaps the level it opens from.
-const CASCADE_OVERLAP: i32 = -2;
+pub const CASCADE_OVERLAP: i32 = -2;
 /// Padding above a level's first row (`popover.uti-cascade > contents`), so
 /// the row lines up with the row it opened from.
 const CASCADE_PADDING: i32 = 4;
@@ -441,35 +462,35 @@ pub fn delete_folder_dialog(
 /// Action group name of the row context menu actions.
 pub const ROW_ACTIONS: &str = "row";
 
-/// Label, action name (in [`ROW_ACTIONS`]) and shown shortcut.
-pub fn menu_entry(item: MenuItem) -> (&'static str, &'static str, Option<&'static str>) {
+/// Action name (in [`ROW_ACTIONS`]) and shown shortcut.
+pub fn menu_action(item: MenuItem) -> (&'static str, Option<&'static str>) {
     use MenuItem::*;
     match item {
-        AddToSnippets => ("Add to Snippets", "add-snippet", Some("s")),
-        DeleteFromHistory => ("Delete from History", "delete", Some("Delete")),
-        Edit => ("Edit…", "edit", Some("F2")),
-        AddNew => ("New Snippet…", "new", None),
-        MoveUp => ("Move Up", "move-up", None),
-        MoveDown => ("Move Down", "move-down", None),
-        Delete => ("Delete", "delete", Some("Delete")),
-        NewFolder => ("Folder…", "new-folder", None),
-        NewSeparator => ("Separator", "new-separator", None),
-        NewCommand => ("Command…", "new-command", None),
-        NewFile => ("File Link…", "new-file", None),
-        NewDirectory => ("Folder Link…", "new-directory", None),
-        NewUrl => ("Web Link…", "new-url", None),
-        NewSpecial => ("Special Item…", "new-special", None),
-        AddToLauncher => ("Add to Launcher", "add-to-launcher", None),
-        OpenFolder => ("Open Folder", "open-folder", None),
-        CopyPath => ("Copy Path", "copy-path", None),
-        RemoveFromHistory => ("Remove from History", "remove-recent", None),
-        FixConfig => ("launcher.json Has Errors…", "fix-config", None),
+        AddToSnippets => ("add-snippet", Some("s")),
+        DeleteFromHistory => ("delete", Some("Delete")),
+        Edit => ("edit", Some("F2")),
+        NewSnippet => ("new", None),
+        MoveUp => ("move-up", None),
+        MoveDown => ("move-down", None),
+        Delete => ("delete", Some("Delete")),
+        AddFolder => ("add-folder", None),
+        AddSeparator => ("add-separator", None),
+        AddCommand => ("add-command", None),
+        AddFile => ("add-file", None),
+        AddDirectory => ("add-directory", None),
+        AddUrl => ("add-url", None),
+        AllItems => ("all-items", None),
+        AddToLauncher => ("add-to-launcher", None),
+        OpenFolder => ("open-folder", None),
+        CopyPath => ("copy-path", None),
+        RemoveFromHistory => ("remove-recent", None),
+        FixConfig => ("fix-config", None),
     }
 }
 
 fn menu_item(item: MenuItem, target: &glib::Variant) -> gio::MenuItem {
-    let (label, action, accel) = menu_entry(item);
-    let entry = gio::MenuItem::new(Some(label), None);
+    let (action, accel) = menu_action(item);
+    let entry = gio::MenuItem::new(Some(t(item.key())), None);
     entry.set_action_and_target_value(Some(&format!("{ROW_ACTIONS}.{action}")), Some(target));
     if let Some(accel) = accel {
         entry.set_attribute_value("accel", Some(&accel.to_variant()));
@@ -479,22 +500,13 @@ fn menu_item(item: MenuItem, target: &glib::Variant) -> gio::MenuItem {
 
 /// Context menu model for row `index` of Launcher level `depth` (0 for
 /// the other tabs); entries are grouped in sections.
-pub fn menu_model(sections: &[Vec<MenuEntry>], depth: usize, index: usize) -> gio::Menu {
+pub fn menu_model(sections: &[Vec<MenuItem>], depth: usize, index: usize) -> gio::Menu {
     let target = (depth as i32, index as i32).to_variant();
     let menu = gio::Menu::new();
     for section in sections {
         let part = gio::Menu::new();
-        for entry in section {
-            match entry {
-                MenuEntry::Item(item) => part.append_item(&menu_item(*item, &target)),
-                MenuEntry::New(items) => {
-                    let sub = gio::Menu::new();
-                    for item in items {
-                        sub.append_item(&menu_item(*item, &target));
-                    }
-                    part.append_submenu(Some("New"), &sub);
-                },
-            }
+        for item in section {
+            part.append_item(&menu_item(*item, &target));
         }
         menu.append_section(None, &part);
     }

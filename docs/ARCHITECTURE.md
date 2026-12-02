@@ -66,7 +66,7 @@ Main application with Clipboard, Snippets and Launcher tabs, plus a settings win
 | Property | Value |
 | -------- | ----- |
 | Toolkit | Rust + gtk4-rs 0.11 + libadwaita 0.9 (`app/`) |
-| Structure | `app.rs` controller (`Msg` loop), `ui.rs`, `dbus.rs`, `settings.rs`, `state/` (pure UI logic), `config/` `clipboard/` `snippets/` `launcher/` (data files) |
+| Structure | `app.rs` controller (`Msg` loop), `ui.rs`, `editor.rs`, `dbus.rs`, `settings.rs`, `state/` (pure UI logic), `config/` `clipboard/` `snippets/` `launcher/` (data files) |
 | IPC | D-Bus: owns `io.github.noppomario.uti`, serves `ActivateAction`, calls `Shell1` / `Daemon1` |
 | Config | `~/.config/uti/config.json` |
 | Launcher | `~/.config/uti/launcher.json` |
@@ -79,8 +79,8 @@ Main application with Clipboard, Snippets and Launcher tabs, plus a settings win
 - Row context menus: one `gtk::PopoverMenu` parented to the stack, items from `state/menu.rs`,
   actions in the window's `row` group. While it is open, the window's key and focus handlers
   leave it alone (it lives in the window's widget tree), and focus loss does not hide (ADR-036)
-- Managed in Settings > Snippets (list -> editor); the main window owns the store and
-  re-renders the settings list after each change. Manual editing via JSON file supported
+- Edited in the item editor beside the popup (`editor.rs`, targets in `state/editor.rs`,
+  ADR-043); the main window owns the store. Manual editing via JSON file supported
 
 **Launcher Features:**
 
@@ -90,8 +90,10 @@ Main application with Clipboard, Snippets and Launcher tabs, plus a settings win
 - Search covers the whole tree and installed apps (`gio::AppInfo`)
 - Drag-and-drop organizing while pinned: drop positions in `state/drop.rs`, places in
   `launcher/entry.rs`, applied once the drag ends (ADR-039)
-- Special item palette: catalog in `launcher/palette.rs`, keys in `state/palette.rs`, a
-  non-grabbing popover left of the popup (ADR-040)
+- Item palette: catalog in `launcher/palette.rs`, keys in `state/palette.rs`, a
+  non-grabbing popover left of the popup (ADR-040); items are edited in the same place
+  (`editor.rs`, ADR-043)
+- Main window texts: `i18n::t` with `main.*` keys (ADR-042)
 - Files, folders (listed when opened, `launcher/places.rs`) and links; drops from other apps
   map to items in `launcher/external.rs` (ADR-041)
 

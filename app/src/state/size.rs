@@ -41,6 +41,16 @@ impl Size {
         }
     }
 
+    /// Width of the panels beside the popup (palette, item editor); the
+    /// same for every palette category.
+    pub fn panel_width(self) -> i32 {
+        match self {
+            Size::Minimal => 240,
+            Size::Normal => 280,
+            Size::Wide => 340,
+        }
+    }
+
     /// Whether the key hints footer is shown.
     pub fn show_footer(self) -> bool {
         self != Size::Minimal
@@ -56,6 +66,13 @@ impl Size {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn panels_grow_with_the_size_and_stay_narrower_than_the_popup() {
+        let widths = Size::ALL.map(Size::panel_width);
+        assert!(widths.windows(2).all(|w| w[0] < w[1]));
+        assert!(Size::ALL.iter().all(|s| s.panel_width() < s.window_size().0));
+    }
 
     #[test]
     fn test_parse_falls_back_to_normal() {

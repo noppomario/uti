@@ -2272,7 +2272,7 @@ is in progress; levels can only be checked by hand (hover timing).
 ### Editing the launcher from the popup
 
 **Date**: 2026-11-27
-**Status**: Accepted
+**Status**: Accepted; menus and the item editor changed by ADR-043
 **Decision Makers**: Project team
 
 ### Context
@@ -2372,7 +2372,7 @@ loses `is-active` during a drag, and ordinary pointer motion events stop.
 ### Special item palette
 
 **Date**: 2026-11-27
-**Status**: Accepted
+**Status**: Accepted; renamed "Add Items" and clicks only select (ADR-043)
 **Decision Makers**: Project team
 
 ### Context
@@ -2468,3 +2468,89 @@ folders can be browsed from the popup.
 opens; links are named after their host (the page title needs
 `text/x-moz-url`); Nautilus, browsers and the trash are only checked on
 real hardware.
+
+## ADR-042
+
+### Localized main window
+
+**Date**: 2026-11-30
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+Only the settings window was translated (ADR-027's settings-only scope,
+kept by ADR-030). With `language` set to `ja`, the popup's menus, palette,
+generated rows and dialogs stayed English next to Japanese settings.
+
+### Decision
+
+- The main window uses the same tables (`data/i18n/<lang>.json`, keys under
+  `main.`) through `i18n::t`, with the language set at start and when it
+  changes (`i18n::set_language`); the settings window keeps passing its
+  language to `tr`. Changing the language re-labels the open popup.
+- Pure enums return keys (`MenuItem::key`, `Category::key`,
+  `PowerAction::key`, `PaletteCategory::key`); tests check every key in
+  every language.
+- Names saved into `launcher.json` from the palette (New Folder, Home,
+  Trash) are saved in the language of the moment; items without a name
+  (Applications, Power, Recent Files) follow the language.
+- The e2e checks run in English by default (`E2E_LANG`) and pick menu
+  entries by action, not label.
+
+### Consequences
+
+**Positive**: one language across the popup and settings.
+
+**Negative**: renamed items do not follow later language changes; the
+window title stays `uti` (the extension looks for it).
+
+## ADR-043
+
+### Editing items beside the popup; flat row menus
+
+**Date**: 2026-11-30
+**Status**: Accepted (changes ADR-038 and ADR-040)
+**Decision Makers**: Project team
+
+### Context
+
+The real-hardware check of ADR-038..041 found the editing unintuitive: each
+edit opened the Settings window, new items hid in a sliding "New ▸"
+submenu, and the palette added an item on any click. Measured in the
+headless e2e shell: text typed while a non-grabbing popover's entry has the
+focus reaches the entry (Enter and Esc too), and the popup stays active; a
+grabbing popover takes the window's focus, which hides the unpinned popup;
+a file chooser does too.
+
+### Decision
+
+- Row menus have no submenu: Edit (F2) / Add Folder…, Add Separator, Add
+  Command…, Add File…, Add Folder Link…, Add URL…, All Items… / Move Up,
+  Move Down / Delete. The space below the rows offers the add section.
+  Snippets: Edit, New Snippet… / moves / Delete.
+- Edit and the Add…/New entries open an editor beside the popup, where the
+  palette opens: a non-grabbing popover with the item's fields (the former
+  Settings pages' fields; choices are inline radio rows, since a drop-down
+  inside a non-grabbing popover closes at once). Enter in a field saves,
+  Ctrl+Enter in a snippet's text, Esc cancels; Save is off while the fields
+  are invalid. New items and snippets go before the row the menu was
+  opened on (the end of an empty level or list); the place follows other
+  edits (`edit::Anchor`).
+- The editor closes when the popup hides, another tab is shown, or the
+  palette opens (and the other way round). While its file chooser is open,
+  focus loss is ignored as for menus (ADR-036).
+- Settings keeps links only: Snippets opens `snippets.json`; Launcher opens
+  the palette or `launcher.json`, or resets it to the default items after
+  asking (also when it fails to parse).
+- The palette is "Add Items": a title, the category tabs and name, and a
+  hint; as wide as `Size::panel_width` for every category. A click only
+  selects; items are added by dragging or Enter.
+
+### Consequences
+
+**Positive**: items are edited without leaving the popup, by mouse or
+keyboard; new items appear where the menu was opened.
+
+**Negative**: no list of all snippets or launcher items in Settings; input
+methods in the non-grabbing editor are only checked on real hardware.

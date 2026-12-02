@@ -2,9 +2,23 @@
 // nodes.launcher.json: 0 Docs/ (directory), 1 Big/ (205 files), 2 b.txt,
 // 3 example.com, 4 Recent Files, 5 ---, 6 Drop/, 7 Settings.
 
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {check, finish, Input, Keys, log, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {
+    centerOf,
+    check,
+    finish,
+    Input,
+    Keys,
+    log,
+    menuActions,
+    pick as pickAt,
+    rowCenter,
+    showLauncher,
+    sleep,
+    snapshot,
+    state,
+    waitFor,
+} from './lib.js';
 
 const ORIGIN = [200, 150];
 const work = GLib.getenv('E2E_WORK');
@@ -43,34 +57,11 @@ function menuAt(depth, index) {
     hover(depth, index);
     input.rightClick();
     waitFor(() => state().menu);
-    return state().menuItems.map(i => i.label);
+    return menuActions();
 }
 
-function pick(label) {
-    const item = state().menuItems.find(i => i.label === label);
-    if (!item) return false;
-    const [x, y, w, h] = item.rect;
-    input.glide(ORIGIN[0] + x + w / 2, ORIGIN[1] + y + h / 2, 60);
-    input.click();
-    sleep(400);
-    return true;
-}
-
-function keepSnapshot(name) {
-    sleep(900);
-    Gio.File.new_for_path(`${work}/last.png`).copy(
-        Gio.File.new_for_path(`${work}/${name}.png`),
-        Gio.FileCopyFlags.OVERWRITE,
-        null,
-        null,
-    );
-}
-
-function focusPopup() {
-    input.glide(ORIGIN[0] + 190, ORIGIN[1] + 12, 60);
-    input.click();
-    sleep(300);
-}
+const pick = action => pickAt(input, ORIGIN, action);
+const editor = () => state().editor;
 
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
 showLauncher(input, ORIGIN);
@@ -106,7 +97,7 @@ check(opens(0, 3, 'https://example.com/page'), 'a link opens with the browser');
 open(0, 4);
 check(texts(1).includes('draft.txt'), `Recent Files lists the history: ${texts(1)}`);
 let labels = menuAt(1, 0);
-check(labels.includes('Remove from History'), `recent rows can be removed: ${labels}`);
+check(labels.includes('remove-recent'), `recent rows can be removed: ${labels}`);
 input.key(Keys.Escape);
 input.key(Keys.Escape);
 input.key(Keys.Escape);
@@ -115,8 +106,8 @@ input.key(Keys.Escape);
 showLauncher(input, ORIGIN);
 open(0, 0);
 labels = menuAt(1, 3);
-check(labels.join() === 'Open Folder,Copy Path,Add to Launcher', `a listed file's menu: ${labels}`);
-pick('Add to Launcher');
+check(labels.join() === 'open-folder,copy-path,add-to-launcher', `a listed file's menu: ${labels}`);
+pick('add-to-launcher');
 check(
     items()[0].type === 'file' && items()[0].path.endsWith('/tree/Docs/a.pdf') && items()[1].path.endsWith('/Docs'),
     `it is added before the folder: ${JSON.stringify(items()[0])}`,
@@ -131,32 +122,40 @@ check(texts()[0] === 'example.com', `search finds the link: ${texts()}`);
 input.key(Keys.Escape);
 sleep(200);
 
-// Editors per kind (pinned: the popup stays while Settings is shown).
-input.key(Keys.Up); // the search entry
-input.key(Keys.Right); // the pin button
-input.key(Keys.Enter);
-input.key(Keys.Left);
-check(state().pinned, 'pinned');
+// Editors per kind, beside the popup.
 hover(0, 4);
 input.key(Keys.F2);
-check(waitFor(() => state().editor === 'Edit Web Link'), `F2 edits the link: ${state().editor}`);
-keepSnapshot('nodes-edit-url');
-focusPopup();
+check(waitFor(() => editor()?.name === 'edit-url'), `F2 edits the link: ${editor()?.name}`);
+check(editor().fields.url.text === 'https://example.com/page', 'the link is shown');
+snapshot('nodes-edit-url');
+input.key(Keys.Escape);
 menuAt(0, 0);
-pick('New');
-sleep(300);
-labels = state().menuItems.map(i => i.label);
 check(
-    ['File Link…', 'Folder Link…', 'Web Link…'].every(l => labels.includes(l)),
-    `New offers the link kinds: ${labels}`,
+    ['add-file', 'add-directory', 'add-url'].every(a => menuActions().includes(a)),
+    `the menu offers the link kinds: ${menuActions()}`,
 );
-pick('Folder Link…');
-check(waitFor(() => state().editor === 'New Folder Link'), `Folder Link… opens its editor: ${state().editor}`);
-keepSnapshot('nodes-new-directory');
-focusPopup();
-hover(0, 1);
+pick('add-directory');
+check(waitFor(() => editor()?.name === 'new-directory'), `Add Folder Link… opens its editor: ${editor()?.name}`);
+check(editor().browse !== null, 'with a file chooser button');
+
+// The file chooser does not hide the unpinned popup or the editor.
+check(!state().pinned, 'unpinned');
+input.glide(...centerOf(ORIGIN, editor().browse), 60);
+input.click();
+sleep(1500);
+check(state().visible && editor()?.visible, 'popup and editor stay while choosing');
+snapshot('nodes-chooser');
+input.key(Keys.Escape);
+sleep(1000);
+let s = state();
+check(s.visible && s.editor?.name === 'new-directory', 'and after the chooser closes');
+input.type(`${DATA}/tree/Docs`);
+input.key(Keys.Enter);
+check(waitFor(() => items()[0].type === 'directory' && items()[0].path.endsWith('/tree/Docs')), 'the folder link is saved');
+snapshot('nodes-new-directory');
+hover(0, texts().indexOf('Big'));
 input.key(Keys.F2);
-check(waitFor(() => state().editor === 'Edit Folder Link'), `F2 edits the folder: ${state().editor}`);
-keepSnapshot('nodes-edit-directory');
+check(waitFor(() => editor()?.name === 'edit-directory'), `F2 edits the folder: ${editor()?.name}`);
+snapshot('nodes-edit-directory');
 
 finish();

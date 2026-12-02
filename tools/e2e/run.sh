@@ -5,7 +5,8 @@
 # Each scenario runs against a fresh app and `fixtures/<scenario>.launcher.json`
 # (else `fixtures/launcher.json`).
 # Usage: tools/e2e/run.sh [scenario.js] (default: every *.js here but the helpers)
-# Env: E2E_SIZE (theme.size, default normal), E2E_KEEP=1 keeps target/e2e.
+# Env: E2E_SIZE (theme.size, default normal), E2E_LANG (language, default en;
+# scenarios check English texts), E2E_KEEP=1 keeps target/e2e.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -20,7 +21,8 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   mkdir -p "$work/config/uti" "$work/data"
   cp -r "$here/fixtures/recently-used.xbel" "$here/fixtures/files.xbel" "$here/fixtures/applications" \
     "$work/data/"
-  printf '{"theme": {"size": "%s"}}\n' "${E2E_SIZE:-normal}" >"$work/config/uti/config.json"
+  printf '{"theme": {"size": "%s"}, "language": "%s"}\n' "${E2E_SIZE:-normal}" "${E2E_LANG:-en}" \
+    >"$work/config/uti/config.json"
   # Folders for directory levels: hidden and backup files, a subfolder, and
   # more files than a level lists.
   tree="$work/data/tree"

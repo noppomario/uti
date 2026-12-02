@@ -5,6 +5,7 @@ mod autostart;
 mod clipboard;
 mod config;
 mod dbus;
+mod editor;
 mod fs;
 mod i18n;
 mod launcher;

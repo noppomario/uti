@@ -1,6 +1,6 @@
-// The special item palette (ADR-040): opened from New > Special Item… and
-// from Settings, adds by drag, Enter and double-click, and pins the popup
-// only while open. Fixture rows as in launcher.js (0 Files, 1 Dev/,
+// The item palette "Add Items" (ADR-040, ADR-043): opened from All Items…
+// and from Settings, adds by drag and Enter (a click only selects), keeps
+// its width across categories, and pins the popup only while open. Fixture rows as in launcher.js (0 Files, 1 Dev/,
 // 2 Office/, 3 ---, 4 Settings, ...).
 
 import GLib from 'gi://GLib';
@@ -32,20 +32,21 @@ function at(index, f = 0.5) {
     return [cx, cy - h / 2 + h * f];
 }
 
-/** Right-clicks root row `index` and picks New > Special Item…. */
+/** Right-clicks root row `index` and picks All Items…. */
 function openFromMenu(index) {
     input.glide(...at(index), 60);
     input.rightClick();
     waitFor(() => state().menu);
-    for (const name of ['New', 'Special Item…']) {
-        const item = state().menuItems.find(i => i.label === name);
-        if (!item) return false;
-        input.glide(...center(item.rect), 60);
-        input.click();
-        sleep(400);
-    }
+    const item = state().menuItems.find(i => i.action === 'all-items');
+    if (!item) return false;
+    input.glide(...center(item.rect), 60);
+    input.click();
+    sleep(400);
     return waitFor(() => palette()?.visible);
 }
+
+/** Width of the palette (its rows). */
+const paletteWidth = () => palette().rows[0]?.[2];
 
 /** Toggles the pin from the keyboard: up to the search entry, right to the pin. */
 function togglePin() {
@@ -66,12 +67,13 @@ let s = showLauncher(input, ORIGIN);
 check(!s.pinned && s.palette === null, 'unpinned, no palette');
 
 // Opening pins the popup; the palette sits left of it.
-check(openFromMenu(4), 'New > Special Item… opens the palette');
+check(openFromMenu(4), 'All Items… opens the palette');
 s = state();
 let p = s.palette;
 check(s.pinned && s.focus === 'Palette', `pinned and the palette has the keys: ${s.focus}`);
 check(p.category === 0 && p.texts.join() === 'New Folder,Separator', `Basic first: ${p.texts}`);
 check(p.rows[0][0] + p.rows[0][2] <= 2, `left of the popup: ${JSON.stringify(p.rows[0])}`);
+const width = paletteWidth();
 snapshot('palette-open');
 
 // Places: home, the trash and recent files.
@@ -82,6 +84,7 @@ check(
     p.category === 2 && p.texts[0] === 'Home' && p.texts.slice(-2).join() === 'Trash,Recent Files',
     `Places lists home, the trash and recent files: ${p.texts}`,
 );
+check(paletteWidth() === width, `the width stays across categories: ${width} -> ${paletteWidth()}`);
 snapshot('palette-places');
 
 // Keys: Right to Power and Session, Enter adds before Settings, in order.
@@ -115,19 +118,27 @@ check(
 );
 snapshot('palette-settings');
 
-// Double-click adds too. First rest on a leaf row: a level opened under the
-// resting pointer may flip left over the palette (wide).
+// A click or a double-click only selects. First rest on a leaf row: a
+// level opened under the resting pointer may flip left over the palette
+// (wide).
 input.glide(...at(texts().indexOf('Settings'), 0.5), 60);
 sleep(500);
 clickTab(0);
 check(palette().category === 0, 'a tab click shows Basic');
 const separators = () => items().filter(i => i.type === 'separator').length;
 const before = separators();
+const count = items().length;
 input.glide(...center(palette().rows[1]), 60);
+input.click();
+sleep(400);
+check(items().length === count && palette().selected === 1, 'a click selects the separator without adding');
 input.click();
 input.click();
 sleep(400);
-check(separators() === before + 1 && items()[7].type === 'separator', 'double-click adds a separator');
+check(items().length === count, 'a double-click adds nothing either');
+input.key(Keys.Enter);
+sleep(400);
+check(separators() === before + 1 && items()[7].type === 'separator', 'Enter adds the selected separator');
 
 // Drag: New Folder before Files, Power Off into Office.
 let mid = null;

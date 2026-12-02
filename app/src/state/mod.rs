@@ -1,6 +1,7 @@
 //! Pure UI state transitions, tested without GTK.
 
 pub mod drop;
+pub mod editor;
 pub mod launcher;
 pub mod list;
 pub mod menu;

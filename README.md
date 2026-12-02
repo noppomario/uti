@@ -127,18 +127,20 @@ gsettings set org.gnome.shell.extensions.uti enable-tray-icon false
 7. **Escape** clears search and returns focus to the list
 8. **Right-click** a row, click its **⋮** button, or press **Menu** / **Shift+F10** for its actions:
    - Clipboard: Add to Snippets (**S**; the item stays in history), Delete from History (**Delete**)
-   - Snippets: Edit (**F2**), New Snippet, Move Up / Down, Delete (**Delete**). Edit and New
-     open Settings > Snippets, where snippets can also be added, edited, reordered and deleted
+   - Snippets: Edit (**F2**), New Snippet, Move Up / Down, Delete (**Delete**)
+   - Launcher: Edit (**F2**), Add Folder / Separator / Command / File / Folder Link / URL,
+     All Items, Move Up / Down, Delete (**Delete**). New items go before the row
+   - Edit and the add entries open an editor beside the popup: **Enter** saves (**Ctrl+Enter**
+     in a snippet's text), **Escape** cancels
 9. In **Launcher tab**, hover a row with **›** or press **→** to open its folder or recent files
 10. Click **📌** (pin button) to keep window always-on-top and disable auto-hide
     - While pinned, drag rows to reorder snippets and organize the Launcher: drop on the
       middle of a folder to move into it, or rest on it to open it. Rows inside generated
       menus (apps, power actions) are copied. Files, folders and links dragged from other
       apps are added as launcher items
-    - **New > Special Item…** (or Settings > Launcher > Add Special Items) opens a palette
-      beside the popup, pinning it while open: drag items onto the Launcher, or pick a
-      category with **←/→** and add the selected item before the row with **Enter** or a
-      double-click
+    - **All Items…** (or Settings > Launcher > Add Items) opens the item palette beside the
+      popup, pinning it while open: drag items onto the Launcher, or pick a category with
+      **←/→** and add the selected item before the row with **Enter**
     - **Note**: Always-on-top requires the "uti for GNOME" extension on GNOME/Wayland. Without the extension, only auto-hide is disabled.
 
 ### Panel Menu (GNOME)

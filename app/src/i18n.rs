@@ -1,9 +1,12 @@
-//! Settings window translations from `data/i18n/<lang>.json`
+//! Translations from `data/i18n/<lang>.json`
 //!
 //! Nested JSON objects are flattened into dot-separated keys
-//! (`general.autoStart.label`). The main window is English only.
+//! (`general.autoStart.label`). The settings window passes its language to
+//! [`tr`]; the main window uses [`t`] with the language set by
+//! [`set_language`] (keys under `main.`).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 /// Supported languages, in the order the settings window lists them.
@@ -54,8 +57,34 @@ pub fn tr(lang: &str, key: &str) -> String {
         .unwrap_or_else(|| key.to_string())
 }
 
+/// Index in [`LANGUAGES`] of the main window's language.
+static CURRENT: AtomicUsize = AtomicUsize::new(0);
+
+/// Sets the main window's language; unknown ones mean English.
+pub fn set_language(lang: &str) {
+    let index = LANGUAGES.iter().position(|l| *l == lang).unwrap_or(0);
+    CURRENT.store(index, Ordering::Relaxed);
+}
+
+/// The main window's language.
+pub fn language() -> &'static str {
+    LANGUAGES[CURRENT.load(Ordering::Relaxed)]
+}
+
+/// Text for `key` in the main window's language (see [`tr`]).
+pub fn t(key: &'static str) -> &'static str {
+    lookup(language(), key)
+}
+
+fn lookup(lang: &str, key: &'static str) -> &'static str {
+    table(lang)
+        .get(key)
+        .or_else(|| table("en").get(key))
+        .map_or(key, String::as_str)
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -83,5 +112,17 @@ mod tests {
         assert_eq!(tr("ja", "sections.general"), "一般");
         assert_eq!(tr("fr", "sections.general"), "General");
         assert_eq!(tr("ja", "no.such.key"), "no.such.key");
+        assert_eq!(lookup("ja", "main.tabs.launcher"), "ランチャー");
+        assert_eq!(lookup("en", "main.tabs.launcher"), "Launcher");
+        assert_eq!(lookup("ja", "no.such.key"), "no.such.key");
+    }
+
+    /// Asserts that every key exists in every language.
+    pub fn assert_translated(keys: impl IntoIterator<Item = &'static str>) {
+        for key in keys {
+            for lang in LANGUAGES {
+                assert!(table(lang).contains_key(key), "{key} missing in {lang}");
+            }
+        }
     }
 }
