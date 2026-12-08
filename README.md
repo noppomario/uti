@@ -141,6 +141,8 @@ gsettings set org.gnome.shell.extensions.uti enable-tray-icon false
     - **All Items…** (or Settings > Launcher > Add Items) opens the item palette beside the
       popup, pinning it while open: drag items onto the Launcher, or pick a category with
       **←/→** and add the selected item before the row with **Enter**
+    - While pinned, drag the window's edges to resize it. Each `theme.size` keeps its own
+      size; Settings > Appearance resets the current one
     - **Note**: Always-on-top requires the "uti for GNOME" extension on GNOME/Wayland. Without the extension, only auto-hide is disabled.
 
 ### Panel Menu (GNOME)
@@ -182,6 +184,7 @@ Configuration file: `~/.config/uti/config.json`
 | Option | Type | Default | Description |
 | ------ | ---- | ------- | ----------- |
 | `theme.size` | string | `normal` | `minimal` (dense; key hints hidden, search bar shown while searching), `normal`, `wide` |
+| `theme.windowSizes` | object | none | Window `[width, height]` by `theme.size`, saved when the pinned window is resized |
 | `theme.scrollbar` | string | `overlay` | List scrollbar: `overlay` (shown while scrolling), `always`, `hidden` (still scrolls) |
 | `clipboardHistoryLimit` | number | `50` | Max clipboard items to store |
 | `language` | string | `en` | Settings window language: `en` (English), `ja` (日本語) |

@@ -2554,3 +2554,39 @@ keyboard; new items appear where the menu was opened.
 
 **Negative**: no list of all snippets or launcher items in Settings; input
 methods in the non-grabbing editor are only checked on real hardware.
+
+## ADR-044
+
+### Resizing the pinned window
+
+**Date**: 2026-12-08
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+The popup had one fixed size per `theme.size`: a Launcher with more items
+than fit had to be scrolled, and long texts were cut.
+
+### Decision
+
+- The window is resizable in both directions while pinned, the mode for
+  arranging items (ADR-039). Unpinned it stays fixed, so a click near an edge
+  does not resize it.
+- Each `theme.size` keeps its own size (`theme.windowSizes`); it stays a
+  density with a default size. Settings > Appearance resets the current one.
+- A size set by the user is used as is; only default sizes are trimmed to
+  whole rows.
+- The window is never maximized.
+
+### Alternatives Considered
+
+1. A height that follows the Launcher's items: prototyped; it needs a limit
+   and rules for the other tabs and searches, and leaves the width fixed.
+
+### Consequences
+
+**Positive**: one mechanism for width and height, in every tab.
+
+**Negative**: the window does not follow items added later; a resized list
+may end in a partial row.

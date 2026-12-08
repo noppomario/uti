@@ -15,7 +15,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
 use crate::clipboard::ClipboardStore;
-use crate::config::AppConfig;
+use crate::config::{AppConfig, ThemeConfig};
 use crate::dbus;
 use crate::editor::{self, EditorEvent, EditorUi, Saved};
 use crate::launcher::apps::{AppMeta, Category};
@@ -49,6 +49,8 @@ use crate::ui;
 pub const MAIN_WINDOW_TITLE: &str = "uti";
 /// How long after a menu closed focus is back in the window (ADR-036).
 const MENU_SETTLE: std::time::Duration = std::time::Duration::from_millis(150);
+/// Writes the config at most this often while the window is resized.
+const RESIZE_SAVE_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
 const RELEASES_URL: &str = "https://github.com/noppomario/uti/releases";
 
 /// Messages handled by the main window.
@@ -57,6 +59,8 @@ pub enum Msg {
     Toggle,
     Show,
     Hide,
+    /// The window has had a new size for a moment.
+    Resized,
     /// The extension has the position request; show the window now.
     Present,
     FocusChanged(bool),
@@ -278,6 +282,8 @@ struct App {
     snippets: SnippetsStore,
     /// Window height already trimmed to whole rows.
     rows_fitted: bool,
+    /// Window size last set by the app; any other was set by the user.
+    applied_size: Rc<Cell<(i32, i32)>>,
     launcher: LauncherFile,
     /// Installed apps shown in launcher search, loaded once and refreshed
     /// by `AppInfoMonitor` (no rescans per keystroke).
@@ -439,7 +445,7 @@ pub fn start(app: &adw::Application, minimized: bool) {
     let (tx, rx) = async_channel::unbounded();
     let config = AppConfig::load();
     crate::i18n::set_language(&config.language);
-    let ui = build_ui(app, &tx, Size::parse(&config.theme.size));
+    let ui = build_ui(app, &tx, &config.theme);
     register_actions(app, &tx);
 
     let conn = app.dbus_connection();
@@ -485,6 +491,7 @@ pub fn start(app: &adw::Application, minimized: bool) {
         history,
         snippets: load_snippets(),
         rows_fitted: false,
+        applied_size: Rc::new(Cell::new(config.theme.window_size())),
         launcher: LauncherFile::load(&get_launcher_config_path()),
         app_meta: app_meta(&apps, &argv),
         app_argv: argv,
@@ -568,6 +575,8 @@ impl App {
                     self.sync_palette();
                 }
                 self.sync_more();
+                self.save_window_size();
+                self.ui.root.set_resizable(pinned);
                 self.window.set_pinned(pinned)
             },
             Msg::LauncherRefresh => {
@@ -577,12 +586,18 @@ impl App {
             Msg::Present => {
                 self.ui.root.present();
                 self.sync_focus();
-                if !self.rows_fitted {
+                if !self.rows_fitted && !self.config.theme.resized() {
                     self.rows_fitted = true;
                     let (root, lists, tab) =
                         (self.ui.root.clone(), self.ui.lists.clone(), self.nav.tab());
                     // After the first layout, so rows have their real size.
-                    glib::idle_add_local_once(move || fit_to_rows(&root, &lists, tab));
+                    let applied = self.applied_size.clone();
+                    glib::idle_add_local_once(move || {
+                        if let Some(size) = fit_to_rows(&root, &lists, tab) {
+                            applied.set(size);
+                            root.set_default_size(size.0, size.1);
+                        }
+                    });
                 }
                 debug_snapshot(&self.ui.root, &[]);
                 if std::mem::take(&mut self.palette_pending) {
@@ -590,6 +605,10 @@ impl App {
                     self.navigate(effect);
                     self.open_palette(Anchor::End(None));
                 }
+                None
+            },
+            Msg::Resized => {
+                self.save_window_size();
                 None
             },
             Msg::OpenSettings(page) => {
@@ -2478,7 +2497,12 @@ impl App {
                 glib::idle_add_local_once(move || send(&t, Msg::RepopulateSettings));
             },
             settings::Event::Size(size) => {
+                self.save_window_size();
                 self.config.theme.size = size;
+                self.apply_size();
+            },
+            settings::Event::ResetWindowSize => {
+                self.config.theme.reset_window_size();
                 self.apply_size();
             },
             settings::Event::Scrollbar(scrollbar) => {
@@ -2561,12 +2585,34 @@ impl App {
             self.ui.root.remove_css_class(other.css_class());
         }
         self.ui.root.add_css_class(size.css_class());
-        let (width, height) = size.window_size();
+        let (width, height) = self.config.theme.window_size();
+        self.applied_size.set((width, height));
         self.ui.root.set_default_size(width, height);
         self.ui.toolbar.set_reveal_bottom_bars(size.show_footer());
         self.sync_search_bar();
         // Trim again on the next show, with the new row height.
         self.rows_fitted = false;
+        self.sync_window_size_setting();
+    }
+
+    /// Keeps the size the user gave the pinned window, if any (ADR-044).
+    fn save_window_size(&mut self) {
+        let size = self.ui.root.default_size();
+        if !self.ui.root.is_resizable() || size == self.applied_size.get() {
+            return;
+        }
+        self.applied_size.set(size);
+        self.config.theme.resize(size);
+        if let Err(e) = self.config.save() {
+            eprintln!("{e}");
+        }
+        self.sync_window_size_setting();
+    }
+
+    fn sync_window_size_setting(&self) {
+        if let Some(ui) = &self.settings {
+            ui.set_resized(self.config.theme.resized());
+        }
     }
 
     /// Applies `theme.scrollbar` to every list.
@@ -2923,6 +2969,7 @@ impl App {
             .collect();
         serde_json::json!({
             "visible": root.is_visible(),
+            "size": [root.width(), root.height()],
             "pinned": self.ui.pin.is_active(),
             "tab": ui::page_name(self.nav.tab()),
             "active": tree.active(),
@@ -3126,7 +3173,8 @@ fn track_pointer(list: &gtk::ListBox, depth: usize, tx: &Sender) {
     list.add_controller(motion);
 }
 
-fn build_ui(app: &adw::Application, tx: &Sender, size: Size) -> Ui {
+fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
+    let size = Size::parse(&theme.size);
     let stack = gtk::Stack::builder()
         .transition_type(gtk::StackTransitionType::Crossfade)
         .transition_duration(100)
@@ -3212,7 +3260,7 @@ fn build_ui(app: &adw::Application, tx: &Sender, size: Size) -> Ui {
     toolbar.set_bottom_bar_style(adw::ToolbarStyle::RaisedBorder);
     toolbar.set_reveal_bottom_bars(size.show_footer());
 
-    let (width, height) = size.window_size();
+    let (width, height) = theme.window_size();
     let root = adw::ApplicationWindow::builder()
         .application(app)
         .title(MAIN_WINDOW_TITLE)
@@ -3229,6 +3277,27 @@ fn build_ui(app: &adw::Application, tx: &Sender, size: Size) -> Ui {
     root.add_css_class("uti-popup");
     root.add_css_class(size.css_class());
     search_bar.set_key_capture_widget(Some(&root));
+
+    // Resizable while pinned, but still a popup: a double click on the header
+    // or a drag to the top edge would maximize it.
+    root.connect_maximized_notify(|w| {
+        if w.is_maximized() {
+            w.unmaximize();
+        }
+    });
+    let pending = Rc::new(Cell::new(false));
+    for property in ["default-width", "default-height"] {
+        let (t, pending) = (tx.clone(), pending.clone());
+        root.connect_notify_local(Some(property), move |_, _| {
+            if !pending.replace(true) {
+                let (t, pending) = (t.clone(), pending.clone());
+                glib::timeout_add_local_once(RESIZE_SAVE_DELAY, move || {
+                    pending.set(false);
+                    send(&t, Msg::Resized);
+                });
+            }
+        });
+    }
 
     let t = tx.clone();
     root.connect_is_active_notify(move |w| send(&t, Msg::FocusChanged(w.is_active())));
@@ -3488,36 +3557,31 @@ fn open_uri(parent: &adw::ApplicationWindow, uri: &'static str) {
     });
 }
 
-/// Trims the window height so the list ends on a row boundary instead of
+/// The window size, trimmed so the list ends on a row boundary instead of
 /// showing half of the next row above the footer. Row height depends on the
 /// theme and font, so it is measured rather than hard-coded.
-fn fit_to_rows(root: &adw::ApplicationWindow, lists: &HashMap<Tab, gtk::ListBox>, tab: Tab) {
-    let Some(listbox) = lists.get(&tab) else {
-        return;
-    };
-    let (Some(first), Some(second)) = (listbox.row_at_index(0), listbox.row_at_index(1)) else {
-        return; // Need two rows to know the pitch.
-    };
-    let Some(scrolled) = listbox.ancestor(gtk::ScrolledWindow::static_type()) else {
-        return;
-    };
-    let (Some(a), Some(b)) = (first.compute_bounds(listbox), second.compute_bounds(listbox)) else {
-        return;
-    };
+fn fit_to_rows(
+    root: &adw::ApplicationWindow,
+    lists: &HashMap<Tab, gtk::ListBox>,
+    tab: Tab,
+) -> Option<(i32, i32)> {
+    let listbox = lists.get(&tab)?;
+    // Two rows are needed to know the pitch.
+    let a = listbox.row_at_index(0)?.compute_bounds(listbox)?;
+    let b = listbox.row_at_index(1)?.compute_bounds(listbox)?;
+    let scrolled = listbox.ancestor(gtk::ScrolledWindow::static_type())?;
     let top = f64::from(a.y());
     let pitch = f64::from(b.y() - a.y());
     let gap = pitch - f64::from(a.height());
     let viewport = f64::from(scrolled.height());
     if pitch <= 0.0 || viewport <= 0.0 {
-        return;
+        return None;
     }
     // Same padding below the last full row as above the first one.
     let rows = ((viewport - 2.0 * top + gap) / pitch).floor().max(1.0);
     let fitted = 2.0 * top + rows * pitch - gap;
     let excess = (viewport - fitted).round() as i32;
-    if excess > 0 {
-        root.set_default_size(root.width(), root.height() - excess);
-    }
+    (excess > 0).then(|| (root.width(), root.height() - excess))
 }
 
 /// Origin of `popover` in `root` widget coordinates (popup positions are
@@ -3603,6 +3667,10 @@ fn register_actions(app: &adw::Application, tx: &Sender) {
                 Some("f2") => Key::Rename,
                 // Settings > Launcher's palette button.
                 Some("palette") => return send(&t, Msg::Setting(settings::Event::OpenPalette)),
+                // Settings > Appearance.
+                Some("reset-size") => {
+                    return send(&t, Msg::Setting(settings::Event::ResetWindowSize));
+                },
                 // Anything else: `UTI_DEBUG_SNAPSHOT` with open popovers.
                 _ => return send(&t, Msg::DebugSnapshot),
             };

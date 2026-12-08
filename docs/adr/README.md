@@ -49,3 +49,4 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [041](records.md#adr-041) | File, folder, link and recent-files items; drops from other apps | 2026-11-28 | Accepted |
 | [042](records.md#adr-042) | Localized main window | 2026-11-30 | Accepted |
 | [043](records.md#adr-043) | Editing items beside the popup; flat row menus | 2026-11-30 | Accepted |
+| [044](records.md#adr-044) | Resizing the pinned window | 2026-12-08 | Accepted |

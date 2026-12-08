@@ -43,6 +43,11 @@
           "wide": "ワイド"
         }
       },
+      "resize": {
+        "label": "サイズの調整",
+        "description": "ピン留め中にウィンドウの端をドラッグして変更できます",
+        "reset": "デフォルトに戻す"
+      },
       "scrollbar": {
         "label": "スクロールバー",
         "options": {

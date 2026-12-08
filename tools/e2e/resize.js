@@ -1,0 +1,74 @@
+// The pinned window is resized at its edges; the size is kept until it is
+// reset (ADR-044).
+
+import GLib from 'gi://GLib';
+import {action, check, finish, Input, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+
+// Below the Shell's notifications, with room to grow.
+const ORIGIN = [20, 100];
+const input = new Input();
+
+/** `theme.windowSizes` of the saved config. */
+function saved() {
+    const [, bytes] = GLib.file_get_contents(`${GLib.getenv('E2E_WORK')}/config/uti/config.json`);
+    return JSON.parse(new TextDecoder().decode(bytes)).theme.windowSizes;
+}
+
+/** Drags the bottom-right corner by (dx, dy); returns the new size. */
+function dragCorner(dx, dy) {
+    const [w, h] = state().size;
+    input.moveTo(ORIGIN[0] + w + 2, ORIGIN[1] + h + 2);
+    input.drag(ORIGIN[0] + w + 2 + dx, ORIGIN[1] + h + 2 + dy);
+    return state().size;
+}
+
+function setPinned(pinned) {
+    if (state().pinned === pinned) return;
+    // The pin is at the end of the header.
+    input.moveTo(ORIGIN[0] + state().size[0] - 22, ORIGIN[1] + (GLib.getenv('E2E_SIZE') === 'minimal' ? 16 : 24));
+    input.click();
+    waitFor(() => state().pinned === pinned);
+    sleep(400);
+}
+
+const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 4);
+const same = (a, b) => a.every((v, i) => v === b[i]);
+
+const initial = showLauncher(input, ORIGIN).size;
+setPinned(true);
+check(state().pinned && same(state().size, initial), `pinning keeps the size: ${state().size}`);
+sleep(600);
+check(saved() === undefined, 'and saves nothing');
+
+const larger = dragCorner(150, 40);
+check(near(larger, [initial[0] + 150, initial[1] + 40]), `grows both ways: ${initial} -> ${larger}`);
+sleep(600);
+check(same(Object.values(saved() ?? {})[0] ?? [0, 0], larger), `saved: ${JSON.stringify(saved())}`);
+snapshot('resize-larger');
+
+// A double click on the header does not maximize.
+input.moveTo(ORIGIN[0] + 250, ORIGIN[1] + 16);
+input.click();
+input.click();
+sleep(1000);
+check(same(state().size, larger), `not maximized: ${state().size}`);
+
+setPinned(false);
+check(!state().pinned && same(state().size, larger), `unpinning keeps the size: ${state().size}`);
+showLauncher(input, ORIGIN);
+check(same(state().size, larger), `so does showing it again: ${state().size}`);
+
+setPinned(true);
+const smaller = dragCorner(-200, -250);
+check(smaller[0] < larger[0] && smaller[1] < larger[1], `shrinks: ${smaller}`);
+snapshot('resize-smaller');
+
+action('debug-key', 'reset-size');
+sleep(1000);
+check(same(state().size, initial), `reset: ${state().size}`);
+check(saved() === undefined, 'and forgotten');
+
+setPinned(false);
+check(same(dragCorner(100, 100), initial), 'not resizable while unpinned');
+
+finish();

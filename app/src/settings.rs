@@ -33,6 +33,8 @@ const UPDATE_COMMAND: &str = "sudo dnf upgrade --refresh uti";
 pub enum Event {
     Language(String),
     Size(String),
+    /// Back to the default window size of the current `theme.size`.
+    ResetWindowSize,
     Scrollbar(String),
     HistoryLimit(usize),
     DesktopDoubleClick(bool),
@@ -68,9 +70,15 @@ pub struct SettingsUi {
     stack: gtk::Stack,
     /// Says why launcher.json cannot be edited.
     launcher_invalid: adw::ActionRow,
+    reset_size: gtk::Button,
 }
 
 impl SettingsUi {
+    /// Enables the reset button if the popup was `resized`.
+    pub fn set_resized(&self, resized: bool) {
+        self.reset_size.set_sensitive(resized);
+    }
+
     /// Page shown now.
     pub fn page(&self) -> SettingsPage {
         self.stack
@@ -185,6 +193,19 @@ pub fn populate(
         }
     });
     appearance.add(&size);
+    let reset_size = gtk::Button::builder()
+        .label(t("appearance.theme.resize.reset"))
+        .valign(gtk::Align::Center)
+        .sensitive(config.theme.resized())
+        .build();
+    let e = on_event.clone();
+    reset_size.connect_clicked(move |_| e(Event::ResetWindowSize));
+    let resize = adw::ActionRow::builder()
+        .title(t("appearance.theme.resize.label"))
+        .subtitle(t("appearance.theme.resize.description"))
+        .build();
+    resize.add_suffix(&reset_size);
+    appearance.add(&resize);
     let scrollbar_labels: Vec<String> = Scrollbar::ALL
         .iter()
         .map(|s| t(&format!("appearance.theme.scrollbar.options.{}", s.id())))
@@ -370,6 +391,7 @@ pub fn populate(
         sidebar,
         stack,
         launcher_invalid,
+        reset_size,
     };
     ui.set_launcher(launcher);
     ui.open(page);

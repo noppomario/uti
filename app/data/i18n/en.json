@@ -43,6 +43,11 @@
           "wide": "Wide"
         }
       },
+      "resize": {
+        "label": "Custom Size",
+        "description": "Drag the edges of the pinned window to resize it",
+        "reset": "Reset to Default"
+      },
       "scrollbar": {
         "label": "Scrollbar",
         "options": {
