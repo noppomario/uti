@@ -154,6 +154,10 @@
     "openGitHub": {
       "label": "GitHub",
       "description": "プロジェクトリポジトリをブラウザで開く"
+    },
+    "updateCommand": {
+      "label": "uti だけを更新（ターミナル）",
+      "copy": "コマンドをコピー"
     }
   },
   "windowTitle": "uti 設定",

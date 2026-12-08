@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
-use gtk::gio;
+use gtk::{gio, glib};
 
 use crate::autostart;
 use crate::config::AppConfig;
@@ -24,6 +24,9 @@ pub const SIZES: [&str; 3] = ["minimal", "normal", "wide"];
 pub const HISTORY_LIMIT: (f64, f64, f64) = (10.0, 500.0, 10.0);
 
 const GITHUB_URL: &str = "https://github.com/noppomario/uti";
+/// Updates uti alone; the daemon and extension packages require the same
+/// version, so dnf updates them with it.
+const UPDATE_COMMAND: &str = "sudo dnf upgrade --refresh uti";
 
 /// A settings change the main window applies.
 #[derive(Debug)]
@@ -317,6 +320,11 @@ pub fn populate(
         "adw-external-link-symbolic",
         move || open_uri(&w, GITHUB_URL),
     ));
+    about.add(&command_row(
+        &t("about.updateCommand.label"),
+        UPDATE_COMMAND,
+        &t("about.updateCommand.copy"),
+    ));
     add_page(SettingsPage::About, &[about]);
 
     // Sidebar
@@ -390,6 +398,33 @@ fn link_row(
     }
     row.add_suffix(&gtk::Image::from_icon_name(icon));
     row.connect_activated(move |_| on_activate());
+    row
+}
+
+/// A row showing a selectable shell `command` with a copy button.
+fn command_row(title: &str, command: &'static str, copy_label: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .subtitle(command)
+        .subtitle_selectable(true)
+        .build();
+    let copy = gtk::Button::builder()
+        .icon_name("edit-copy-symbolic")
+        .tooltip_text(copy_label)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    copy.connect_clicked(move |b| {
+        b.clipboard().set_text(command);
+        b.set_icon_name("object-select-symbolic");
+        let b = b.downgrade();
+        glib::timeout_add_seconds_local_once(2, move || {
+            if let Some(b) = b.upgrade() {
+                b.set_icon_name("edit-copy-symbolic");
+            }
+        });
+    });
+    row.add_suffix(&copy);
     row
 }
 

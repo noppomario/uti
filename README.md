@@ -158,7 +158,7 @@ Click the uti panel icon for options:
 Updates come from the COPR repository like any other package:
 
 - **GNOME Software** (Check for Updates in the panel menu or settings): it downloads updates and notifies you; Restart & Update installs them.
-- **Terminal**: `sudo dnf upgrade`, then log out and back in. The daemon restarts itself, but the running app and the extension keep the old version until the next login.
+- **Terminal**: `sudo dnf upgrade --refresh uti` (uti only; also in Settings > About) or `sudo dnf upgrade` (whole system), then log out and back in. The daemon restarts itself, but the running app and the extension keep the old version until the next login.
 
 ## ⚙️ Configuration
 
