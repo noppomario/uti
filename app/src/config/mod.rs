@@ -4,10 +4,12 @@
 
 pub mod defaults;
 
+use crate::state::size::Size;
 use defaults::{
     DEFAULT_CLIPBOARD_LIMIT, DEFAULT_COLOR, DEFAULT_LANGUAGE, DEFAULT_SCROLLBAR, DEFAULT_SIZE,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 /// Theme configuration
@@ -26,6 +28,14 @@ pub struct ThemeConfig {
     /// List scrollbar: 'overlay', 'always', or 'hidden'
     #[serde(default = "default_scrollbar")]
     pub scrollbar: String,
+
+    /// Window width and height set by resizing, by size theme
+    #[serde(
+        default,
+        rename = "windowSizes",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub window_sizes: BTreeMap<String, (i32, i32)>,
 
     /// Custom accent color (hex format, e.g., '#3584e4')
     #[serde(
@@ -58,12 +68,35 @@ impl Default for ThemeConfig {
             color: default_color(),
             size: default_size(),
             scrollbar: default_scrollbar(),
+            window_sizes: BTreeMap::new(),
             accent_color: None,
         }
     }
 }
 
 impl ThemeConfig {
+    /// Window width and height of the current size theme.
+    pub fn window_size(&self) -> (i32, i32) {
+        self.window_sizes
+            .get(&self.size)
+            .map_or_else(|| Size::parse(&self.size).window_size(), |&(w, h)| (w.max(1), h.max(1)))
+    }
+
+    /// Whether the window of the current size theme was resized.
+    pub fn resized(&self) -> bool {
+        self.window_sizes.contains_key(&self.size)
+    }
+
+    /// Keeps a new window size for the current size theme.
+    pub fn resize(&mut self, size: (i32, i32)) {
+        self.window_sizes.insert(self.size.clone(), size);
+    }
+
+    /// Back to the default window size of the current size theme.
+    pub fn reset_window_size(&mut self) {
+        self.window_sizes.remove(&self.size);
+    }
+
     /// Validate theme values
     pub fn validate(&mut self) {
         // Validate color
@@ -236,6 +269,39 @@ impl AppConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_size_theme_keeps_its_own_window_size() {
+        let mut theme = ThemeConfig::default();
+        assert_eq!(theme.window_size(), Size::Normal.window_size());
+        theme.resize((450, 800));
+        assert!(theme.resized());
+        theme.size = "wide".to_string();
+        assert!(!theme.resized());
+        assert_eq!(theme.window_size(), Size::Wide.window_size());
+        theme.size = "normal".to_string();
+        assert_eq!(theme.window_size(), (450, 800));
+    }
+
+    #[test]
+    fn resetting_restores_the_default_of_the_current_size_theme_only() {
+        let mut theme: ThemeConfig =
+            serde_json::from_str(r#"{"windowSizes": {"normal": [450, 800], "wide": [700, 900]}}"#)
+                .unwrap();
+        theme.reset_window_size();
+        assert_eq!(theme.window_size(), Size::Normal.window_size());
+        theme.size = "wide".to_string();
+        assert_eq!(theme.window_size(), (700, 900));
+    }
+
+    #[test]
+    fn window_sizes_are_saved_only_when_resized() {
+        let mut theme = ThemeConfig::default();
+        assert!(!serde_json::to_string(&theme).unwrap().contains("windowSizes"));
+        theme.resize((450, 800));
+        let json = serde_json::to_string(&theme).unwrap();
+        assert!(json.contains(r#""windowSizes":{"normal":[450,800]}"#), "{json}");
+    }
 
     #[test]
     fn scrollbar_defaults_to_overlay_and_invalid_values_fall_back() {
