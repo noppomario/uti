@@ -154,6 +154,10 @@
     "openGitHub": {
       "label": "GitHub",
       "description": "Open project repository in browser"
+    },
+    "updateCommand": {
+      "label": "Update Only uti (Terminal)",
+      "copy": "Copy command"
     }
   },
   "windowTitle": "uti Settings",
