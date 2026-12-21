@@ -56,7 +56,7 @@ if (Test-Path "$Gtk\share\icons\Adwaita") {
     Copy-Item -Recurse "$Gtk\share\icons\Adwaita" "$app\share\icons\"
     Remove-Item -Recurse -Force "$app\share\icons\Adwaita\cursors" -ErrorAction SilentlyContinue
 } else {
-    Write-Warning "No Adwaita icon theme in $Gtk: symbolic icons will be missing"
+    Write-Warning "No Adwaita icon theme in ${Gtk}: symbolic icons will be missing"
 }
 foreach ($theme in Get-ChildItem "$app\share\icons" -Directory) {
     & "$Gtk\bin\gtk4-update-icon-cache.exe" -q -t -f $theme.FullName
