@@ -2640,6 +2640,51 @@ unchanged in behavior.
 security software) is only checked on real PCs; the launcher lists GIO's
 registered Windows apps rather than the Start menu.
 
+## ADR-046
+
+### Release channels: Windows zips, Scoop, winget and the AUR
+
+**Date**: 2026-12-21
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+Releases only reached Fedora (COPR). Windows users had to take the zip from a
+CI run, and Arch users (Omarchy included) had nothing.
+
+### Decision
+
+- One release (`release/vX.Y.Z` merge) publishes every channel from
+  `release.yml`; the jobs live in that workflow because a release created with
+  `GITHUB_TOKEN` starts no other workflow.
+- Windows: two zips per release. `-portable` keeps `data\` for copies that
+  run from anywhere; the plain one leaves it out, so package managers, which
+  replace the folder on upgrade, keep settings in `%APPDATA%\uti`.
+- Scoop: an own bucket repository with the Excavator auto-update of
+  ScoopInstaller's BucketTemplate; the release attaches a filled `uti.json`
+  as the first manifest. Scoop installs per user without admin rights.
+- winget: `winget-releaser` (Komac) opens the update PR in winget-pkgs; the
+  first version is submitted by hand. Zip with a portable nested installer.
+- AUR: the release pushes `packaging/aur` (split package like the RPM spec,
+  built from the tag tarball) with an AUR SSH key.
+- Each publisher warns and skips when its secret is missing.
+
+### Alternatives Considered
+
+1. Ubuntu PPA: builds offline with Ubuntu's Rust and needs vendoring; a
+   `.deb` attached to the release is the cheaper route if Ubuntu is wanted.
+2. Homebrew: waits for macOS support.
+3. Scoop manifest in this repository: needs a workflow push to the protected
+   `main`.
+
+### Consequences
+
+**Positive**: a tag reaches Fedora, Windows (zip, Scoop, winget) and Arch.
+
+**Negative**: two more secrets (`WINGET_TOKEN`, `AUR_SSH_PRIVATE_KEY`) and a
+bucket repository to keep; the release jobs only run on a real release.
+
 ## ADR-047
 
 ### KDE Plasma and other layer-shell compositors: a Wayland desktop layer

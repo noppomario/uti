@@ -1,0 +1,67 @@
+# shellcheck shell=bash disable=SC2034,SC2154,SC2164,SC2128
+# AUR package (pkgbase "uti"), the Arch counterpart of packaging/uti.spec.
+# release.yml sets pkgver, updates the checksum and pushes it to the AUR.
+pkgbase=uti
+pkgname=(uti uti-daemon gnome-shell-extension-uti)
+pkgver=0.0.0
+pkgrel=1
+pkgdesc="Clipboard history, snippets and launcher popup, opened by double Ctrl"
+arch=(x86_64 aarch64)
+url="https://github.com/noppomario/uti"
+license=(MIT)
+makedepends=(cargo)
+# makepkg's -flto=auto turns the bundled SQLite (cc crate) into GCC LTO objects,
+# which Rust's default linker (lld) cannot read.
+options=(!lto)
+source=("$pkgbase-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+_ext_uuid=uti@noppomario.github.io
+
+prepare() {
+    cd "$pkgbase-$pkgver"
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+    cd "$pkgbase-$pkgver"
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR=target
+    cargo build --release --frozen -p uti -p uti-daemon
+}
+
+package_uti() {
+    pkgdesc="GTK4 / libadwaita popup with clipboard history, snippets and an app launcher"
+    depends=('gtk4>=4.22' 'libadwaita>=1.9')
+    optdepends=('uti-daemon: open the popup on double Ctrl and paste'
+        'gnome-shell-extension-uti: positioning, always-on-top and paste on GNOME')
+    cd "$pkgbase-$pkgver"
+    install -Dm755 target/release/uti -t "$pkgdir/usr/bin"
+    install -Dm644 app/packaging/io.github.noppomario.uti.desktop -t "$pkgdir/usr/share/applications"
+    install -Dm644 app/packaging/io.github.noppomario.uti.metainfo.xml -t "$pkgdir/usr/share/metainfo"
+    cp -R app/packaging/icons "$pkgdir/usr/share/"
+    install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+}
+
+package_uti-daemon() {
+    pkgdesc="uti keyboard daemon for double Ctrl detection (needs the input group)"
+    depends=(uti systemd)
+    install=uti-daemon.install
+    cd "$pkgbase-$pkgver"
+    install -Dm755 target/release/uti-daemon -t "$pkgdir/usr/bin"
+    install -Dm644 daemon/systemd/uti-daemon.service -t "$pkgdir/usr/lib/systemd/user"
+    install -Dm644 daemon/udev/99-uti-uinput.rules -t "$pkgdir/usr/lib/udev/rules.d"
+    install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+}
+
+package_gnome-shell-extension-uti() {
+    pkgdesc="uti for GNOME: panel menu, positioning, always-on-top, paste and clipboard watch"
+    arch=(any)
+    depends=(uti 'gnome-shell>=50')
+    cd "$pkgbase-$pkgver"
+    install -Dm644 gnome-extension/metadata.json gnome-extension/extension.js \
+        -t "$pkgdir/usr/share/gnome-shell/extensions/$_ext_uuid"
+    install -Dm644 gnome-extension/schemas/*.gschema.xml -t "$pkgdir/usr/share/glib-2.0/schemas"
+    install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

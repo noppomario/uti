@@ -28,6 +28,7 @@ jobs:
       extension: ${{ steps.diff.outputs.extension }}
       package: ${{ steps.diff.outputs.package }}
       windows: ${{ steps.diff.outputs.windows }}
+      aur: ${{ steps.diff.outputs.aur }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,7 +41,7 @@ jobs:
         run: |
           # Pushes to main and manual runs check everything.
           if [ "$EVENT" != pull_request ]; then
-            printf '%s\n' rust=true extension=true package=true windows=true >> "$GITHUB_OUTPUT"
+            printf '%s\n' rust=true extension=true package=true windows=true aur=true >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git diff --name-only "$BASE" HEAD)
@@ -49,7 +50,8 @@ jobs:
           {
             echo "rust=$(match '^(app|core|daemon)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|rustfmt\.toml|deny\.toml)$')"
             echo "extension=$(match '^gnome-extension/')"
-            echo "windows=$(match '^(app|core)/|^(packaging/windows|tools/windows)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')"
+            echo "windows=$(match '^(app|core)/|^(packaging/windows|tools/windows|\.github/actions/windows-gtk)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')"
+            echo "aur=$(match '^packaging/aur/')"
             echo "package=$(match '^(packaging|\.copr|app/packaging|daemon/(systemd|udev)|gnome-extension/schemas)/|^(Cargo\.(toml|lock)|gnome-extension/metadata\.json)$')"
           } >> "$GITHUB_OUTPUT"
 
@@ -173,9 +175,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.windows == 'true' && github.event_name != 'schedule'
     runs-on: windows-latest
-    env:
-      GVSBUILD: "2026.10.0"
-      GTK: C:\gtk
     defaults:
       run:
         shell: pwsh
@@ -184,31 +183,11 @@ jobs:
         with:
           fetch-depth: 0 # tags for the version
           persist-credentials: false
-      - name: Restore GTK
+      - name: GTK
         id: gtk
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/windows-gtk
         with:
-          path: C:\gtk
-          key: gvsbuild-${{ env.GVSBUILD }}
-      - name: Download GTK (gvsbuild)
-        if: steps.gtk.outputs.cache-hit != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $release = gh api "repos/wingtk/gvsbuild/releases/tags/$env:GVSBUILD" | ConvertFrom-Json
-          $asset = $release.assets | Where-Object { $_.name -match 'GTK4.*x64.*\.zip$' } | Select-Object -First 1
-          gh release download $env:GVSBUILD -R wingtk/gvsbuild -p $asset.name -D $env:RUNNER_TEMP
-          Expand-Archive "$env:RUNNER_TEMP\$($asset.name)" -DestinationPath $env:GTK
-      - name: Set up the build environment
-        run: |
-          foreach ($pc in 'gtk4', 'libadwaita-1') {
-            Write-Host "$pc $((Get-Content "$env:GTK\lib\pkgconfig\$pc.pc" | Where-Object { $_ -like 'Version:*' }))"
-          }
-          "$env:GTK\bin" >> $env:GITHUB_PATH
-          "PKG_CONFIG_PATH=$env:GTK\lib\pkgconfig" >> $env:GITHUB_ENV
-          "LIB=$env:GTK\lib;$env:LIB" >> $env:GITHUB_ENV
-          if (Test-Path "$env:GTK\bin\pkgconf.exe") { "PKG_CONFIG=$env:GTK\bin\pkgconf.exe" >> $env:GITHUB_ENV }
-          elseif (-not (Get-Command pkg-config -ErrorAction SilentlyContinue)) { choco install pkgconfiglite -y --no-progress }
+          token: ${{ github.token }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -218,7 +197,7 @@ jobs:
       - name: Bundle the portable zip
         run: |
           $version = (git describe --tags --match 'v[0-9]*') -replace '^v', ''
-          packaging/windows/bundle.ps1 -Gtk $env:GTK -Exe target\release\uti.exe -Out dist -Version $version
+          packaging/windows/bundle.ps1 -Gtk ${{ steps.gtk.outputs.gtk }} -Exe target\release\uti.exe -Out dist -Version $version
       - name: Smoke check and screenshots
         run: tools/windows/smoke.ps1 -App dist\uti -Shots dist\shots
       - name: Upload the portable zip
@@ -226,7 +205,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # Uploaded as is: the artifact is the zip itself, not a zip in a zip.
-          path: dist/*.zip
+          path: dist/*-portable.zip
           archive: false
       - name: Upload screenshots and logs
         if: always()
@@ -236,10 +215,31 @@ jobs:
           path: dist/shots/
           if-no-files-found: ignore
 
+  # AUR: builds packaging/aur/PKGBUILD against the latest release tarball.
+  aur:
+    name: AUR package
+    needs: changes
+    if: needs.changes.outputs.aur == 'true' && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          version=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$REPO/releases/latest" |
+            sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
+          packaging/aur/publish.sh "$version" --check
+
   # Required status check: passes when every job passed or was skipped.
   ci:
     name: Merge gate
-    needs: [changes, rust, deny, markdown, extension, package, windows]
+    needs: [changes, rust, deny, markdown, extension, package, windows, aur]
     if: always()
     runs-on: ubuntu-latest
     steps:
