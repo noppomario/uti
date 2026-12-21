@@ -1,7 +1,7 @@
-//! Where the popup opens when uti places it itself (Windows): at the
-//! pointer, kept inside the monitor's work area
+//! Where the popup opens when uti places it itself (Windows, Wayland
+//! layer shell): at the pointer, kept inside the monitor's work area
 
-/// A rectangle in physical pixels.
+/// A rectangle (physical pixels on Windows, logical on Wayland).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
     pub left: i32,
@@ -18,6 +18,19 @@ pub fn place(pointer: (i32, i32), size: (i32, i32), work_area: Rect) -> (i32, i3
         axis(pointer.0, size.0, work_area.left, work_area.right),
         axis(pointer.1, size.1, work_area.top, work_area.bottom),
     )
+}
+
+/// Layer-shell margins (left, top) from the corner of `monitor` for a
+/// window whose visible part of `size` opens at `pointer`, where the window
+/// surface starts `shadow` (x, y) before its visible part.
+pub fn layer_margins(
+    pointer: (i32, i32),
+    size: (i32, i32),
+    shadow: (i32, i32),
+    monitor: Rect,
+) -> (i32, i32) {
+    let (x, y) = place(pointer, size, monitor);
+    (x - monitor.left - shadow.0, y - monitor.top - shadow.1)
 }
 
 #[cfg(test)]
@@ -55,5 +68,26 @@ mod tests {
     #[test]
     fn larger_than_the_area_sticks_to_the_top_left() {
         assert_eq!(place((10, 10), (3000, 2000), AREA), (0, 0));
+    }
+
+    #[test]
+    fn layer_margins_count_from_the_monitor_corner() {
+        let right = Rect {
+            left: 1920,
+            top: 0,
+            right: 3840,
+            bottom: 1080,
+        };
+        assert_eq!(layer_margins((2000, 100), (400, 500), (0, 0), right), (80, 100));
+    }
+
+    #[test]
+    fn layer_margins_leave_room_for_the_shadow() {
+        assert_eq!(layer_margins((100, 200), (400, 500), (12, 8), AREA), (88, 192));
+    }
+
+    #[test]
+    fn layer_margins_keep_the_window_inside() {
+        assert_eq!(layer_margins((1900, 1030), (400, 500), (0, 0), AREA), (1520, 540));
     }
 }

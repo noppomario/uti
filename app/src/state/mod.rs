@@ -7,8 +7,8 @@ pub mod list;
 pub mod menu;
 pub mod nav;
 pub mod palette;
-// Only Windows places the window itself.
-#[cfg_attr(not(windows), allow(dead_code))]
+// Windows and the Wayland layer shell place the window themselves.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub mod place;
 pub mod scrollbar;
 pub mod settings;

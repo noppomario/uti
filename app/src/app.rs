@@ -448,6 +448,7 @@ pub fn start(app: &adw::Application, minimized: bool) {
             },
         );
     });
+    desktop.init_window(ui.root.upcast_ref());
 
     let mut history = ClipboardStore::load_default();
     history.max_items = config.clipboard_history_limit;

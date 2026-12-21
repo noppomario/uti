@@ -3,11 +3,16 @@
 //! GTK cannot place a window, keep it above others, watch the clipboard in
 //! the background or see global keys on every platform. Each [`Desktop`]
 //! implementation gets these from its environment: `gnome.rs` from the GNOME
-//! extension and the daemon over D-Bus, `windows/` from Win32. Linux picks
-//! at run time, Windows at compile time.
+//! extension and the daemon over D-Bus, `wayland/` from Wayland protocols,
+//! the compositor and the daemon, `windows/` from Win32. Linux picks at run
+//! time, Windows at compile time.
 
 #[cfg(unix)]
+mod daemon;
+#[cfg(unix)]
 mod gnome;
+#[cfg(target_os = "linux")]
+mod wayland;
 #[cfg(windows)]
 pub mod windows;
 
@@ -22,13 +27,10 @@ pub enum DesktopEvent {
     /// Double Ctrl (or the configured shortcut), or a panel / tray click.
     Toggle,
     /// uti was started again, or Show was chosen in the tray menu.
-    #[cfg_attr(not(windows), allow(dead_code))]
     Show,
     /// Settings was chosen in the tray menu.
-    #[cfg_attr(not(windows), allow(dead_code))]
     OpenSettings,
     /// Quit was chosen in the tray menu.
-    #[cfg_attr(not(windows), allow(dead_code))]
     Quit,
     /// Left double click somewhere.
     DoubleClicked,
@@ -36,8 +38,8 @@ pub enum DesktopEvent {
     LeftRightClicked,
     /// New clipboard text.
     ClipboardText(String),
-    /// The desktop background or panel was pressed (GNOME; on Windows such
-    /// a click takes the focus, which hides the window anyway).
+    /// The desktop background or panel was pressed (GNOME; elsewhere such a
+    /// click takes the focus, which hides the window anyway).
     #[cfg_attr(windows, allow(dead_code))]
     ShellPressed,
     /// The helpers (re)appeared and need the current mouse settings.
@@ -46,6 +48,9 @@ pub enum DesktopEvent {
 
 /// Window placement, stacking, focus and mouse triggers.
 pub trait Desktop {
+    /// Sets up `window` before it is first shown (realized).
+    fn init_window(&self, _window: &gtk::Window) {}
+
     /// Prepares showing the hidden window at the pointer; calls `ready` once
     /// [`Desktop::present`] may run.
     fn position_at_pointer(&self, ready: Box<dyn FnOnce()>);
@@ -73,6 +78,10 @@ pub fn connect(
     _config: &AppConfig,
     events: impl Fn(DesktopEvent) + Clone + 'static,
 ) -> Box<dyn Desktop> {
+    #[cfg(target_os = "linux")]
+    if wayland::wanted(&wayland::current_desktop(), gtk4_layer_shell::is_supported()) {
+        return Box::new(wayland::Wayland::connect(app, events));
+    }
     Box::new(gnome::Gnome::connect(app, events))
 }
 
