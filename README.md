@@ -40,7 +40,7 @@
 - **OS**: Linux with systemd (Fedora 44+; the app needs libadwaita 1.9+)
 - **Desktop**: GNOME 50 or 51 on Wayland (recommended), other Wayland/X11 environments (limited)
 - **Architecture**: x86_64
-- **Windows** (preview): Windows 10 / 11 x64, portable zip, Scoop or winget (see [Windows](#-windows-preview))
+- **Windows** (preview): Windows 11 x64, portable zip, Scoop or winget (see [Windows](#-windows-preview))
 
 ## 🚀 Quick Start
 
