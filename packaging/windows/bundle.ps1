@@ -77,6 +77,8 @@ uti is portable. Delete the folder to keep them in %APPDATA%\uti instead.
 Copy-Item "$root\LICENSE" "$app\LICENSE.txt"
 
 $base = (Resolve-Path $app).Path
+Get-ChildItem $app -File | Where-Object Length -gt 1MB | Sort-Object Length -Descending |
+    ForEach-Object { Write-Host ("{0,8:N1} MB  {1}" -f ($_.Length / 1MB), $_.Name) }
 foreach ($dir in Get-ChildItem -Recurse -Depth 2 -Directory $app) {
     $size = (Get-ChildItem -Recurse $dir.FullName -File | Measure-Object Length -Sum).Sum
     if ($size -gt 1MB) { Write-Host ("{0,8:N1} MB  {1}" -f ($size / 1MB), $dir.FullName.Substring($base.Length)) }
