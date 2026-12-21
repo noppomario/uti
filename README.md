@@ -53,17 +53,28 @@ curl -fsSL https://raw.githubusercontent.com/noppomario/uti/main/install.sh | ba
 
 After installation, **log out and log back in** (required for input group), then run `uti`.
 
-The installer enables the [COPR repository](https://copr.fedorainfracloud.org/coprs/noppomario/uti/), installs the packages, adds you to the `input` group and enables the daemon. To install manually instead:
+The installer enables the [COPR repository](https://copr.fedorainfracloud.org/coprs/noppomario/uti/), installs the packages (uti for GNOME only where GNOME Shell is installed), adds you to the `input` group and enables the daemon. It works on every Fedora Workstation edition and spin (KDE Plasma, Sway, COSMIC, ...). To install manually instead:
 
 ```bash
 sudo dnf copr enable noppomario/uti
-sudo dnf install uti uti-daemon gnome-shell-extension-uti
+sudo dnf install uti uti-daemon gnome-shell-extension-uti  # leave out the extension outside GNOME
 sudo usermod -aG input $USER
 systemctl --user enable --now uti-daemon.service
 ```
 
-On Arch Linux, install `uti`, `uti-daemon` and `gnome-shell-extension-uti` from the
-[AUR](https://aur.archlinux.org/pkgbase/uti) (for example `yay -S uti uti-daemon`), then add
+On Fedora Atomic desktops (Silverblue, Kinoite, ...), add the repository file and layer the
+packages, then reboot and continue with the `usermod` and `systemctl` lines above (on Atomic
+the `input` group must first be copied to `/etc/group`:
+`grep -E '^input:' /usr/lib/group | sudo tee -a /etc/group`):
+
+```bash
+sudo curl -fsSLo /etc/yum.repos.d/noppomario-uti.repo \
+  "https://copr.fedorainfracloud.org/coprs/noppomario/uti/repo/fedora-$(rpm -E %fedora)/noppomario-uti-fedora-$(rpm -E %fedora).repo"
+rpm-ostree install uti uti-daemon  # add gnome-shell-extension-uti on Silverblue
+```
+
+On Arch Linux, install `uti` and `uti-daemon` (plus `gnome-shell-extension-uti` on GNOME) from
+the [AUR](https://aur.archlinux.org/pkgbase/uti) (for example `yay -S uti uti-daemon`), then add
 yourself to the `input` group and enable the daemon as above.
 
 <details>
