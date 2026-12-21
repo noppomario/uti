@@ -23,6 +23,9 @@ New-Item -ItemType Directory -Force "$app\lib", "$app\share\icons", "$app\share\
 
 Copy-Item $Exe $app
 Copy-Item -Recurse "$Gtk\lib\gdk-pixbuf-2.0" "$app\lib\"
+# GTK renders symbolic SVG icons itself; the SVG loader would add librsvg
+# (about 30 MB) for nothing the app shows.
+Get-ChildItem -Recurse "$app\lib\gdk-pixbuf-2.0" -Filter "*svg*.dll" | Remove-Item
 
 # DLLs: walk the import tables of the exe and the pixbuf loaders until no new
 # GTK DLL appears (system DLLs are not in $Gtk\bin and are skipped).
