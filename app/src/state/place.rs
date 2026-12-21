@@ -23,6 +23,7 @@ pub fn place(pointer: (i32, i32), size: (i32, i32), work_area: Rect) -> (i32, i3
 /// Layer-shell margins (left, top) from the corner of `monitor` for a
 /// window whose visible part of `size` opens at `pointer`, where the window
 /// surface starts `shadow` (x, y) before its visible part.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn layer_margins(
     pointer: (i32, i32),
     size: (i32, i32),
