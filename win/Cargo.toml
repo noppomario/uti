@@ -1,0 +1,45 @@
+# Windows prototype (Slint). A separate workspace so the Linux build, RPM
+# vendoring and `cargo deny` of the main workspace are unaffected.
+[workspace]
+
+[package]
+name = "uti-win"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "uti Windows prototype (Slint)"
+
+[[bin]]
+name = "uti"
+path = "src/main.rs"
+
+[dependencies]
+slint = { version = "1.19.1", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-software",
+    "software-renderer-systemfonts",
+    "raw-window-handle-06",
+] }
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+slint-build = "1.19.1"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
