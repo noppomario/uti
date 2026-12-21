@@ -10,6 +10,9 @@ arch=(x86_64 aarch64)
 url="https://github.com/noppomario/uti"
 license=(MIT)
 makedepends=(cargo)
+# makepkg's -flto=auto turns the bundled SQLite (cc crate) into GCC LTO objects,
+# which Rust's default linker (lld) cannot read.
+options=(!lto)
 source=("$pkgbase-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
 
