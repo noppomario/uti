@@ -348,13 +348,23 @@ fn app_meta(apps: &[gio::AppInfo], argv: &[Vec<String>]) -> Vec<AppMeta> {
             name: a.name().to_string(),
             description: a.description().map(|d| d.to_string()).unwrap_or_default(),
             exec: argv.first().cloned(),
-            categories: a
-                .downcast_ref::<gio_unix::DesktopAppInfo>()
-                .and_then(|d| d.categories())
-                .map(|c| c.split(';').filter(|c| !c.is_empty()).map(String::from).collect())
-                .unwrap_or_default(),
+            categories: app_categories(a),
         })
         .collect()
+}
+
+/// Categories of a desktop file app; none where apps have no desktop file.
+#[cfg(unix)]
+fn app_categories(app: &gio::AppInfo) -> Vec<String> {
+    app.downcast_ref::<gio_unix::DesktopAppInfo>()
+        .and_then(|d| d.categories())
+        .map(|c| c.split(';').filter(|c| !c.is_empty()).map(String::from).collect())
+        .unwrap_or_default()
+}
+
+#[cfg(not(unix))]
+fn app_categories(_app: &gio::AppInfo) -> Vec<String> {
+    Vec::new()
 }
 
 /// GNOME Settings panels for the palette (hidden desktop files).

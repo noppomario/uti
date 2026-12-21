@@ -1,0 +1,137 @@
+# Temporary probe: builds the GTK app on Windows and measures the DLL bundle.
+# Lives only on a claude/* branch; not meant for main.
+name: Windows probe
+
+on:
+  push:
+    branches: [claude/project-thread-jdiwz7]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  msys2:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-libadwaita
+            mingw-w64-ucrt-x86_64-ntldd
+            zip
+      - name: Versions
+        run: |
+          pacman -Q mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-libadwaita mingw-w64-ucrt-x86_64-glib2
+      - name: Build
+        run: |
+          rustup target add x86_64-pc-windows-gnu
+          cargo build --release -p uti --target x86_64-pc-windows-gnu
+      - name: Bundle
+        run: |
+          set -eu
+          out=dist/uti
+          mkdir -p "$out/lib" "$out/share/glib-2.0/schemas" "$out/share/icons"
+          cp target/x86_64-pc-windows-gnu/release/uti.exe "$out/"
+          ntldd -R "$out/uti.exe" | grep -i ucrt64 | sed -E 's/.*=> (.*\.dll).*/\1/' | tr '\\' '/' | sort -u > dlls.txt
+          while read -r dll; do cp "$(cygpath -u "$dll")" "$out/"; done < dlls.txt
+          cp -r /ucrt64/lib/gdk-pixbuf-2.0 "$out/lib/"
+          cp /ucrt64/share/glib-2.0/schemas/gschemas.compiled "$out/share/glib-2.0/schemas/"
+          cp -r /ucrt64/share/icons/hicolor "$out/share/icons/"
+          cp -r /ucrt64/share/icons/Adwaita "$out/share/icons/" || true
+          echo "== DLLs ($(wc -l < dlls.txt)) =="
+          (cd "$out" && ls -S -l *.dll *.exe | awk '{printf "%10d %s\n", $5, $9}')
+          echo "== Sizes =="
+          du -sh "$out" "$out"/*.dll "$out/share/icons" "$out/lib" | sort -h | tail -5
+          du -sb "$out" "$out/share/icons" "$out/lib"
+          (cd dist && zip -qr -9 uti-msys2.zip uti) && ls -l dist/uti-msys2.zip
+      - name: Smoke start
+        run: |
+          cd dist/uti
+          PATH=/usr/bin:/c/Windows/System32 timeout 8 ./uti.exe; echo "exit code $? (124 = still running after 8s)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uti-msys2
+          path: dist/uti-msys2.zip
+
+  gvsbuild:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch gvsbuild prebuilt GTK
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $rel = gh api repos/wingtk/gvsbuild/releases/latest | ConvertFrom-Json
+          Write-Host "gvsbuild $($rel.tag_name)"
+          $rel.assets | ForEach-Object { Write-Host "$($_.name) $($_.size)" }
+          $asset = $rel.assets | Where-Object { $_.name -match 'GTK4.*x64.*\.zip$' } | Select-Object -First 1
+          gh release download $rel.tag_name -R wingtk/gvsbuild -p $asset.name -D C:\
+          Expand-Archive "C:\$($asset.name)" -DestinationPath C:\gtk
+          Get-ChildItem C:\gtk\bin\*.exe | Select-Object -First 40 Name
+          Get-ChildItem C:\gtk\lib\pkgconfig | Where-Object Name -match 'gtk4|adwaita|glib-2' | Select-Object Name
+          Get-Content C:\gtk\lib\pkgconfig\gtk4.pc | Select-String Version
+          Get-Content C:\gtk\lib\pkgconfig\libadwaita-1.pc -ErrorAction SilentlyContinue | Select-String Version
+      - name: Build (MSVC)
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\gtk\bin;$env:PATH"
+          $env:PKG_CONFIG_PATH = "C:\gtk\lib\pkgconfig"
+          $env:LIB = "C:\gtk\lib;$env:LIB"
+          if (-not (Get-Command pkg-config -ErrorAction SilentlyContinue)) {
+            if (Test-Path C:\gtk\bin\pkgconf.exe) { $env:PKG_CONFIG = "C:\gtk\bin\pkgconf.exe" }
+            else { choco install pkgconfiglite -y --no-progress }
+          }
+          rustup target add x86_64-pc-windows-msvc
+          cargo build --release -p uti --target x86_64-pc-windows-msvc
+      - name: Bundle
+        shell: pwsh
+        run: |
+          $out = "dist\uti"
+          New-Item -ItemType Directory -Force "$out\lib", "$out\share\glib-2.0\schemas", "$out\share\icons" | Out-Null
+          Copy-Item target\x86_64-pc-windows-msvc\release\uti.exe $out
+          # Walk the import table with dumpbin until no new gvsbuild DLL appears.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $queue = @("$out\uti.exe"); $seen = @{}
+          while ($queue.Count -gt 0) {
+            $f, $queue = $queue
+            if ($null -eq $queue) { $queue = @() }
+            $deps = & $dumpbin.FullName /dependents $f | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
+            foreach ($d in $deps) {
+              $src = "C:\gtk\bin\$d"
+              if (-not $seen.ContainsKey($d) -and (Test-Path $src)) {
+                $seen[$d] = $true; Copy-Item $src $out; $queue += $src
+              }
+            }
+          }
+          Copy-Item -Recurse C:\gtk\lib\gdk-pixbuf-2.0 "$out\lib\" -ErrorAction SilentlyContinue
+          Copy-Item C:\gtk\share\glib-2.0\schemas\gschemas.compiled "$out\share\glib-2.0\schemas\" -ErrorAction SilentlyContinue
+          Copy-Item -Recurse C:\gtk\share\icons\hicolor "$out\share\icons\" -ErrorAction SilentlyContinue
+          Write-Host "== DLLs ($($seen.Count)) =="
+          Get-ChildItem $out\*.dll, $out\*.exe | Sort-Object Length -Descending | ForEach-Object { "{0,10} {1}" -f $_.Length, $_.Name }
+          $total = (Get-ChildItem -Recurse $out -File | Measure-Object Length -Sum).Sum
+          Write-Host "== Total bytes: $total =="
+          Compress-Archive -Path $out -DestinationPath dist\uti-gvsbuild.zip -CompressionLevel Optimal
+          Get-Item dist\uti-gvsbuild.zip | ForEach-Object { "zip bytes: $($_.Length)" }
+      - name: Smoke start
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\uti\uti.exe -PassThru
+          Start-Sleep 8
+          if ($p.HasExited) { "exited with $($p.ExitCode)" } else { "still running after 8s"; Stop-Process $p }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uti-gvsbuild
+          path: dist/uti-gvsbuild.zip
