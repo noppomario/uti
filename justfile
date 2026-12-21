@@ -37,7 +37,7 @@ lint-gha: (_need "actionlint") (_need "shellcheck")
 
 # Shell scripts shipped or run by users
 lint-sh: (_need "shellcheck")
-    shellcheck install.sh packaging/make-srpm.sh packaging/aur/publish.sh packaging/aur/PKGBUILD packaging/aur/uti-daemon.install app/run-dev.sh tools/e2e/run.sh .claude/skills/release/wait-copr.sh
+    shellcheck install.sh packaging/make-srpm.sh packaging/aur/publish.sh packaging/aur/PKGBUILD packaging/aur/uti-daemon.install packaging/deb/build.sh packaging/deb/install-build-deps.sh app/run-dev.sh tools/e2e/run.sh .claude/skills/release/wait-copr.sh
 
 lint: lint-rust lint-md lint-ext lint-gha lint-sh
 
