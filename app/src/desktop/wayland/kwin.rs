@@ -88,7 +88,7 @@ pub struct KWin {
     conn: gio::DBusConnection,
     script: std::path::PathBuf,
     pending: Pending,
-    queries: std::cell::Cell<u64>,
+    queries: Rc<std::cell::Cell<u64>>,
     _registration: Option<gio::RegistrationId>,
 }
 
@@ -129,7 +129,7 @@ impl KWin {
             conn: conn.clone(),
             script,
             pending,
-            queries: std::cell::Cell::new(0),
+            queries: Rc::default(),
             _registration: Some(registration),
         })
     }
@@ -158,6 +158,7 @@ impl CursorLocator for KWin {
         self.queries.set(query);
         *self.pending.borrow_mut() = Some((query, reply));
         let (conn, pending) = (self.conn.clone(), self.pending.clone());
+        let queries = self.queries.clone();
         let path = self.script.to_string_lossy().into_owned();
         glib::spawn_future_local(async move {
             if let Err(e) = run_script(&conn, &path).await {
@@ -167,7 +168,10 @@ impl CursorLocator for KWin {
             }
             glib::timeout_future(TIMEOUT).await;
             answer(&pending, Some(query), None);
-            let _ = call(&conn, SCRIPTING, "unloadScript", (PLUGIN_NAME,).to_variant()).await;
+            // A newer query has loaded its own script under the same name.
+            if queries.get() == query {
+                let _ = call(&conn, SCRIPTING, "unloadScript", (PLUGIN_NAME,).to_variant()).await;
+            }
         });
     }
 }
