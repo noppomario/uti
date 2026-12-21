@@ -28,6 +28,9 @@ jobs:
       run:
         working-directory: win
     steps:
+      # Keep LF line endings: rustfmt enforces newline_style = "Unix".
+      - run: git config --global core.autocrlf false
+        working-directory: .
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
