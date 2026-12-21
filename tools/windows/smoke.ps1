@@ -16,6 +16,8 @@ using System;
 using System.Runtime.InteropServices;
 public static class Keys {
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+    public static bool Exists(string cls) { return FindWindow(cls, null) != IntPtr.Zero; }
 }
 "@
 New-Item -ItemType Directory -Force $Shots | Out-Null
@@ -53,9 +55,12 @@ function Run([string] $name, [string] $config, [scriptblock] $show) {
     if ($config) { Set-Content -Encoding utf8 (Join-Path $data "config.json") $config }
     $started = [DateTime]::Now
     $uti = Start-Uti $name @("--minimized")
-    Start-Sleep 8
-    Check (-not $uti.HasExited) "$name`: running after start"
+    # The hidden window a second start looks for; a cold runner can need long.
+    while (-not $uti.HasExited -and ([DateTime]::Now - $started).TotalSeconds -lt 60 -and
+        -not [Keys]::Exists("io.github.noppomario.uti.Desktop")) { Start-Sleep -Milliseconds 200 }
+    Check (-not $uti.HasExited -and [Keys]::Exists("io.github.noppomario.uti.Desktop")) "$name`: running after start"
     Write-Host ("     first start took about {0:N1} s" -f ([DateTime]::Now - $started).TotalSeconds)
+    Start-Sleep 2 # the clipboard listener and the hotkey follow the window
     foreach ($text in "https://github.com/noppomario/uti", "日本語のテキスト（クリップボード）", "cargo build --release") {
         Set-Clipboard -Value $text
         Start-Sleep -Milliseconds 700
