@@ -7,10 +7,12 @@
 //! own (`clipboard.rs`), the panel menu is a StatusNotifierItem (`tray.rs`),
 //! and double Ctrl and the mouse triggers come from uti-daemon as on GNOME.
 //! Wayland has no global pointer position: a [`CursorLocator`] asks the
-//! compositor where there is one (KWin, `kwin.rs`); elsewhere the popup
-//! opens at the center of the active monitor.
+//! compositor where there is one (KWin, `kwin.rs`; Hyprland, `hyprland.rs`);
+//! elsewhere (Sway and other wlroots compositors, COSMIC) the popup opens at
+//! the center of the active monitor.
 
 mod clipboard;
+mod hyprland;
 mod kwin;
 mod tray;
 
@@ -63,12 +65,30 @@ pub fn current_desktop() -> String {
     std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()
 }
 
+/// Keyboard interactivity of the shown popup.
+///
+/// KWin keeps an on-demand surface focused until a click elsewhere, which
+/// hides the popup as on GNOME. Sway (1.11) drops an on-demand surface's
+/// focus whenever it rearranges layers, so elsewhere the unpinned popup
+/// holds the keyboard exclusively (Escape, a pick or double Ctrl hide it),
+/// and a pinned one lets other windows type.
+fn keyboard_when_shown(kwin: bool, pinned: bool) -> KeyboardMode {
+    if kwin || pinned {
+        KeyboardMode::OnDemand
+    } else {
+        KeyboardMode::Exclusive
+    }
+}
+
 /// The layer-shell desktop.
 pub struct Wayland {
     daemon: Option<Daemon>,
     locator: Option<Box<dyn CursorLocator>>,
     /// Pointer position of the current show.
     pointer: Rc<Cell<Option<(i32, i32)>>>,
+    /// Whether KWin runs the session.
+    kwin: bool,
+    pinned: Cell<bool>,
     _tray: Option<tray::Tray>,
 }
 
@@ -93,17 +113,20 @@ impl Wayland {
         clipboard::watch(move |event| {
             let _ = tx.try_send(event);
         });
+        let kwin = is_kde(&current_desktop());
         let locator: Option<Box<dyn CursorLocator>> = match &conn {
-            Some(c) if is_kde(&current_desktop()) => {
+            Some(c) if kwin => {
                 kwin::KWin::connect(c).map(|k| Box::new(k) as Box<dyn CursorLocator>)
             },
-            _ => None,
+            _ => hyprland::Hyprland::connect().map(|h| Box::new(h) as Box<dyn CursorLocator>),
         };
         Self {
             daemon: conn.as_ref().map(|c| Daemon::connect(c, events.clone())),
             _tray: conn.as_ref().and_then(|c| tray::Tray::start(c, events)),
             locator,
             pointer: Rc::default(),
+            kwin,
+            pinned: Cell::new(false),
         }
     }
 }
@@ -158,6 +181,7 @@ fn place(window: &gtk::Window, pointer: Option<(i32, i32)>) {
 impl Desktop for Wayland {
     fn init_window(&self, window: &gtk::Window) {
         window.init_layer_shell();
+        window.add_css_class("uti-layer");
         window.set_namespace(Some("uti"));
         window.set_layer(Layer::Overlay);
         // Other surfaces' exclusive zones (panels) would shift the margins.
@@ -180,15 +204,17 @@ impl Desktop for Wayland {
 
     fn present(&self, window: &gtk::Window) {
         place(window, self.pointer.get());
-        // KWin focuses a layer surface when it starts accepting focus, not
-        // when it maps: map without, then ask for it.
+        // Mapped without keyboard interactivity, then with it: KWin focuses a
+        // layer surface when it starts accepting focus, Sway when an
+        // exclusive one appears.
         window.set_keyboard_mode(KeyboardMode::None);
         window.present();
         let (w, pointer) = (window.clone(), self.pointer.get());
+        let mode = keyboard_when_shown(self.kwin, self.pinned.get());
         glib::idle_add_local_once(move || {
             // Once laid out, the size may differ from the first guess.
             place(&w, pointer);
-            w.set_keyboard_mode(KeyboardMode::OnDemand);
+            w.set_keyboard_mode(mode);
         });
     }
 
@@ -201,8 +227,14 @@ impl Desktop for Wayland {
         }
     }
 
-    /// The overlay layer is always above other windows.
-    fn set_above(&self, _window: &gtk::Window, _above: bool) {}
+    /// The overlay layer is always above other windows; pinning only lets
+    /// other windows take the keyboard.
+    fn set_above(&self, window: &gtk::Window, above: bool) {
+        self.pinned.set(above);
+        if window.is_visible() {
+            window.set_keyboard_mode(keyboard_when_shown(self.kwin, above));
+        }
+    }
 
     /// Desktop double clicks need no setup: the daemon always reports them.
     fn set_mouse_triggers(&self, _desktop_double_click: bool, left_right_click: bool) {
@@ -232,6 +264,13 @@ mod tests {
     #[test]
     fn without_the_layer_shell_nothing_changes() {
         assert!(!wanted("KDE", false));
+    }
+
+    #[test]
+    fn kwin_and_pinned_popups_let_clicks_take_the_keyboard() {
+        assert_eq!(keyboard_when_shown(true, false), KeyboardMode::OnDemand);
+        assert_eq!(keyboard_when_shown(false, true), KeyboardMode::OnDemand);
+        assert_eq!(keyboard_when_shown(false, false), KeyboardMode::Exclusive);
     }
 
     #[test]
