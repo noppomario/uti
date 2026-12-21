@@ -32,6 +32,10 @@ Double Ctrl toggles the popup, `Esc` clears the search and then hides it,
 
 ## License note
 
+Icons in `ui/icons/` are from
+[Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)
+(MIT, see `ui/icons/LICENSE`).
+
 Slint is used under its royalty-free license, which requires the `AboutSlint`
 widget in an About screen or the Slint badge on the download page before the
 app is distributed.

@@ -29,7 +29,6 @@ fn main() -> Result<(), slint::PlatformError> {
     let ui = Popup::new()?;
     let state: State = Rc::new(RefCell::new(popup::Popup::new(sample_items())));
 
-    ui.set_tabs(strings(Tab::ALL.iter().map(|t| tab_label(*t))));
     render(&ui, &state.borrow());
 
     let (w, s) = (ui.as_weak(), state.clone());
@@ -79,6 +78,16 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     STATE.with(|cell| *cell.borrow_mut() = Some(state.clone()));
+    let (w, s) = (ui.as_weak(), state.clone());
+    ui.on_tab_clicked(move |i| {
+        let Some(ui) = w.upgrade() else { return };
+        if let Some(tab) = Tab::ALL.get(i as usize) {
+            s.borrow_mut().select_tab(*tab);
+            render(&ui, &s.borrow());
+        }
+        ui.invoke_focus_search();
+    });
+
     #[cfg(windows)]
     {
         let w = ui.as_weak();
@@ -152,14 +161,6 @@ fn render(ui: &Popup, state: &popup::Popup) {
 
 fn strings(items: impl Iterator<Item = impl Into<SharedString>>) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(items.map(Into::into).collect::<Vec<_>>()))
-}
-
-fn tab_label(tab: Tab) -> &'static str {
-    match tab {
-        Tab::Clipboard => "Clipboard",
-        Tab::Snippets => "Snippets",
-        Tab::Launcher => "Launcher",
-    }
 }
 
 /// Placeholder items until clipboard, snippets and launcher are ported.

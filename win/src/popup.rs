@@ -87,6 +87,11 @@ impl Popup {
         self.set_query("");
     }
 
+    /// A tab was clicked.
+    pub fn select_tab(&mut self, tab: Tab) {
+        self.switch_tab(tab);
+    }
+
     /// A visible item was clicked.
     pub fn click(&mut self, index: usize) -> Option<Effect> {
         self.activate(index)
@@ -251,6 +256,17 @@ mod tests {
         p.on_key(Key::Right);
         assert_eq!(p.tab(), Tab::Launcher);
         assert_eq!(p.on_key(Key::Right), None);
+    }
+
+    #[test]
+    fn select_tab_switches_and_refilters() {
+        let mut p = popup();
+        p.on_key(Key::Down);
+        p.on_key(Key::Down);
+        p.select_tab(Tab::Launcher);
+        assert_eq!(p.tab(), Tab::Launcher);
+        assert_eq!(p.visible_items(), ["Firefox", "Files"]);
+        assert_eq!(p.selected(), 0);
     }
 
     #[test]

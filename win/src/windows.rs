@@ -5,6 +5,9 @@ use std::time::Instant;
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::Graphics::Dwm::{
+    DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+};
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
@@ -109,6 +112,14 @@ pub fn activate(window: &slint::Window) {
     };
     let hwnd = h.hwnd.get() as HWND;
     unsafe {
+        // Rounded corners for the frameless window (Windows 11; ignored on 10).
+        let corner = DWMWCP_ROUND;
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            (&raw const corner).cast(),
+            size_of_val(&corner) as u32,
+        );
         if SetForegroundWindow(hwnd) != 0 && GetForegroundWindow() == hwnd {
             return;
         }

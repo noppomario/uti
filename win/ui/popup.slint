@@ -1,13 +1,115 @@
-import { LineEdit, ListView, Palette } from "std-widgets.slint";
+import { Palette } from "std-widgets.slint";
+
+/// Text and icon colors derived from the system palette (light / dark).
+global Theme {
+    out property <brush> dim: Palette.foreground.transparentize(0.45);
+    out property <brush> subtle-fill: Palette.foreground.transparentize(0.94);
+    out property <brush> hover-fill: Palette.foreground.transparentize(0.96);
+    out property <brush> divider: Palette.foreground.transparentize(0.9);
+    out property <length> radius: 6px;
+}
+
+component TabButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> active;
+    callback clicked;
+
+    width: 40px;
+    height: 30px;
+    border-radius: 5px;
+    background: active ? Palette.background : touch.has-hover ? Theme.hover-fill : transparent;
+    drop-shadow-blur: active ? 2px : 0;
+    drop-shadow-color: Palette.foreground.transparentize(0.85);
+    drop-shadow-offset-y: active ? 1px : 0;
+
+    Image {
+        source: icon;
+        width: 18px;
+        height: 18px;
+        colorize: active ? Palette.accent-background : Theme.dim;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Row inherits Rectangle {
+    in property <int> index;
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> active;
+    callback clicked;
+
+    height: 36px;
+    border-radius: 4px;
+    background: selected ? Theme.subtle-fill : touch.has-hover ? Theme.hover-fill : transparent;
+
+    // Fluent selection indicator.
+    Rectangle {
+        x: 0;
+        width: 3px;
+        height: 16px;
+        border-radius: 1.5px;
+        background: Palette.accent-background;
+        visible: root.selected && root.active;
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        Text {
+            width: 10px;
+            text: root.index < 9 ? root.index + 1 : "";
+            color: Theme.dim;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.text;
+            color: Palette.foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Hint inherits HorizontalLayout {
+    in property <string> key;
+    in property <string> label;
+    spacing: 4px;
+    Text {
+        text: root.key;
+        font-weight: 600;
+        font-size: 11px;
+        color: Theme.dim;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.label;
+        font-size: 11px;
+        color: Theme.dim;
+        vertical-alignment: center;
+    }
+}
 
 export component Popup inherits Window {
     title: "uti";
     no-frame: true;
     always-on-top: true;
-    preferred-width: 420px;
-    preferred-height: 480px;
+    preferred-width: 440px;
+    preferred-height: 520px;
+    background: Palette.background;
 
-    in property <[string]> tabs;
     in property <int> current-tab;
     in property <[string]> items;
     in property <int> selected;
@@ -18,8 +120,15 @@ export component Popup inherits Window {
     callback key(string, bool, bool, bool, bool) -> bool;
     callback query-edited(string);
     callback clicked(int);
+    callback tab-clicked(int);
 
-    property <length> row-height: 32px;
+    property <length> row-height: 36px;
+    property <[image]> tab-icons: [
+        @image-url("icons/clipboard.svg"),
+        @image-url("icons/star.svg"),
+        @image-url("icons/apps.svg"),
+    ];
+    property <[string]> placeholders: ["Search history", "Search snippets", "Search apps"];
 
     public function focus-search() {
         search.focus();
@@ -29,8 +138,8 @@ export component Popup inherits Window {
     public function show-row(i: int) {
         if (i * row-height < -list.content-y) {
             list.content-y = -i * row-height;
-        } else if ((i + 1) * row-height > -list.content-y + list.visible-height) {
-            list.content-y = list.visible-height - (i + 1) * row-height;
+        } else if ((i + 1) * row-height > -list.content-y + list.height) {
+            list.content-y = list.height - (i + 1) * row-height;
         }
     }
 
@@ -43,66 +152,142 @@ export component Popup inherits Window {
         }
 
         Rectangle {
-            background: Palette.background;
             border-width: 1px;
-            border-color: Palette.border;
+            border-color: Theme.divider;
 
             VerticalLayout {
-                padding: 8px;
-                spacing: 6px;
+                padding: 1px;
 
+                // Header: tab switcher
                 HorizontalLayout {
-                    spacing: 4px;
-                    for t[i] in root.tabs: Rectangle {
-                        height: 28px;
-                        border-radius: 4px;
-                        background: i == root.current-tab ? Palette.accent-background : transparent;
-                        Text {
-                            text: t;
-                            color: i == root.current-tab ? Palette.accent-foreground : Palette.foreground;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-
-                search := LineEdit {
-                    placeholder-text: "Search";
-                    text <=> root.query;
-                    edited(t) => {
-                        root.query-edited(t);
-                    }
-                }
-
-                list := ListView {
-                    for item[i] in root.items: Rectangle {
-                        height: root.row-height;
-                        border-radius: 4px;
-                        background: i != root.selected ? transparent
-                            : root.list-focused ? Palette.selection-background
-                            : Palette.alternate-background;
+                    padding: 8px;
+                    padding-bottom: 4px;
+                    alignment: start;
+                    Rectangle {
+                        border-radius: 7px;
+                        background: Theme.subtle-fill;
                         HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            spacing: 8px;
-                            Text {
-                                width: 1rem;
-                                text: i < 9 ? i + 1 : "";
-                                color: Palette.foreground;
-                                opacity: 0.5;
-                                vertical-alignment: center;
-                            }
-                            Text {
-                                text: item;
-                                color: i == root.selected && root.list-focused ? Palette.selection-foreground : Palette.foreground;
-                                vertical-alignment: center;
-                                overflow: elide;
+                            padding: 2px;
+                            spacing: 2px;
+                            for icon[i] in root.tab-icons: TabButton {
+                                icon: icon;
+                                active: i == root.current-tab;
+                                clicked => {
+                                    root.tab-clicked(i);
+                                }
                             }
                         }
-                        TouchArea {
+                    }
+                }
+
+                // Search box
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 4px;
+                    padding-bottom: 8px;
+                    Rectangle {
+                        height: 34px;
+                        border-radius: Theme.radius;
+                        background: Theme.subtle-fill;
+                        clip: true;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            Image {
+                                source: @image-url("icons/search.svg");
+                                width: 16px;
+                                colorize: Theme.dim;
+                                vertical-alignment: center;
+                            }
+                            Rectangle {
+                                Text {
+                                    x: 0;
+                                    text: root.placeholders[root.current-tab];
+                                    color: Theme.dim;
+                                    visible: search.text == "";
+                                    vertical-alignment: center;
+                                    height: 100%;
+                                }
+                                search := TextInput {
+                                    text <=> root.query;
+                                    color: Palette.foreground;
+                                    selection-background-color: Palette.selection-background;
+                                    selection-foreground-color: Palette.selection-foreground;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    edited => {
+                                        root.query-edited(self.text);
+                                    }
+                                }
+                            }
+                        }
+                        // Focus underline, as in Fluent text boxes.
+                        Rectangle {
+                            y: parent.height - 2px;
+                            height: 2px;
+                            background: Palette.accent-background;
+                            visible: search.has-focus && !root.list-focused;
+                        }
+                    }
+                }
+
+                // Items
+                list := Flickable {
+                    content-height: root.items.length * root.row-height;
+                    VerticalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        alignment: start;
+                        for item[i] in root.items: Row {
+                            index: i;
+                            text: item;
+                            selected: i == root.selected;
+                            active: root.list-focused;
                             clicked => {
                                 root.clicked(i);
                             }
+                        }
+                    }
+                    Text {
+                        text: "No items";
+                        color: Theme.dim;
+                        visible: root.items.length == 0;
+                        horizontal-alignment: center;
+                        y: 24px;
+                        width: parent.width;
+                    }
+                }
+
+                // Footer: key hints
+                Rectangle {
+                    height: 1px;
+                    background: Theme.divider;
+                }
+                Rectangle {
+                    height: 28px;
+                    background: Theme.hover-fill;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 14px;
+                        alignment: start;
+                        Hint {
+                            key: "Enter";
+                            label: "Select";
+                        }
+                        Hint {
+                            key: "1-9";
+                            label: "Pick";
+                        }
+                        if root.current-tab == 0: Hint {
+                            key: "S";
+                            label: "Keep as snippet";
+                        }
+                        Hint {
+                            key: "Esc";
+                            label: "Close";
                         }
                     }
                 }
