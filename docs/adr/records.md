@@ -2639,3 +2639,53 @@ unchanged in behavior.
 **Negative**: a zip of about 15 MB; Windows behavior (IME, focus, HiDPI,
 security software) is only checked on real PCs; the launcher lists GIO's
 registered Windows apps rather than the Start menu.
+
+## ADR-047
+
+### KDE Plasma and other layer-shell compositors: a Wayland desktop layer
+
+**Date**: 2026-12-21
+**Status**: Accepted (extends ADR-045)
+**Decision Makers**: Project team
+
+### Context
+
+Outside GNOME, nothing placed the popup, kept it above, watched the
+clipboard or showed a menu: the extension does that inside GNOME Shell.
+KDE Plasma (6.5+), wlroots compositors, Hyprland and COSMIC all offer the
+layer shell and data control, so one implementation covers them; only the
+pointer position has no common protocol.
+
+### Decision
+
+- Add `desktop/wayland/`, chosen at run time when the compositor has the
+  layer shell and `XDG_CURRENT_DESKTOP` is not GNOME. The daemon client moves
+  to `desktop/daemon.rs`, shared with `gnome.rs`.
+- The popup is a gtk4-layer-shell surface on the overlay layer, placed with
+  margins from the pointer's monitor; without a pointer position it is
+  centered.
+- Clipboard watch: `ext-data-control-v1`, falling back to
+  `wlr-data-control-unstable-v1`, on a separate Wayland connection
+  (wayland-rs) in a thread, so GTK's connection is untouched.
+- Panel menu: a StatusNotifierItem and dbusmenu served with GIO on the
+  app's bus connection, not a crate (ksni would add zbus and an async
+  runtime next to GIO).
+- Pointer position: a `CursorLocator` per compositor. KWin runs a one-shot
+  script that reports `workspace.cursorPos` and whether the desktop is under
+  it; others have none yet.
+
+### Alternatives Considered
+
+1. Ordinary toplevels with compositor window rules: no placement at the
+   pointer, and each compositor needs its own rules.
+2. ksni for the tray: less code, but a second D-Bus stack.
+
+### Consequences
+
+**Positive**: KDE Plasma gets placement at the pointer, always-on-top,
+clipboard history and a tray icon without an extension; wlroots,
+Hyprland and COSMIC get all but the pointer position.
+
+**Negative**: the app links gtk4-layer-shell on Linux (RPM build and
+runtime dependency); popovers and the item editor on a layer surface, and
+focus with real input, are only checked on a real Plasma session.

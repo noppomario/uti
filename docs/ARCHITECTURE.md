@@ -30,6 +30,9 @@ The app owns state; the daemon and the extension are services it calls.
 - **systemd** for daemon service management
 - User in `input` group for keyboard and mouse access
 
+**KDE Plasma 6.5+ and other layer-shell compositors**: gtk4-layer-shell and
+data control give the popup, clipboard watch and tray icon without an extension.
+
 **Optional**: "uti for GNOME" extension enables the panel menu, cursor positioning, always-on-top, hiding from dash / Alt+Tab, and paste on **GNOME/Wayland**. Without it, window appears at screen center and pin button only disables auto-hide.
 
 ---
@@ -151,8 +154,29 @@ sequenceDiagram
 pointer, keep above, hide from the task list, focus, clipboard watch, double
 Ctrl and mouse triggers, reported to the app as `DesktopEvent`s.
 `desktop/gnome.rs` gets them from the extension and the daemon (D-Bus below),
-`desktop/windows/` from Win32. `sys/<service>/` holds `linux.rs` and
+`desktop/wayland/` from Wayland protocols, the compositor and the daemon,
+`desktop/windows/` from Win32. On Linux, `desktop::connect` picks `wayland/`
+when the compositor has the layer shell and `XDG_CURRENT_DESKTOP` does not
+name GNOME, else `gnome.rs`. Both use `desktop/daemon.rs` for `Daemon1`. `sys/<service>/` holds `linux.rs` and
 `windows.rs` behind one API, so `#[cfg]` stays at file level.
+
+---
+
+## Linux: KDE Plasma and other layer-shell compositors
+
+No extension: the app does in-process what uti for GNOME does in the Shell.
+
+| Function | How |
+| -------- | --- |
+| Double Ctrl, mouse triggers | uti-daemon, as on GNOME |
+| Placement, above, task lists | gtk4-layer-shell: overlay layer, keyboard on demand, anchored top-left with margins from the pointer's monitor (`state/place.rs`); no anchors (centered) without a pointer position |
+| Focus | mapped without keyboard interactivity, then on demand: KWin activates a layer surface when it starts accepting focus |
+| Pointer position, desktop hit test | `CursorLocator`; KWin: a one-shot script (`workspace.cursorPos`, topmost window under it) loaded through `org.kde.KWin /Scripting`, which reports to `KWinScript1.Report` on the app's bus name; other compositors: none |
+| Clipboard watch | `ext-data-control-v1` (else `wlr-data-control-unstable-v1`) on a second Wayland connection in a thread; skips selections marked `x-kde-passwordManagerHint` |
+| Panel menu | StatusNotifierItem (`/StatusNotifierItem`) with a dbusmenu (`/MenuBar`), registered with `org.kde.StatusNotifierWatcher` by object path: left click toggles, menu has Show, Settings, Quit |
+
+The app links gtk4-layer-shell before GTK, as that library requires; its own
+Wayland connection uses wayland-rs's pure-Rust backend.
 
 ---
 
@@ -185,6 +209,8 @@ on Linux, choosing an item copies it). The zip is built from gvsbuild's GTK by
 | ----- | -------- | ----------- | --------- | ------- |
 | uti-daemon | `io.github.noppomario.uti.Daemon` | `/io/github/noppomario/uti/Daemon` | `io.github.noppomario.uti.Daemon1` | signals `Triggered()`, `DoubleClicked()`, `LeftRightClicked()`, methods `Paste(b plain, b submit)`, `SetMouseGrab(b)` |
 | uti | `io.github.noppomario.uti` | `/io/github/noppomario/uti` | `org.freedesktop.Application` | `ActivateAction(s, av, a{sv})`: `toggle`, `show`, `hide`, `settings`, `check-updates`, `quit` |
+| uti (layer shell, KWin) | `io.github.noppomario.uti` | `/io/github/noppomario/uti/KWin` | `io.github.noppomario.uti.KWinScript1` | `Report(s "x y desktop")`, called by uti's KWin script |
+| uti (layer shell) | `io.github.noppomario.uti` | `/StatusNotifierItem`, `/MenuBar` | `org.kde.StatusNotifierItem`, `com.canonical.dbusmenu` | tray icon and its menu |
 | GNOME Extension | `io.github.noppomario.uti.Shell` | `/io/github/noppomario/uti/Shell` | `io.github.noppomario.uti.Shell1` | `PositionAtPointer(b activate)`, `SetAbove(b)`, `Paste(b plain, b submit)`, `PointerOnDesktop() -> b`, `SetBlockBackgroundPress(b)`, signals `ClipboardChanged(s)`, `ShellPressed()` |
 
 All `Daemon1` and `Shell1` methods reject callers that do not own

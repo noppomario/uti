@@ -30,15 +30,16 @@
 - 🚀 **App Launcher**: Cascading menu of installed apps by category, power actions, folders, files, links and your own commands, with recent files for each app
 - 🔍 **Search**: Filter clipboard history or search system applications in real-time
 - 📌 **Window Pinning**: Pin button keeps the window always-on-top with auto-hide disabled
-- 🖥️ **Panel Menu**: Show/Hide, Settings and more from the GNOME panel (uti for GNOME)
-- 📍 **Cursor Positioning**: Window appears at cursor location on GNOME
+- 🖥️ **Panel Menu**: Show/Hide, Settings and more from the GNOME panel (uti for GNOME) or the tray (KDE Plasma)
+- 📍 **Cursor Positioning**: Window appears at cursor location on GNOME and KDE Plasma
 - 🎨 **Native Look**: GTK4 / libadwaita; follows the system light/dark style and accent color
 - 🔄 **Auto-start**: Optional auto-start on login (Settings)
 
 ## 📋 System Requirements
 
 - **OS**: Linux with systemd (Fedora 44+; the app needs libadwaita 1.9+)
-- **Desktop**: GNOME 50 or 51 on Wayland (recommended), other Wayland/X11 environments (limited)
+- **Desktop**: GNOME 50 or 51 on Wayland (recommended), KDE Plasma 6.5+ on Wayland (preview),
+  other Wayland/X11 environments (limited)
 - **Architecture**: x86_64
 - **Windows** (preview): Windows 10 / 11 x64, portable zip (see [Windows](#-windows-preview))
 
@@ -91,6 +92,15 @@ gsettings set org.gnome.shell.extensions.uti enable-tray-icon false
 ```
 
 </details>
+
+## 🔷 KDE Plasma (preview)
+
+Install `uti` and `uti-daemon` as above (the GNOME extension is not needed). On a Wayland
+session with Plasma 6.5 or later, uti shows the popup as a layer-shell overlay at the pointer
+(found through a short KWin script), watches the clipboard over the data-control protocol, and
+puts a tray icon with Show, Settings and Quit in the system tray (left click toggles).
+Other layer-shell compositors (Sway, Hyprland, COSMIC) get the same, with the popup at the
+center of the screen. Not yet checked on a real Plasma desktop: please report what you see.
 
 ## 🪟 Windows (preview)
 
@@ -156,7 +166,7 @@ extract it anywhere and run `uti\uti.exe`. Nothing is installed: settings and hi
       **←/→** and add the selected item before the row with **Enter**
     - While pinned, drag the window's edges to resize it. Each `theme.size` keeps its own
       size; Settings > Appearance resets the current one
-    - **Note**: Always-on-top requires the "uti for GNOME" extension on GNOME/Wayland. Without the extension, only auto-hide is disabled.
+    - **Note**: Always-on-top requires the "uti for GNOME" extension on GNOME/Wayland. Without the extension, only auto-hide is disabled. On KDE Plasma the popup is always on top.
 
 ### Panel Menu (GNOME)
 
@@ -201,7 +211,7 @@ Configuration file: `~/.config/uti/config.json`
 | `theme.scrollbar` | string | `overlay` | List scrollbar: `overlay` (shown while scrolling), `always`, `hidden` (still scrolls) |
 | `clipboardHistoryLimit` | number | `50` | Max clipboard items to store |
 | `language` | string | `en` | Settings window language: `en` (English), `ja` (日本語) |
-| `mouse.desktopDoubleClick` | boolean | `false` | Show the window on a left double click on the desktop background (needs uti for GNOME; touchpad taps are not detected) |
+| `mouse.desktopDoubleClick` | boolean | `false` | Show the window on a left double click on the desktop background (needs uti for GNOME, or KWin on KDE Plasma; touchpad taps are not detected) |
 | `mouse.leftRightClick` | boolean | `false` | Show the window on a right click while holding left, anywhere. Mice with real buttons only; uti-daemon grabs them and re-emits their events, and the desktop's left long-press menu is disabled |
 | `hotkey` | string | none | Windows only: a shortcut such as `Ctrl+Shift+V` that replaces double Ctrl (read at start) |
 
@@ -307,8 +317,8 @@ sudo gpasswd -d $USER input
 
 ## ⚠️ Known Limitations
 
-- **Window appears in dock (non-GNOME)**: Hiding the window from the dash / Alt+Tab requires uti for GNOME.
-- **Window position (non-GNOME)**: On non-GNOME Wayland environments (KDE, Sway, etc.), window always appears at screen center. Enable uti for GNOME for cursor positioning.
+- **Window position (no layer shell)**: Without uti for GNOME (GNOME) or the layer shell (KDE Plasma, Sway, Hyprland, COSMIC), the window appears at screen center and in the task list.
+- **Window position (Sway, Hyprland, COSMIC)**: The popup opens at the center of the screen; only KWin tells uti where the pointer is.
 - **Recent files support**: Only apps that write to `recently-used.xbel` (GTK/GNOME apps) and VSCode are supported. KDE apps and most Electron apps are not supported.
 
 ## 🏗️ Architecture

@@ -51,3 +51,4 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [043](records.md#adr-043) | Editing items beside the popup; flat row menus | 2026-11-30 | Accepted |
 | [044](records.md#adr-044) | Resizing the pinned window | 2026-12-08 | Accepted |
 | [045](records.md#adr-045) | Windows: the same GTK app with a Win32 desktop layer | 2026-12-21 | Accepted (updates ADR-007) |
+| [047](records.md#adr-047) | KDE Plasma and other layer-shell compositors: a Wayland desktop layer | 2026-12-21 | Accepted (extends ADR-045) |

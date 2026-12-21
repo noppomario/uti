@@ -4,7 +4,7 @@ Clipboard history, snippets and launcher popup for GNOME (Fedora 44, GNOME 50, W
 Windows (portable zip), toggled by double Ctrl. Components:
 
 - `app/` - GTK4 / libadwaita app (`uti`); pure, unit-tested UI logic in `app/src/state/`;
-  desktop integration in `app/src/desktop/` (`gnome.rs`, `windows/`), OS services in
+  desktop integration in `app/src/desktop/` (`gnome.rs`, `wayland/`, `windows/`), OS services in
   `app/src/sys/<service>/{linux,windows}.rs`
 - `core/` - `uti-core`: double Ctrl / double click / virtual-key logic shared by app and daemon
 - `daemon/` - `uti-daemon`: evdev double-Ctrl detection, uinput paste (needs `input` group)

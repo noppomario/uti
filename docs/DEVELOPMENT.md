@@ -15,7 +15,7 @@ Complete setup guide for developing **uti** on Fedora 44.
 ## System Dependencies
 
 ```bash
-sudo dnf install -y cargo gcc gtk4-devel libadwaita-devel rpm-build
+sudo dnf install -y cargo gcc gtk4-devel libadwaita-devel gtk4-layer-shell-devel rpm-build
 ```
 
 `rpm-build` is only needed for packaging.
@@ -133,7 +133,7 @@ them per `theme.size`; snapshots land in `target/e2e/`. Needs `gnome-shell` and 
 ### "gtk4" or "libadwaita-1" not found by pkg-config
 
 ```bash
-sudo dnf install gtk4-devel libadwaita-devel
+sudo dnf install gtk4-devel libadwaita-devel gtk4-layer-shell-devel
 ```
 
 ### Checking Windows code on Linux
