@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod cli;
 mod clipboard;
 mod config;
 mod desktop;
@@ -26,16 +27,22 @@ const STYLE: &str = include_str!("../data/style.css");
 const STYLE: &str = concat!(include_str!("../data/style.css"), include_str!("../data/windows.css"));
 
 fn main() -> gtk::glib::ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--version" || a == "-V" || a == "-v") {
+    let args = cli::parse(std::env::args().skip(1));
+    if args.version {
         println!("uti {}", env!("CARGO_PKG_VERSION"));
         return gtk::glib::ExitCode::SUCCESS;
     }
-    let minimized = args.iter().any(|a| a == "--minimized");
+    let minimized = args.minimized;
     // GTK_THEME (set by some parent apps and terminals) replaces libadwaita's
     // stylesheet, which the popup's look depends on. Single-threaded here.
     std::env::remove_var("GTK_THEME");
 
+    // `--toggle` (for compositor key bindings) toggles a running uti.
+    // Windows has only "show" for a running instance, done below.
+    #[cfg(not(windows))]
+    if args.toggle && toggle_running_instance() {
+        return gtk::glib::ExitCode::SUCCESS;
+    }
     #[cfg(windows)]
     if desktop::windows::signal_running_instance(!minimized) {
         return gtk::glib::ExitCode::SUCCESS;
@@ -79,4 +86,31 @@ fn main() -> gtk::glib::ExitCode {
     #[cfg(windows)]
     desktop::windows::shutdown();
     code
+}
+
+/// Activates the `toggle` action of an already running uti over D-Bus.
+///
+/// # Returns
+///
+/// `true` if another uti runs and took the call (this one should exit).
+#[cfg(not(windows))]
+fn toggle_running_instance() -> bool {
+    use gtk::{gio, glib};
+    let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) else {
+        return false;
+    };
+    let path = format!("/{}", APP_ID.replace('.', "/"));
+    let params = ("toggle", Vec::<glib::Variant>::new(), glib::VariantDict::new(None)).to_variant();
+    conn.call_sync(
+        Some(APP_ID),
+        &path,
+        "org.freedesktop.Application",
+        "ActivateAction",
+        Some(&params),
+        None,
+        gio::DBusCallFlags::NO_AUTO_START,
+        1000,
+        None::<&gio::Cancellable>,
+    )
+    .is_ok()
 }
