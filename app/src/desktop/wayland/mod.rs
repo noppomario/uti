@@ -14,6 +14,7 @@
 mod clipboard;
 mod hyprland;
 mod kwin;
+mod omarchy;
 mod tray;
 
 use std::cell::Cell;
@@ -90,11 +91,13 @@ pub struct Wayland {
     kwin: bool,
     pinned: Cell<bool>,
     _tray: Option<tray::Tray>,
+    _theme: Option<omarchy::Theme>,
 }
 
 impl Wayland {
     /// Connects to the daemon, serves the tray icon, starts the clipboard
-    /// watch and picks the compositor's pointer locator.
+    /// watch, picks the compositor's pointer locator and follows the
+    /// Omarchy accent color.
     pub fn connect(
         app: &adw::Application,
         events: impl Fn(DesktopEvent) + Clone + 'static,
@@ -127,6 +130,7 @@ impl Wayland {
             pointer: Rc::default(),
             kwin,
             pinned: Cell::new(false),
+            _theme: omarchy::Theme::follow(),
         }
     }
 }
