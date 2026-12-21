@@ -29,6 +29,12 @@ function Shot([string] $name) {
     $g = [System.Drawing.Graphics]::FromImage($bitmap)
     $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
     $bitmap.Save((Join-Path $Shots "$name.png"))
+    # Also a JPEG in the log, for reviewers who cannot download artifacts.
+    $jpeg = Join-Path $Shots "$name.jpg"
+    $bitmap.Save($jpeg, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+    Write-Host "::group::$name.jpg (base64)"
+    Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes($jpeg)))
+    Write-Host "::endgroup::"
     $g.Dispose(); $bitmap.Dispose()
 }
 
