@@ -1,7 +1,7 @@
 # Release: merging a `release/vX.Y.Z` PR (opened by the release skill) tags
 # the merge commit and publishes the release in this same workflow. Tags
 # pushed with GITHUB_TOKEN do not trigger other workflows, so no PAT is
-# needed. A manually pushed `v*` tag runs the release job only.
+# needed. A manually pushed `v*` tag runs every job but `tag`.
 #
 # After the release: COPR builds the RPMs (packaging/uti.spec), the Windows
 # job attaches the zips and the Scoop manifest, then winget and the AUR are
