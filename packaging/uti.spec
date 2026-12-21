@@ -31,7 +31,8 @@ Requires:       libadwaita >= 1.9
 # The popup on KDE Plasma and other layer-shell compositors.
 Requires:       gtk4-layer-shell
 Recommends:     uti-daemon = %{version}-%{release}
-Recommends:     gnome-shell-extension-uti = %{version}-%{release}
+# Only GNOME needs the extension; elsewhere the layer shell does its work.
+Recommends:     (gnome-shell-extension-uti = %{version}-%{release} if gnome-shell)
 
 %description
 GTK4 / libadwaita popup with clipboard history, snippets and an app
