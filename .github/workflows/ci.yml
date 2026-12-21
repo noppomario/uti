@@ -168,6 +168,30 @@ jobs:
         run: rpmbuild --rebuild dist/*.src.rpm --define "_rpmdir $PWD/dist"
       - run: ls -l dist/*/
 
+  # Debian / Ubuntu: the .deb files release.yml attaches, built on the oldest
+  # target (Ubuntu 26.04) and installed there to check their dependencies.
+  deb:
+    name: Debian packages
+    needs: changes
+    if: needs.changes.outputs.package == 'true' && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build packages
+        run: packaging/deb/install-build-deps.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --release --locked -p uti -p uti-daemon
+      - run: packaging/deb/build.sh 0.0.0 dist
+      - name: Install the packages
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/uti_*.deb ./dist/uti-daemon_*.deb
+          uti --version
+
   # Windows: clippy and tests for the Windows target, the portable zip from
   # gvsbuild's prebuilt GTK, and screenshots of it running (artifacts).
   windows:
@@ -239,7 +263,7 @@ jobs:
   # Required status check: passes when every job passed or was skipped.
   ci:
     name: Merge gate
-    needs: [changes, rust, deny, markdown, extension, package, windows, aur]
+    needs: [changes, rust, deny, markdown, extension, package, deb, windows, aur]
     if: always()
     runs-on: ubuntu-latest
     steps:

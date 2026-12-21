@@ -4,8 +4,9 @@
 # needed. A manually pushed `v*` tag runs every job but `tag`.
 #
 # After the release: COPR builds the RPMs (packaging/uti.spec), the Windows
-# job attaches the zips and the Scoop manifest, then winget and the AUR are
-# updated. Each publisher warns and skips when its secret is not set.
+# job attaches the zips and the Scoop manifest, the deb job the .deb files,
+# then winget and the AUR are updated. Each publisher that needs a secret
+# warns and skips when it is not set.
 name: Release
 
 on:
@@ -164,3 +165,29 @@ jobs:
       - if: env.AUR_SSH_PRIVATE_KEY != ''
         name: Push to the AUR
         run: packaging/aur/publish.sh "${TAG#v}"
+
+  # Ubuntu 26.04+ / Debian testing: .deb files built on Ubuntu 26.04
+  # (packaging/deb/build.sh) and attached to the release. No secret needed.
+  deb:
+    name: Debian packages
+    needs: [tag, release]
+    if: always() && needs.release.result == 'success'
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.tag.outputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - name: Install build packages
+        run: packaging/deb/install-build-deps.sh
+      - run: cargo build --release --locked -p uti -p uti-daemon
+      - run: packaging/deb/build.sh "${TAG#v}" dist
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          tag_name: ${{ env.TAG }}
+          files: dist/*.deb
