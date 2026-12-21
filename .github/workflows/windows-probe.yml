@@ -36,6 +36,8 @@ jobs:
       - name: Build
         run: |
           rustup target add x86_64-pc-windows-gnu
+          # The host toolchain is MSVC, so the GNU target counts as a cross build.
+          export PKG_CONFIG_ALLOW_CROSS=1
           cargo build --release -p uti --target x86_64-pc-windows-gnu
       - name: Bundle
         run: |
@@ -81,8 +83,10 @@ jobs:
           Expand-Archive "C:\$($asset.name)" -DestinationPath C:\gtk
           Get-ChildItem C:\gtk\bin\*.exe | Select-Object -First 40 Name
           Get-ChildItem C:\gtk\lib\pkgconfig | Where-Object Name -match 'gtk4|adwaita|glib-2' | Select-Object Name
-          Get-Content C:\gtk\lib\pkgconfig\gtk4.pc | Select-String Version
-          Get-Content C:\gtk\lib\pkgconfig\libadwaita-1.pc -ErrorAction SilentlyContinue | Select-String Version
+          foreach ($pc in 'gtk4', 'libadwaita-1', 'glib-2.0') {
+            $v = (Get-Content "C:\gtk\lib\pkgconfig\$pc.pc" | Where-Object { $_ -like 'Version:*' })
+            Write-Host "$pc $v"
+          }
       - name: Build (MSVC)
         shell: pwsh
         run: |
