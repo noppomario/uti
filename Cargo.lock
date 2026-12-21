@@ -1503,8 +1503,14 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "uti-core",
  "uuid",
+ "windows-sys",
 ]
+
+[[package]]
+name = "uti-core"
+version = "0.10.0"
 
 [[package]]
 name = "uti-daemon"
@@ -1516,6 +1522,7 @@ dependencies = [
  "inotify",
  "log",
  "tokio",
+ "uti-core",
  "zbus",
 ]
 

@@ -136,6 +136,17 @@ them per `theme.size`; snapshots land in `target/e2e/`. Needs `gnome-shell` and 
 sudo dnf install gtk4-devel libadwaita-devel
 ```
 
+### Checking Windows code on Linux
+
+The Windows job in CI builds, tests and bundles the real thing. To type-check
+`#[cfg(windows)]` code locally (no linking), use the GNU target with any
+`gtk4.pc` / `libadwaita-1.pc` that pkg-config accepts:
+
+```bash
+rustup target add x86_64-pc-windows-gnu   # plus mingw64-gcc for the bundled SQLite
+PKG_CONFIG_ALLOW_CROSS=1 cargo clippy -p uti --target x86_64-pc-windows-gnu --all-targets
+```
+
 ### "permission denied" when running daemon
 
 Daemon needs access to `/dev/input/*` devices.
@@ -166,6 +177,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | Docs, workflow and shell lint | `just lint-md lint-gha lint-sh` |
 | Extension lint | `just lint-ext` (on `gnome-extension/` changes) |
 | RPM build | SRPM + RPMs on each COPR Fedora release (packaging-related PRs, pushes to `main`) |
+| Windows build | `windows-latest` with gvsbuild's GTK: clippy and tests for the Windows target, the portable zip (`packaging/windows/bundle.ps1`) and screenshots (`tools/windows/smoke.ps1`) as artifacts |
 | Merge gate | the only required check: all of the above passed or were skipped |
 
 `codeql.yml` (Code scanning / CodeQL) runs on pushes to `main` and weekly. Actions are pinned by commit SHA; Dependabot (cargo, github-actions) opens grouped PRs monthly after a 7-day cooldown and they are merged by hand.

@@ -2590,3 +2590,52 @@ than fit had to be scrolled, and long texts were cut.
 
 **Negative**: the window does not follow items added later; a resized list
 may end in a partial row.
+
+## ADR-045
+
+### Windows: the same GTK app with a Win32 desktop layer
+
+**Date**: 2026-12-21
+**Status**: Accepted (updates ADR-007)
+**Decision Makers**: Project team
+
+### Context
+
+uti should run on Windows, including office PCs where nothing can be
+installed. The GTK app already built and started on Windows (gvsbuild, MSVC);
+everything D-Bus provides on Linux (double Ctrl, placement, above, clipboard
+watch, panel menu) was missing. A Slint rewrite was prototyped for
+comparison (PR #253): a single small exe, but a second UI to maintain.
+
+### Decision
+
+- Keep one UI: GTK4 and libadwaita on every platform.
+- Put everything the window needs beyond GTK behind `desktop::Desktop`:
+  `desktop/gnome.rs` (extension and daemon over D-Bus) and
+  `desktop/windows/` (Win32: low-level keyboard and mouse hooks or
+  `RegisterHotKey`, the HWND for placement and focus, a clipboard listener,
+  a tray icon). Linux chooses at run time (room for a Wayland-protocol
+  backend for KDE and wlroots), Windows at compile time.
+- OS services (autostart, paths, files, power) live in `sys/<service>/`
+  with `linux.rs` and `windows.rs`; `#[cfg]` stays at file level.
+- Logic both the daemon and the Windows hooks need (double Ctrl, double
+  click, virtual keys) moves to the `uti-core` crate.
+- Ship Windows as a portable zip (exe, GTK DLLs, icons) built in CI from
+  gvsbuild's prebuilt GTK. A `data` folder next to the exe holds settings
+  and history; without it they go to `%APPDATA%\uti`.
+- `hotkey` in `config.json` replaces the keyboard hook with
+  `RegisterHotKey`, for PCs whose security software flags keyboard hooks.
+
+### Alternatives Considered
+
+1. Slint UI for Windows (PR #253): single exe of about 9 MB, but two UIs.
+2. MSYS2 GTK (GNU target): works, but bundles about twice the DLLs.
+
+### Consequences
+
+**Positive**: one UI and its tests serve both platforms; the GNOME path is
+unchanged in behavior.
+
+**Negative**: a zip of about 15 MB; Windows behavior (IME, focus, HiDPI,
+security software) is only checked on real PCs; the launcher lists GIO's
+registered Windows apps rather than the Start menu.

@@ -71,7 +71,7 @@ impl ClipboardStore {
     /// Returns error if file write fails
     pub fn save(&self, path: &Path) -> Result<(), std::io::Error> {
         let json = serde_json::to_string_pretty(self)?;
-        crate::fs::write_atomic(path, json.as_bytes())?;
+        crate::sys::fs::write_atomic(path, json.as_bytes())?;
         Ok(())
     }
 
@@ -87,15 +87,15 @@ impl ClipboardStore {
     /// Moves the pre-v0.3 file from `~/.config/uti/clipboard.json` first.
     pub fn load_default() -> Self {
         Self::load_migrating(
-            &crate::paths::legacy_clipboard_history(),
-            &crate::paths::clipboard_history(),
+            &crate::sys::paths::legacy_clipboard_history(),
+            &crate::sys::paths::clipboard_history(),
         )
     }
 
     /// Loads `path`, first moving `legacy` there if needed. A migrated file is
     /// saved right away so the generated ids are persisted.
     pub fn load_migrating(legacy: &Path, path: &Path) -> Self {
-        let migrated = crate::paths::migrate_file(legacy, path).unwrap_or_else(|e| {
+        let migrated = crate::sys::paths::migrate_file(legacy, path).unwrap_or_else(|e| {
             eprintln!("Failed to migrate clipboard history: {}", e);
             false
         });
@@ -131,9 +131,9 @@ impl ClipboardStore {
 
     /// Gets the storage file path
     ///
-    /// `$XDG_DATA_HOME/uti/clipboard.json` (see [`crate::paths`])
+    /// `$XDG_DATA_HOME/uti/clipboard.json` (see [`crate::sys::paths`])
     pub fn get_storage_path() -> PathBuf {
-        crate::paths::clipboard_history()
+        crate::sys::paths::clipboard_history()
     }
 }
 

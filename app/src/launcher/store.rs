@@ -13,10 +13,7 @@ use std::path::{Path, PathBuf};
 ///
 /// Returns `~/.config/uti/launcher.json`
 pub fn get_launcher_config_path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("uti")
-        .join("launcher.json")
+    crate::sys::paths::config_dir().join("launcher.json")
 }
 
 /// The launcher tree and what saving it needs.
@@ -96,7 +93,7 @@ impl LauncherFile {
             extra: &self.extra,
         };
         let text = serde_json::to_string_pretty(&saved).map_err(io::Error::other)? + "\n";
-        crate::fs::write_atomic(path, text.as_bytes())?;
+        crate::sys::fs::write_atomic(path, text.as_bytes())?;
         self.on_disk = Some(text);
         Ok(true)
     }

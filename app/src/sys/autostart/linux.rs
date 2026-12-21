@@ -16,12 +16,26 @@ NoDisplay=true
 ";
 
 /// `$XDG_CONFIG_HOME/autostart`.
-pub fn default_dir() -> PathBuf {
+fn default_dir() -> PathBuf {
     gtk::glib::user_config_dir().join("autostart")
 }
 
+/// Whether uti starts at login.
+pub fn is_enabled() -> bool {
+    is_enabled_in(&default_dir())
+}
+
+/// Makes uti start at login, or stops it.
+///
+/// # Errors
+///
+/// When the autostart file cannot be written or removed.
+pub fn set_enabled(enabled: bool) -> io::Result<()> {
+    set_enabled_in(&default_dir(), enabled)
+}
+
 /// Whether the autostart entry exists in `dir`.
-pub fn is_enabled(dir: &Path) -> bool {
+fn is_enabled_in(dir: &Path) -> bool {
     dir.join(FILE_NAME).exists()
 }
 
@@ -30,7 +44,7 @@ pub fn is_enabled(dir: &Path) -> bool {
 /// # Errors
 ///
 /// When the directory or file cannot be written or removed.
-pub fn set_enabled(dir: &Path, enabled: bool) -> io::Result<()> {
+fn set_enabled_in(dir: &Path, enabled: bool) -> io::Result<()> {
     let path = dir.join(FILE_NAME);
     if enabled {
         std::fs::create_dir_all(dir)?;
@@ -56,19 +70,19 @@ mod tests {
     #[test]
     fn enable_then_disable() {
         let dir = temp_dir("toggle");
-        assert!(!is_enabled(&dir));
-        set_enabled(&dir, true).unwrap();
-        assert!(is_enabled(&dir));
+        assert!(!is_enabled_in(&dir));
+        set_enabled_in(&dir, true).unwrap();
+        assert!(is_enabled_in(&dir));
         let entry = std::fs::read_to_string(dir.join(FILE_NAME)).unwrap();
         assert!(entry.contains("Exec=uti --minimized"));
-        set_enabled(&dir, false).unwrap();
-        assert!(!is_enabled(&dir));
+        set_enabled_in(&dir, false).unwrap();
+        assert!(!is_enabled_in(&dir));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn disabling_when_absent_is_ok() {
         let dir = temp_dir("absent");
-        set_enabled(&dir, false).unwrap();
+        set_enabled_in(&dir, false).unwrap();
     }
 }

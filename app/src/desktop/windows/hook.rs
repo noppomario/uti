@@ -1,0 +1,168 @@
+//! Low-level keyboard and mouse hooks: double Ctrl, left double click and
+//! left-held + right click
+//!
+//! Both hooks run on the desktop thread, whose message loop delivers them.
+//! They only look at real input (injected events are skipped) and pass every
+//! event on, except the right click of a left-held + right click.
+
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+use uti_core::click::DoubleClickDetector;
+use uti_core::detector::DoubleTapDetector;
+use uti_core::vk::TapFilter;
+use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, SetWindowsHookExW, UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT,
+    LLKHF_INJECTED, LLMHF_INJECTED, MSLLHOOKSTRUCT, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN,
+    WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN,
+    WM_SYSKEYUP,
+};
+
+use super::emit;
+use crate::desktop::DesktopEvent;
+
+static DESKTOP_DOUBLE_CLICK: AtomicBool = AtomicBool::new(false);
+static LEFT_RIGHT_CLICK: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    static KEYS: RefCell<(TapFilter, DoubleTapDetector)> = RefCell::default();
+    static MOUSE: RefCell<Mouse> = RefCell::new(Mouse::default());
+}
+
+/// Mouse hook state (desktop thread only).
+struct Mouse {
+    hook: HHOOK,
+    clicks: DoubleClickDetector,
+    left_down: bool,
+    /// The right press was swallowed, so is its release.
+    swallow_right_up: bool,
+}
+
+impl Default for Mouse {
+    fn default() -> Self {
+        Self {
+            hook: std::ptr::null_mut(),
+            clicks: DoubleClickDetector::new(),
+            left_down: false,
+            swallow_right_up: false,
+        }
+    }
+}
+
+/// Installs the keyboard hook for double Ctrl (desktop thread).
+pub fn install_keyboard() {
+    // SAFETY: the hook procedure is a valid `extern "system"` function of
+    // this module, which stays loaded.
+    let hook = unsafe {
+        SetWindowsHookExW(
+            WH_KEYBOARD_LL,
+            Some(keyboard_proc),
+            GetModuleHandleW(std::ptr::null()),
+            0,
+        )
+    };
+    if hook.is_null() {
+        eprintln!("Keyboard hook failed: {}", std::io::Error::last_os_error());
+    }
+}
+
+/// Records which mouse triggers are on (any thread); the desktop thread
+/// applies them in [`sync_mouse_hook`].
+pub fn set_mouse_triggers(desktop_double_click: bool, left_right_click: bool) {
+    DESKTOP_DOUBLE_CLICK.store(desktop_double_click, Ordering::Relaxed);
+    LEFT_RIGHT_CLICK.store(left_right_click, Ordering::Relaxed);
+}
+
+/// Installs the mouse hook while a mouse trigger is on, removes it otherwise
+/// (desktop thread). Without mouse triggers no mouse input is watched.
+pub fn sync_mouse_hook() {
+    let needed =
+        DESKTOP_DOUBLE_CLICK.load(Ordering::Relaxed) || LEFT_RIGHT_CLICK.load(Ordering::Relaxed);
+    MOUSE.with_borrow_mut(|mouse| {
+        // SAFETY: as for the keyboard hook; `mouse.hook` is ours.
+        unsafe {
+            if needed && mouse.hook.is_null() {
+                mouse.hook = SetWindowsHookExW(
+                    WH_MOUSE_LL,
+                    Some(mouse_proc),
+                    GetModuleHandleW(std::ptr::null()),
+                    0,
+                );
+                if mouse.hook.is_null() {
+                    eprintln!("Mouse hook failed: {}", std::io::Error::last_os_error());
+                }
+            } else if !needed && !mouse.hook.is_null() {
+                UnhookWindowsHookEx(mouse.hook);
+                *mouse = Mouse::default();
+            }
+        }
+    });
+}
+
+unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 {
+        // SAFETY: for WH_KEYBOARD_LL with HC_ACTION, lparam points to a KBDLLHOOKSTRUCT.
+        let info = unsafe { &*(lparam as *const KBDLLHOOKSTRUCT) };
+        let down = match wparam as u32 {
+            WM_KEYDOWN | WM_SYSKEYDOWN => Some(true),
+            WM_KEYUP | WM_SYSKEYUP => Some(false),
+            _ => None,
+        };
+        if let Some(down) = down.filter(|_| info.flags & LLKHF_INJECTED == 0) {
+            let fired = KEYS.with_borrow_mut(|(filter, detector)| {
+                filter
+                    .classify(info.vkCode, down)
+                    .is_some_and(|e| detector.feed(e, Instant::now()))
+            });
+            if fired {
+                emit(DesktopEvent::Toggle);
+            }
+        }
+    }
+    // SAFETY: passing the event on unchanged.
+    unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) }
+}
+
+unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 {
+        // SAFETY: for WH_MOUSE_LL with HC_ACTION, lparam points to an MSLLHOOKSTRUCT.
+        let info = unsafe { &*(lparam as *const MSLLHOOKSTRUCT) };
+        if info.flags & LLMHF_INJECTED == 0 && mouse_event(wparam as u32) {
+            return 1;
+        }
+    }
+    // SAFETY: passing the event on unchanged.
+    unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) }
+}
+
+/// Handles one real mouse button event; `true` swallows it.
+fn mouse_event(message: u32) -> bool {
+    let mut event = None;
+    let swallow = MOUSE.with_borrow_mut(|mouse| match message {
+        WM_LBUTTONDOWN => {
+            mouse.left_down = true;
+            if DESKTOP_DOUBLE_CLICK.load(Ordering::Relaxed) && mouse.clicks.press(Instant::now()) {
+                event = Some(DesktopEvent::DoubleClicked);
+            }
+            false
+        },
+        WM_LBUTTONUP => {
+            mouse.left_down = false;
+            false
+        },
+        WM_RBUTTONDOWN if mouse.left_down && LEFT_RIGHT_CLICK.load(Ordering::Relaxed) => {
+            mouse.swallow_right_up = true;
+            event = Some(DesktopEvent::LeftRightClicked);
+            true
+        },
+        WM_RBUTTONUP => std::mem::take(&mut mouse.swallow_right_up),
+        _ => false,
+    });
+    if let Some(event) = event {
+        emit(event);
+    }
+    swallow
+}

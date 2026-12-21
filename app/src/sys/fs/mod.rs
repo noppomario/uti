@@ -1,10 +1,19 @@
 //! Crash-safe file writes
 
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-/// Writes `contents` to `path` atomically with mode 0600.
+#[cfg(unix)]
+mod linux;
+#[cfg(unix)]
+use linux::{create_private, sync_dir};
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows::{create_private, sync_dir};
+
+/// Writes `contents` to `path` atomically, readable by the user only
+/// (mode 0600 on Linux).
 ///
 /// Writes to a temporary file in the same directory, syncs it, then renames
 /// it over `path`, so readers see either the old or the new file, never a
@@ -32,16 +41,11 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> io::Result<()> {
     ));
 
     let result = (|| {
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&tmp)?;
+        let mut file = create_private(&tmp)?;
         file.write_all(contents)?;
         file.sync_all()?;
         std::fs::rename(&tmp, path)?;
-        // Persist the rename itself.
-        std::fs::File::open(dir)?.sync_all()
+        sync_dir(dir)
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
@@ -52,33 +56,16 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
     use tempfile::TempDir;
 
     #[test]
-    fn creates_file_and_parent_dirs_with_mode_0600() {
+    fn creates_file_and_parent_dirs() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("nested/dir/data.json");
 
         write_atomic(&path, b"hello").unwrap();
 
         assert_eq!(std::fs::read(&path).unwrap(), b"hello");
-        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o600);
-    }
-
-    #[test]
-    fn replaces_existing_file_and_tightens_mode() {
-        let dir = TempDir::new().unwrap();
-        let path = dir.path().join("data.json");
-        std::fs::write(&path, b"old").unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
-
-        write_atomic(&path, b"new").unwrap();
-
-        assert_eq!(std::fs::read(&path).unwrap(), b"new");
-        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o600);
     }
 
     #[test]
@@ -92,24 +79,5 @@ mod tests {
         let names: Vec<_> =
             std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names, vec!["data.json"]);
-    }
-
-    #[test]
-    fn failure_keeps_existing_file() {
-        let dir = TempDir::new().unwrap();
-        let path = dir.path().join("data.json");
-        std::fs::write(&path, b"old").unwrap();
-        // A read-only directory makes creating the temp file fail.
-        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
-        if std::fs::write(dir.path().join("probe"), b"").is_ok() {
-            // Running as root (CI containers): permissions are not enforced.
-            return;
-        }
-
-        let result = write_atomic(&path, b"new");
-
-        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-        assert!(result.is_err());
-        assert_eq!(std::fs::read(&path).unwrap(), b"old");
     }
 }

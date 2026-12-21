@@ -1,22 +1,29 @@
-//! uti: clipboard history, snippets and launcher popup for GNOME.
+//! uti: clipboard history, snippets and launcher popup for GNOME and Windows.
+
+// No console window on Windows (release builds; debug builds keep the log).
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
-mod autostart;
 mod clipboard;
 mod config;
-mod dbus;
+mod desktop;
 mod editor;
-mod fs;
 mod i18n;
 mod launcher;
-mod paths;
 mod settings;
 mod snippets;
 mod state;
+mod sys;
 mod ui;
 
 use adw::prelude::*;
-use dbus::APP_BUS_NAME;
+use desktop::APP_ID;
+
+/// The app's stylesheet, with the Windows additions there.
+#[cfg(not(windows))]
+const STYLE: &str = include_str!("../data/style.css");
+#[cfg(windows)]
+const STYLE: &str = concat!(include_str!("../data/style.css"), include_str!("../data/windows.css"));
 
 fn main() -> gtk::glib::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -29,8 +36,18 @@ fn main() -> gtk::glib::ExitCode {
     // stylesheet, which the popup's look depends on. Single-threaded here.
     std::env::remove_var("GTK_THEME");
 
-    // GApplication owns APP_BUS_NAME, which also makes uti single-instance.
-    let app = adw::Application::builder().application_id(APP_BUS_NAME).build();
+    #[cfg(windows)]
+    if desktop::windows::signal_running_instance(!minimized) {
+        return gtk::glib::ExitCode::SUCCESS;
+    }
+    // GApplication owns APP_ID, which also makes uti single-instance on
+    // Linux. Windows has no session bus: the desktop thread's window does it.
+    let flags = if cfg!(windows) {
+        gtk::gio::ApplicationFlags::NON_UNIQUE
+    } else {
+        gtk::gio::ApplicationFlags::empty()
+    };
+    let app = adw::Application::builder().application_id(APP_ID).flags(flags).build();
     app.connect_startup(move |app| {
         // GTK's automatic font rendering (no hinting, subpixel positioning)
         // makes digit and capital tops look cut off at scale 1. Use the
@@ -39,7 +56,7 @@ fn main() -> gtk::glib::ExitCode {
             settings.set_gtk_font_rendering(gtk::FontRendering::Manual);
         }
         let css = gtk::CssProvider::new();
-        css.load_from_string(include_str!("../data/style.css"));
+        css.load_from_string(STYLE);
         if let Some(display) = gtk::gdk::Display::default() {
             gtk::style_context_add_provider_for_display(
                 &display,
@@ -58,5 +75,8 @@ fn main() -> gtk::glib::ExitCode {
         }
     });
     // Arguments are handled above; GTK gets none.
-    app.run_with_args::<&str>(&[])
+    let code = app.run_with_args::<&str>(&[]);
+    #[cfg(windows)]
+    desktop::windows::shutdown();
+    code
 }

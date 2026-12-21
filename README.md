@@ -40,6 +40,7 @@
 - **OS**: Linux with systemd (Fedora 44+; the app needs libadwaita 1.9+)
 - **Desktop**: GNOME 50 or 51 on Wayland (recommended), other Wayland/X11 environments (limited)
 - **Architecture**: x86_64
+- **Windows** (preview): Windows 10 / 11 x64, portable zip (see [Windows](#-windows-preview))
 
 ## 🚀 Quick Start
 
@@ -90,6 +91,18 @@ gsettings set org.gnome.shell.extensions.uti enable-tray-icon false
 ```
 
 </details>
+
+## 🪟 Windows (preview)
+
+Download `uti-<version>-windows-x64-portable.zip` from the **Windows build** job of the
+latest [CI run on main](https://github.com/noppomario/uti/actions/workflows/ci.yml?query=branch%3Amain),
+extract it anywhere and run `uti\uti.exe`. Nothing is installed: settings and history stay in
+`uti\data` (delete that folder to use `%APPDATA%\uti` instead).
+
+- Double Ctrl toggles the popup; the tray icon toggles it on click and has Show, Settings and Quit.
+- If security software blocks the keyboard hook, set `"hotkey": "Ctrl+Shift+V"` (any modifiers
+  plus a key) in `uti\data\config.json` and restart uti.
+- Power actions run at once (no confirmation dialog as on GNOME).
 
 ## 🎯 Why uti?
 
@@ -190,6 +203,7 @@ Configuration file: `~/.config/uti/config.json`
 | `language` | string | `en` | Settings window language: `en` (English), `ja` (日本語) |
 | `mouse.desktopDoubleClick` | boolean | `false` | Show the window on a left double click on the desktop background (needs uti for GNOME; touchpad taps are not detected) |
 | `mouse.leftRightClick` | boolean | `false` | Show the window on a right click while holding left, anywhere. Mice with real buttons only; uti-daemon grabs them and re-emits their events, and the desktop's left long-press menu is disabled |
+| `hotkey` | string | none | Windows only: a shortcut such as `Ctrl+Shift+V` that replaces double Ctrl (read at start) |
 
 Colors follow the system style; `theme.color` and `theme.accentColor` are ignored.
 

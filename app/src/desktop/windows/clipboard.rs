@@ -1,0 +1,112 @@
+//! Reads clipboard text after `WM_CLIPBOARDUPDATE`
+//!
+//! Content that password managers and similar apps mark as private (the
+//! formats Windows' own clipboard history honors) is skipped.
+
+use std::time::Duration;
+
+use windows_sys::Win32::Foundation::{HGLOBAL, HWND};
+use windows_sys::Win32::System::DataExchange::{
+    CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+    RegisterClipboardFormatW,
+};
+use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
+
+use crate::sys::wide;
+
+/// Formats whose presence means "do not record this".
+const PRIVATE_FORMATS: [&str; 2] =
+    ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"];
+
+/// Holds a DWORD; 0 means "keep out of clipboard history".
+const HISTORY_FORMAT: &str = "CanIncludeInClipboardHistory";
+
+/// The writer may still hold the clipboard: retry this often.
+const OPEN_ATTEMPTS: u32 = 5;
+
+/// The clipboard's text, unless there is none or it is marked private.
+pub fn read_text(hwnd: HWND) -> Option<String> {
+    // SAFETY: format queries need no open clipboard.
+    unsafe {
+        if IsClipboardFormatAvailable(CF_UNICODETEXT as u32) == 0
+            || PRIVATE_FORMATS.iter().any(|f| IsClipboardFormatAvailable(format(f)) != 0)
+        {
+            return None;
+        }
+    }
+    let _open = Open::new(hwnd)?;
+    // SAFETY: the clipboard is open for this thread until `_open` drops; the
+    // handles stay valid until then and are only read.
+    unsafe {
+        if let Some(flag) = locked(GetClipboardData(format(HISTORY_FORMAT))) {
+            if flag.bytes() >= 4 && flag.ptr.cast::<u32>().read_unaligned() == 0 {
+                return None;
+            }
+        }
+        let text = locked(GetClipboardData(CF_UNICODETEXT as u32))?;
+        let units = std::slice::from_raw_parts(text.ptr.cast::<u16>(), text.bytes() / 2);
+        let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
+        Some(String::from_utf16_lossy(&units[..end]))
+    }
+}
+
+/// Id of registered clipboard format `name`.
+unsafe fn format(name: &str) -> u32 {
+    let name = wide(name);
+    // SAFETY: NUL-terminated string.
+    unsafe { RegisterClipboardFormatW(name.as_ptr()) }
+}
+
+/// The clipboard, open until dropped.
+struct Open;
+
+impl Open {
+    fn new(hwnd: HWND) -> Option<Self> {
+        for _ in 0..OPEN_ATTEMPTS {
+            // SAFETY: `hwnd` is the desktop thread's window.
+            if unsafe { OpenClipboard(hwnd) } != 0 {
+                return Some(Self);
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        None
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        // SAFETY: opened in `new`.
+        unsafe { CloseClipboard() };
+    }
+}
+
+/// A locked global memory handle, unlocked on drop.
+struct Locked {
+    handle: HGLOBAL,
+    ptr: *const u8,
+}
+
+impl Locked {
+    fn bytes(&self) -> usize {
+        // SAFETY: a valid global handle.
+        unsafe { GlobalSize(self.handle) }
+    }
+}
+
+impl Drop for Locked {
+    fn drop(&mut self) {
+        // SAFETY: locked in `locked`.
+        unsafe { GlobalUnlock(self.handle) };
+    }
+}
+
+/// Locks clipboard data `handle`; `None` if absent.
+unsafe fn locked(handle: windows_sys::Win32::Foundation::HANDLE) -> Option<Locked> {
+    if handle.is_null() {
+        return None;
+    }
+    // SAFETY: clipboard data handles are global memory handles.
+    let ptr = unsafe { GlobalLock(handle) }.cast::<u8>().cast_const();
+    (!ptr.is_null()).then_some(Locked { handle, ptr })
+}

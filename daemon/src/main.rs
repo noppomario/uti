@@ -8,8 +8,6 @@
 //! Also offers `Daemon1.Paste` as a uinput fallback for the GNOME extension's
 //! paste; only the owner of the app's bus name may call it.
 
-mod click;
-mod detector;
 mod mouse;
 mod uinput;
 
@@ -19,8 +17,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use click::DoubleClickDetector;
-use detector::{DoubleTapDetector, KeyEvent};
 use evdev::uinput::VirtualDevice;
 use evdev::{Device, EventStream, EventType, InputEvent, KeyCode, SynchronizationCode};
 use futures_util::StreamExt;
@@ -29,6 +25,8 @@ use log::{debug, error, info, warn};
 use mouse::{ChordFilter, VIRTUAL_MOUSE_NAME};
 use tokio::sync::{mpsc, watch};
 use uinput::{VirtualKeyboard, VIRTUAL_KEYBOARD_NAME};
+use uti_core::click::DoubleClickDetector;
+use uti_core::detector::{DoubleTapDetector, KeyEvent};
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
 use zbus::{fdo, Connection};

@@ -10,13 +10,13 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{gio, glib};
 
-use crate::autostart;
 use crate::config::AppConfig;
 use crate::i18n::{tr, LANGUAGES};
 use crate::launcher::{get_launcher_config_path, LauncherFile};
 use crate::snippets::SnippetsStore;
 use crate::state::scrollbar::Scrollbar;
 use crate::state::settings::SettingsPage;
+use crate::sys::autostart;
 
 /// `theme.size` values, in the order the settings window lists them.
 pub const SIZES: [&str; 3] = ["minimal", "normal", "wide"];
@@ -138,10 +138,10 @@ pub fn populate(
     let autostart_row = adw::SwitchRow::builder()
         .title(t("general.autoStart.label"))
         .subtitle(t("general.autoStart.description"))
-        .active(autostart::is_enabled(&autostart::default_dir()))
+        .active(autostart::is_enabled())
         .build();
     autostart_row.connect_active_notify(|row| {
-        if let Err(e) = autostart::set_enabled(&autostart::default_dir(), row.is_active()) {
+        if let Err(e) = autostart::set_enabled(row.is_active()) {
             eprintln!("Failed to update autostart: {e}");
         }
     });
@@ -463,7 +463,7 @@ fn open_json(
             let created = path
                 .parent()
                 .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| crate::fs::write_atomic(&path, default.as_bytes()));
+                .and_then(|()| crate::sys::fs::write_atomic(&path, default.as_bytes()));
             if let Err(e) = created {
                 eprintln!("Failed to create {}: {e}", path.display());
                 return;

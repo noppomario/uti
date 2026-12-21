@@ -1,20 +1,20 @@
-//! XDG locations for uti files
+//! Where uti keeps its files
 //!
-//! Configuration (edited by users) lives in `$XDG_CONFIG_HOME/uti`; data
-//! written by the app, such as clipboard history, in `$XDG_DATA_HOME/uti`.
+//! Configuration (edited by users) lives in [`config_dir`]; data written by
+//! the app, such as clipboard history, in [`data_dir`]. Both depend on the
+//! OS (`linux.rs`, `windows.rs`).
 
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// `$XDG_CONFIG_HOME/uti` (usually `~/.config/uti`).
-pub fn config_dir() -> PathBuf {
-    dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("uti")
-}
-
-/// `$XDG_DATA_HOME/uti` (usually `~/.local/share/uti`).
-pub fn data_dir() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("uti")
-}
+#[cfg(unix)]
+mod linux;
+#[cfg(unix)]
+pub use linux::{config_dir, data_dir};
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::{config_dir, data_dir};
 
 /// Clipboard history file.
 pub fn clipboard_history() -> PathBuf {
@@ -29,7 +29,7 @@ pub fn legacy_clipboard_history() -> PathBuf {
 /// Moves `old` to `new` if `old` exists and `new` does not.
 ///
 /// Falls back to copy + remove when a rename is not possible (e.g. across
-/// file systems). The copy is written with [`crate::fs::write_atomic`].
+/// file systems). The copy is written with [`crate::sys::fs::write_atomic`].
 ///
 /// # Returns
 ///
@@ -47,7 +47,7 @@ pub fn migrate_file(old: &Path, new: &Path) -> io::Result<bool> {
         std::fs::create_dir_all(parent)?;
     }
     if std::fs::rename(old, new).is_err() {
-        crate::fs::write_atomic(new, &std::fs::read(old)?)?;
+        crate::sys::fs::write_atomic(new, &std::fs::read(old)?)?;
         std::fs::remove_file(old)?;
     }
     Ok(true)

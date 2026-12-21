@@ -16,7 +16,7 @@ use gtk::{gdk, gio, glib};
 
 use crate::clipboard::ClipboardStore;
 use crate::config::{AppConfig, ThemeConfig};
-use crate::dbus;
+use crate::desktop::{self, Desktop, DesktopEvent};
 use crate::editor::{self, EditorEvent, EditorUi, Saved};
 use crate::launcher::apps::{AppMeta, Category};
 use crate::launcher::edit::{self, Anchor, Place};
@@ -26,7 +26,7 @@ use crate::launcher::palette::{
     self as catalog, PaletteCategory, PaletteItem, Places, SettingsPanel,
 };
 use crate::launcher::places::{self, DirItem, UserDir};
-use crate::launcher::power::{CallArgs, PowerAction};
+use crate::launcher::power::PowerAction;
 use crate::launcher::recent_files;
 use crate::launcher::{get_launcher_config_path, LauncherFile, LauncherNode, NodeKind};
 use crate::settings;
@@ -274,9 +274,7 @@ struct App {
     ui: Ui,
     window: WindowState,
     nav: Nav,
-    conn: Option<gio::DBusConnection>,
-    _subscriptions: Vec<gio::SignalSubscription>,
-    _watchers: Watchers,
+    desktop: Box<dyn Desktop>,
     tabs: HashMap<Tab, TabData>,
     history: ClipboardStore,
     snippets: SnippetsStore,
@@ -348,11 +346,7 @@ fn app_meta(apps: &[gio::AppInfo], argv: &[Vec<String>]) -> Vec<AppMeta> {
             name: a.name().to_string(),
             description: a.description().map(|d| d.to_string()).unwrap_or_default(),
             exec: argv.first().cloned(),
-            categories: a
-                .downcast_ref::<gio_unix::DesktopAppInfo>()
-                .and_then(|d| d.categories())
-                .map(|c| c.split(';').filter(|c| !c.is_empty()).map(String::from).collect())
-                .unwrap_or_default(),
+            categories: crate::sys::apps::categories(a),
         })
         .collect()
 }
@@ -429,17 +423,6 @@ fn read_dir(dir: &str) -> Vec<DirItem> {
         .collect()
 }
 
-/// Bus name watchers, unwatched on drop.
-struct Watchers(Option<[gio::WatcherId; 2]>);
-
-impl Drop for Watchers {
-    fn drop(&mut self) {
-        for id in self.0.take().into_iter().flatten() {
-            gio::bus_unwatch_name(id);
-        }
-    }
-}
-
 /// Builds the main window and starts the message loop.
 pub fn start(app: &adw::Application, minimized: bool) {
     let (tx, rx) = async_channel::unbounded();
@@ -448,24 +431,23 @@ pub fn start(app: &adw::Application, minimized: bool) {
     let ui = build_ui(app, &tx, &config.theme);
     register_actions(app, &tx);
 
-    let conn = app.dbus_connection();
-    let mut subscriptions = Vec::new();
-    if let Some(conn) = &conn {
-        let t = tx.clone();
-        subscriptions.push(dbus::on_triggered(conn, move || send(&t, Msg::Toggle)));
-        let t = tx.clone();
-        subscriptions.push(dbus::on_double_clicked(conn, move || send(&t, Msg::DoubleClicked)));
-        let t = tx.clone();
-        subscriptions
-            .push(dbus::on_left_right_clicked(conn, move || send(&t, Msg::LeftRightClicked)));
-        let t = tx.clone();
-        subscriptions
-            .push(dbus::on_clipboard_changed(conn, move |text| send(&t, Msg::ClipboardText(text))));
-        let t = tx.clone();
-        subscriptions.push(dbus::on_shell_pressed(conn, move || send(&t, Msg::ShellPressed)));
-    } else {
-        eprintln!("No D-Bus connection: double Ctrl and extension features disabled");
-    }
+    let t = tx.clone();
+    let desktop = desktop::connect(app, &config, move |event| {
+        send(
+            &t,
+            match event {
+                DesktopEvent::Toggle => Msg::Toggle,
+                DesktopEvent::Show => Msg::Show,
+                DesktopEvent::OpenSettings => Msg::OpenSettings(None),
+                DesktopEvent::Quit => Msg::Quit,
+                DesktopEvent::DoubleClicked => Msg::DoubleClicked,
+                DesktopEvent::LeftRightClicked => Msg::LeftRightClicked,
+                DesktopEvent::ClipboardText(text) => Msg::ClipboardText(text),
+                DesktopEvent::ShellPressed => Msg::ShellPressed,
+                DesktopEvent::ServicesAppeared => Msg::ServicesAppeared,
+            },
+        );
+    });
 
     let mut history = ClipboardStore::load_default();
     history.max_items = config.clipboard_history_limit;
@@ -473,10 +455,6 @@ pub fn start(app: &adw::Application, minimized: bool) {
     let mut window = WindowState::new();
     window.set_desktop_double_click(config.mouse.desktop_double_click);
     window.set_left_right_click(config.mouse.left_right_click);
-    let watchers = conn.as_ref().map(|conn| {
-        let t = tx.clone();
-        dbus::watch_services(conn, move || send(&t, Msg::ServicesAppeared))
-    });
     let apps = load_apps();
     let argv = app_argv(&apps);
     let mut model = App {
@@ -484,9 +462,7 @@ pub fn start(app: &adw::Application, minimized: bool) {
         ui,
         window,
         nav: Nav::new(),
-        conn,
-        _subscriptions: subscriptions,
-        _watchers: Watchers(watchers),
+        desktop,
         tabs: Tab::ALL.iter().map(|t| (*t, TabData::default())).collect(),
         history,
         snippets: load_snippets(),
@@ -559,7 +535,7 @@ impl App {
             Msg::PointerOnDesktop(on) => self.window.pointer_on_desktop(on, Instant::now()),
             Msg::LeftRightClicked => self.window.left_right_clicked(Instant::now()),
             Msg::ServicesAppeared => {
-                self.sync_left_right_click();
+                self.sync_mouse_triggers();
                 None
             },
             Msg::FocusChanged(true) => {
@@ -584,7 +560,7 @@ impl App {
                 None
             },
             Msg::Present => {
-                self.ui.root.present();
+                self.desktop.present(self.ui.root.upcast_ref());
                 self.sync_focus();
                 if !self.rows_fitted && !self.config.theme.resized() {
                     self.rows_fitted = true;
@@ -1179,30 +1155,16 @@ impl App {
         }
     }
 
-    /// Tells the daemon and the extension whether left-held + right click is on.
-    fn sync_left_right_click(&self) {
-        if let Some(conn) = self.conn.clone() {
-            let enabled = self.config.mouse.left_right_click;
-            glib::spawn_future_local(
-                async move { dbus::set_left_right_click(&conn, enabled).await },
-            );
-        }
+    /// Tells the desktop which mouse triggers are on.
+    fn sync_mouse_triggers(&self) {
+        let mouse = &self.config.mouse;
+        self.desktop
+            .set_mouse_triggers(mouse.desktop_double_click, mouse.left_right_click);
     }
 
     fn position_and_present(&mut self) {
-        match self.conn.clone() {
-            Some(conn) => {
-                let tx = self.tx.clone();
-                glib::spawn_future_local(async move {
-                    dbus::position_at_pointer(&conn).await;
-                    send(&tx, Msg::Present);
-                });
-            },
-            None => {
-                self.ui.root.present();
-                self.sync_focus();
-            },
-        }
+        let tx = self.tx.clone();
+        self.desktop.position_at_pointer(Box::new(move || send(&tx, Msg::Present)));
     }
 
     /// Shows or hides the search bar for `theme.size`.
@@ -1226,13 +1188,9 @@ impl App {
                 self.position_and_present();
             },
             WindowCommand::QueryPointerOnDesktop => {
-                if let Some(conn) = self.conn.clone() {
-                    let tx = self.tx.clone();
-                    glib::spawn_future_local(async move {
-                        let on = dbus::pointer_on_desktop(&conn).await;
-                        send(&tx, Msg::PointerOnDesktop(on));
-                    });
-                }
+                let tx = self.tx.clone();
+                self.desktop
+                    .pointer_on_desktop(Box::new(move |on| send(&tx, Msg::PointerOnDesktop(on))));
             },
             WindowCommand::Hide => {
                 self.ui.menu.popdown();
@@ -1241,14 +1199,13 @@ impl App {
                 self.sync_palette();
                 self.close_cascade();
                 self.ui.root.set_visible(false);
+                self.desktop.hidden(self.ui.root.upcast_ref());
             },
             WindowCommand::SetAbove(above) => {
                 if self.ui.pin.is_active() != above {
                     self.ui.pin.set_active(above);
                 }
-                if let Some(conn) = self.conn.clone() {
-                    glib::spawn_future_local(async move { dbus::set_above(&conn, above).await });
-                }
+                self.desktop.set_above(self.ui.root.upcast_ref(), above);
             },
         }
     }
@@ -2363,45 +2320,9 @@ impl App {
         }
     }
 
-    /// Calls the D-Bus method behind `action`; only logs it with
-    /// `UTI_DRY_POWER` (e2e checks).
+    /// Performs `action`; only logs it with `UTI_DRY_POWER` (e2e checks).
     fn power(&self, action: PowerAction) {
-        let call = action.call();
-        eprintln!("power: {} via {}", call.method, call.dest);
-        if std::env::var_os("UTI_DRY_POWER").is_some() {
-            return;
-        }
-        let args = match call.args {
-            CallArgs::None => None,
-            CallArgs::Bool(b) => Some((b,).to_variant()),
-            CallArgs::U32(u) => Some((u,).to_variant()),
-        };
-        let bus = if call.system {
-            gio::BusType::System
-        } else {
-            gio::BusType::Session
-        };
-        glib::spawn_future_local(async move {
-            let result = match gio::bus_get_future(bus).await {
-                Ok(conn) => {
-                    conn.call_future(
-                        Some(call.dest),
-                        call.path,
-                        call.interface,
-                        call.method,
-                        args.as_ref(),
-                        None,
-                        gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION,
-                        -1,
-                    )
-                    .await
-                },
-                Err(e) => Err(e),
-            };
-            if let Err(e) = result {
-                eprintln!("power: {} failed: {e}", call.method);
-            }
-        });
+        crate::sys::power::run(action, std::env::var_os("UTI_DRY_POWER").is_some());
     }
 
     /// Rows come from the tree, installed apps and their recent files.
@@ -2517,11 +2438,12 @@ impl App {
             settings::Event::DesktopDoubleClick(enabled) => {
                 self.config.mouse.desktop_double_click = enabled;
                 self.window.set_desktop_double_click(enabled);
+                self.sync_mouse_triggers();
             },
             settings::Event::LeftRightClick(enabled) => {
                 self.config.mouse.left_right_click = enabled;
                 self.window.set_left_right_click(enabled);
-                self.sync_left_right_click();
+                self.sync_mouse_triggers();
             },
             settings::Event::ResetLauncher => {
                 let path = get_launcher_config_path();
@@ -2539,7 +2461,7 @@ impl App {
                 self.config = AppConfig::load();
                 self.window.set_desktop_double_click(self.config.mouse.desktop_double_click);
                 self.window.set_left_right_click(self.config.mouse.left_right_click);
-                self.sync_left_right_click();
+                self.sync_mouse_triggers();
                 self.history.max_items = self.config.clipboard_history_limit;
                 self.apply_size();
                 self.apply_scrollbar();

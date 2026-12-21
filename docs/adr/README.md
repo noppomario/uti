@@ -12,7 +12,7 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [004](records.md#adr-004) | D-Bus for daemon-to-app communication | 2025-12-27 | Accepted |
 | [005](records.md#adr-005) | Remove all personal information from commits | 2025-12-27 | Accepted |
 | [006](records.md#adr-006) | English-only for all code and documentation | 2025-12-27 | Accepted |
-| [007](records.md#adr-007) | Target Linux only (for now) | 2025-12-27 | Accepted |
+| [007](records.md#adr-007) | Target Linux only (for now) | 2025-12-27 | Updated by ADR-045 |
 | [008](records.md#adr-008) | Monorepo task architecture with workspace-first design | 2025-12-27 | Accepted |
 | [009](records.md#adr-009) | Pre-commit quality gate with ci:local requirement | 2025-12-27 | Accepted |
 | [010](records.md#adr-010) | Adopt Vitest for testing with TDD methodology | 2025-12-27 | Accepted |
@@ -50,3 +50,4 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [042](records.md#adr-042) | Localized main window | 2026-11-30 | Accepted |
 | [043](records.md#adr-043) | Editing items beside the popup; flat row menus | 2026-11-30 | Accepted |
 | [044](records.md#adr-044) | Resizing the pinned window | 2026-12-08 | Accepted |
+| [045](records.md#adr-045) | Windows: the same GTK app with a Win32 desktop layer | 2026-12-21 | Accepted (updates ADR-007) |

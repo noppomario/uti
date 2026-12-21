@@ -1,0 +1,6 @@
+/* Windows only (appended to style.css): the system UI fonts, with Yu Gothic
+   UI for Japanese, instead of the GNOME fonts Pango would substitute. */
+window,
+popover {
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo UI", sans-serif;
+}

@@ -50,8 +50,9 @@ double clicks, and provides virtual keyboard for auto-paste functionality.
 | Service | `uti-daemon.service` (systemd user) |
 
 A tap is a short Ctrl press with no other key in between; two taps within
-300 ms trigger (`daemon/src/detector.rs`). Two left presses within 400 ms are a
-double click (`daemon/src/click.rs`), wherever the pointer is.
+300 ms trigger (`core/src/detector.rs`). Two left presses within 400 ms are a
+double click (`core/src/click.rs`), wherever the pointer is. Both live in
+`uti-core` (`core/`), which the Windows app shares.
 
 While the app enables `SetMouseGrab`, mice with buttons and relative motion (not
 touchpads) are grabbed (`EVIOCGRAB`) and re-emitted through a uinput mirror
@@ -66,7 +67,7 @@ Main application with Clipboard, Snippets and Launcher tabs, plus a settings win
 | Property | Value |
 | -------- | ----- |
 | Toolkit | Rust + gtk4-rs 0.11 + libadwaita 0.9 (`app/`) |
-| Structure | `app.rs` controller (`Msg` loop), `ui.rs`, `editor.rs`, `dbus.rs`, `settings.rs`, `state/` (pure UI logic), `config/` `clipboard/` `snippets/` `launcher/` (data files) |
+| Structure | `app.rs` controller (`Msg` loop), `ui.rs`, `editor.rs`, `settings.rs`, `state/` (pure UI logic), `config/` `clipboard/` `snippets/` `launcher/` (data files), `desktop/` (placement, focus, clipboard watch, global triggers), `sys/` (autostart, paths, files, power) |
 | IPC | D-Bus: owns `io.github.noppomario.uti`, serves `ActivateAction`, calls `Shell1` / `Daemon1` |
 | Config | `~/.config/uti/config.json` |
 | Launcher | `~/.config/uti/launcher.json` |
@@ -144,6 +145,40 @@ sequenceDiagram
 
 ---
 
+## Desktop integration and OS services
+
+`desktop::Desktop` is everything the window needs beyond GTK: show at the
+pointer, keep above, hide from the task list, focus, clipboard watch, double
+Ctrl and mouse triggers, reported to the app as `DesktopEvent`s.
+`desktop/gnome.rs` gets them from the extension and the daemon (D-Bus below),
+`desktop/windows/` from Win32. `sys/<service>/` holds `linux.rs` and
+`windows.rs` behind one API, so `#[cfg]` stays at file level.
+
+---
+
+## Windows (portable)
+
+One process, no daemon and no extension. A thread of `desktop/windows/` owns a
+hidden window and its message loop:
+
+| Function | Win32 |
+| -------- | ----- |
+| Double Ctrl | `WH_KEYBOARD_LL` hook (observes only) fed to `uti-core`; or `RegisterHotKey` with `hotkey` set |
+| Mouse triggers | `WH_MOUSE_LL`, installed only while one is on; swallows the right click of left-held + right click |
+| Clipboard watch | `AddClipboardFormatListener`; skips content marked private (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` = 0) |
+| Placement, above, focus | the GTK window's HWND (`gdk_win32_surface_get_handle`): `SetWindowPos`, `WS_EX_TOOLWINDOW`, `SetForegroundWindow`; focus goes back to the previous window on hide |
+| Desktop hit test | `WindowFromPoint`: Explorer's `Progman` / `WorkerW` |
+| Panel menu | tray icon (`Shell_NotifyIconW`): left click toggles, menu has Show, Settings, Quit |
+| Single instance | a second start finds the hidden window and posts "show" (`NON_UNIQUE` GApplication: no session bus) |
+| Autostart | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value `uti` |
+| Power | `LockWorkStation`, `SetSuspendState`, `ExitWindowsEx`, `shutdown.exe` (no confirmation) |
+
+The launcher lists GIO's registered Windows apps. Paste is not simulated (as
+on Linux, choosing an item copies it). The zip is built from gvsbuild's GTK by
+`packaging/windows/bundle.ps1`.
+
+---
+
 ## D-Bus Interfaces
 
 | Owner | Bus name | Object path | Interface | Members |
@@ -181,3 +216,7 @@ tab, everything else the Clipboard tab.
 | `~/.config/uti/snippets.json` | Pinned snippets |
 | `/usr/share/gnome-shell/extensions/uti@noppomario.github.io/` | GNOME extension |
 | `/usr/share/glib-2.0/schemas/org.gnome.shell.extensions.uti.gschema.xml` | Extension settings schema |
+
+On Windows, the files above under `~/.config/uti` and `~/.local/share/uti` are
+in the `data` folder next to `uti.exe` while it exists (portable zip), else in
+`%APPDATA%\uti`.
