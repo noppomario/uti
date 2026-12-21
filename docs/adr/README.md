@@ -53,3 +53,4 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [045](records.md#adr-045) | Windows: the same GTK app with a Win32 desktop layer | 2026-12-21 | Accepted (updates ADR-007) |
 | [046](records.md#adr-046) | Release channels: Windows zips, Scoop, winget and the AUR | 2026-12-21 | Accepted |
 | [047](records.md#adr-047) | KDE Plasma and other layer-shell compositors: a Wayland desktop layer | 2026-12-21 | Accepted (extends ADR-045) |
+| [048](records.md#adr-048) | Debian and Ubuntu: .deb files on the GitHub Release | 2026-12-21 | Accepted (extends ADR-046) |

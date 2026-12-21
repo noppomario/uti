@@ -37,7 +37,7 @@
 
 ## 📋 System Requirements
 
-- **OS**: Linux with systemd (Fedora 44+; the app needs libadwaita 1.9+)
+- **OS**: Linux with systemd and libadwaita 1.9+ (Fedora 44+, Arch, Ubuntu 26.04+, Debian testing)
 - **Desktop**: GNOME 50 or 51 on Wayland (recommended), KDE Plasma 6.5+ on Wayland (preview),
   other Wayland/X11 environments (limited)
 - **Architecture**: x86_64
@@ -71,6 +71,15 @@ the `input` group must first be copied to `/etc/group`:
 sudo curl -fsSLo /etc/yum.repos.d/noppomario-uti.repo \
   "https://copr.fedorainfracloud.org/coprs/noppomario/uti/repo/fedora-$(rpm -E %fedora)/noppomario-uti-fedora-$(rpm -E %fedora).repo"
 rpm-ostree install uti uti-daemon  # add gnome-shell-extension-uti on Silverblue
+```
+
+On Ubuntu 26.04 or later (Kubuntu, Ubuntu Studio, ...) and Debian testing, download the
+`.deb` files from the [latest release](https://github.com/noppomario/uti/releases/latest) and
+install them with apt (add `gnome-shell-extension-uti_*.deb` on GNOME), then add yourself to
+the `input` group and enable the daemon as above:
+
+```bash
+sudo apt install ./uti_*_amd64.deb ./uti-daemon_*_amd64.deb
 ```
 
 On Arch Linux, install `uti` and `uti-daemon` (plus `gnome-shell-extension-uti` on GNOME) from

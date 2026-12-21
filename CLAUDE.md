@@ -13,7 +13,7 @@ Windows (portable zip), toggled by double Ctrl. Components:
 
 Packaging: `packaging/uti.spec` (COPR `noppomario/uti`), `app/packaging/` (desktop file,
 metainfo, icons), `packaging/windows/bundle.ps1` (Windows zips), `packaging/scoop/`,
-`packaging/aur/`; `release.yml` publishes all of them (DEVELOPMENT "Other channels").
+`packaging/aur/`, `packaging/deb/`; `release.yml` publishes all of them (DEVELOPMENT "Other channels").
 
 Details: [ARCHITECTURE](docs/ARCHITECTURE.md) (components, D-Bus, file locations),
 [DEVELOPMENT](docs/DEVELOPMENT.md) (setup, CI, release, packaging),

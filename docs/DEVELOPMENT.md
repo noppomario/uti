@@ -179,6 +179,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | RPM build | SRPM + RPMs on each COPR Fedora release (packaging-related PRs, pushes to `main`) |
 | Windows build | `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`): clippy and tests for the Windows target, the portable zip (`packaging/windows/bundle.ps1`) and screenshots (`tools/windows/smoke.ps1`) as artifacts |
 | AUR package | `packaging/aur/PKGBUILD` built in `archlinux:base-devel` (PRs that change `packaging/aur`) |
+| Debian packages | `ubuntu:26.04`: `packaging/deb/build.sh` builds the `.deb` files, then apt installs `uti` and `uti-daemon` from them (packaging-related PRs) |
 | Merge gate | the only required check: all of the above passed or were skipped |
 
 `codeql.yml` (Code scanning / CodeQL) runs on pushes to `main` and weekly. Actions are pinned by commit SHA; Dependabot (cargo, github-actions) opens grouped PRs monthly after a 7-day cooldown and they are merged by hand.
@@ -240,12 +241,15 @@ GitHub Releases carry release notes only; packages are built by [COPR](https://c
 ### Other channels
 
 Jobs of `release.yml` after the release (ADR-046). Each warns and skips when its secret is unset.
+Locally, `packaging/deb/install-build-deps.sh` (as root in an Ubuntu 26.04 container) and
+`packaging/deb/build.sh X.Y.Z dist` after a release build give the same `.deb` files.
 
 | Job | Publishes | Needs |
 |-----|-----------|-------|
 | Windows zips | `uti-X.Y.Z-windows-x64-portable.zip`, `uti-X.Y.Z-windows-x64.zip` (no `data\`, for package managers), their `.sha256` and `uti.json` (Scoop manifest from `packaging/scoop/uti.json`) on the release | - |
 | winget | Update PR for `noppomario.uti` in microsoft/winget-pkgs (`winget-releaser`, Komac) | `WINGET_TOKEN`: classic PAT with `public_repo` and `workflow`; a fork of winget-pkgs; a first version in winget-pkgs |
 | AUR | `packaging/aur` to `aur.archlinux.org/uti.git` (`packaging/aur/publish.sh`) | `AUR_SSH_PRIVATE_KEY`: the private key registered in the AUR account |
+| Debian packages | `uti_X.Y.Z_amd64.deb`, `uti-daemon_X.Y.Z_amd64.deb`, `gnome-shell-extension-uti_X.Y.Z_all.deb` on the release, built in `ubuntu:26.04` with rustup (`packaging/deb/build.sh`, dependencies from `dpkg-shlibdeps`; ADR-048) | - |
 
 One-time setup:
 

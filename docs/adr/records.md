@@ -2737,3 +2737,44 @@ Sway and COSMIC get all but the pointer position.
 **Negative**: the app links gtk4-layer-shell on Linux (RPM build and
 runtime dependency); popovers and the item editor on a layer surface, and
 focus with real input, are only checked on a real Plasma session.
+
+## ADR-048
+
+### Debian and Ubuntu: .deb files on the GitHub Release
+
+**Date**: 2026-12-21
+**Status**: Accepted (extends ADR-046)
+**Decision Makers**: Project team
+
+### Context
+
+uti needs GTK 4.22 and libadwaita 1.9 (GNOME 50). Ubuntu 26.04 and Debian
+testing have them; Debian 13 and Ubuntu 24.04 do not. Ubuntu 26.04 ships
+Rust 1.93, older than `rust-toolchain.toml`, so a PPA built with the
+distribution's Rust would not compile uti.
+
+### Decision
+
+- `packaging/deb/build.sh` packages release binaries into `uti`,
+  `uti-daemon` and `gnome-shell-extension-uti` (the same split as the RPM
+  and AUR packages) with `dpkg-deb`; library dependencies come from
+  `dpkg-shlibdeps`, plus the GTK and libadwaita minimums.
+- `release.yml` builds them in `ubuntu:26.04` with rustup and attaches
+  them to the GitHub Release; CI builds and installs them on packaging PRs.
+- Targets: Ubuntu 26.04 and later, Debian testing. Debian 13 stays out
+  until the minimum libraries are lowered.
+
+### Alternatives Considered
+
+1. A Launchpad PPA: builds with the distribution's Rust, too old.
+2. Flatpak: no library problem, but the daemon must be on the host and
+   the launcher would start apps through `flatpak-spawn --host`.
+
+### Consequences
+
+**Positive**: Ubuntu (and its flavors) and Debian testing users install
+with apt from a release download.
+
+**Negative**: no apt repository, so no automatic updates; Debian testing
+gets packages built on Ubuntu, which works while both use the same
+library package names and testing's glibc is not older than Ubuntu's.
