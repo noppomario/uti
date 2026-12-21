@@ -2672,7 +2672,10 @@ pointer position has no common protocol.
   runtime next to GIO).
 - Pointer position: a `CursorLocator` per compositor. KWin runs a one-shot
   script that reports `workspace.cursorPos` and whether the desktop is under
-  it; others have none yet.
+  it; Hyprland answers on its IPC socket; others have none.
+- Keyboard: on demand on KWin (a click elsewhere hides the popup as on
+  GNOME); exclusive while unpinned elsewhere, because Sway drops an
+  on-demand surface's focus whenever it rearranges layers.
 
 ### Alternatives Considered
 
@@ -2683,8 +2686,8 @@ pointer position has no common protocol.
 ### Consequences
 
 **Positive**: KDE Plasma gets placement at the pointer, always-on-top,
-clipboard history and a tray icon without an extension; wlroots,
-Hyprland and COSMIC get all but the pointer position.
+clipboard history and a tray icon without an extension; Hyprland too;
+Sway and COSMIC get all but the pointer position.
 
 **Negative**: the app links gtk4-layer-shell on Linux (RPM build and
 runtime dependency); popovers and the item editor on a layer surface, and

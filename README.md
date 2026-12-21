@@ -99,8 +99,10 @@ Install `uti` and `uti-daemon` as above (the GNOME extension is not needed). On 
 session with Plasma 6.5 or later, uti shows the popup as a layer-shell overlay at the pointer
 (found through a short KWin script), watches the clipboard over the data-control protocol, and
 puts a tray icon with Show, Settings and Quit in the system tray (left click toggles).
-Other layer-shell compositors (Sway, Hyprland, COSMIC) get the same, with the popup at the
-center of the screen. Not yet checked on a real Plasma desktop: please report what you see.
+Hyprland (Omarchy) gets the same, with the pointer position from Hyprland's IPC. Sway and
+COSMIC open the popup at the center of the screen; there the unpinned popup keeps the keyboard
+until Escape, a pick or double Ctrl (a click elsewhere does not hide it). Not yet checked on a
+real Plasma or Hyprland desktop: please report what you see.
 
 ## 🪟 Windows (preview)
 
@@ -318,7 +320,7 @@ sudo gpasswd -d $USER input
 ## ⚠️ Known Limitations
 
 - **Window position (no layer shell)**: Without uti for GNOME (GNOME) or the layer shell (KDE Plasma, Sway, Hyprland, COSMIC), the window appears at screen center and in the task list.
-- **Window position (Sway, Hyprland, COSMIC)**: The popup opens at the center of the screen; only KWin tells uti where the pointer is.
+- **Window position (Sway, COSMIC)**: The popup opens at the center of the screen; only KWin and Hyprland tell uti where the pointer is.
 - **Recent files support**: Only apps that write to `recently-used.xbel` (GTK/GNOME apps) and VSCode are supported. KDE apps and most Electron apps are not supported.
 
 ## 🏗️ Architecture
