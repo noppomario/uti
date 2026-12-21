@@ -88,7 +88,7 @@ pub struct Wayland {
     pointer: Rc<Cell<Option<(i32, i32)>>>,
     /// Whether KWin runs the session.
     kwin: bool,
-    pinned: Cell<bool>,
+    pinned: Rc<Cell<bool>>,
     _tray: Option<tray::Tray>,
 }
 
@@ -126,7 +126,7 @@ impl Wayland {
             locator,
             pointer: Rc::default(),
             kwin,
-            pinned: Cell::new(false),
+            pinned: Rc::default(),
         }
     }
 }
@@ -206,15 +206,19 @@ impl Desktop for Wayland {
         place(window, self.pointer.get());
         // Mapped without keyboard interactivity, then with it: KWin focuses a
         // layer surface when it starts accepting focus, Sway when an
-        // exclusive one appears.
-        window.set_keyboard_mode(KeyboardMode::None);
+        // exclusive one appears. One already shown (left + right click moves
+        // it) keeps its focus: losing it would hide the popup.
+        if !window.is_visible() {
+            window.set_keyboard_mode(KeyboardMode::None);
+        }
         window.present();
         let (w, pointer) = (window.clone(), self.pointer.get());
-        let mode = keyboard_when_shown(self.kwin, self.pinned.get());
+        let (kwin, pinned) = (self.kwin, self.pinned.clone());
         glib::idle_add_local_once(move || {
             // Once laid out, the size may differ from the first guess.
             place(&w, pointer);
-            w.set_keyboard_mode(mode);
+            // Read now: opening the item palette pins right after showing.
+            w.set_keyboard_mode(keyboard_when_shown(kwin, pinned.get()));
         });
     }
 
