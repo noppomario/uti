@@ -177,7 +177,8 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | Docs, workflow and shell lint | `just lint-md lint-gha lint-sh` |
 | Extension lint | `just lint-ext` (on `gnome-extension/` changes) |
 | RPM build | SRPM + RPMs on each COPR Fedora release (packaging-related PRs, pushes to `main`) |
-| Windows build | `windows-latest` with gvsbuild's GTK: clippy and tests for the Windows target, the portable zip (`packaging/windows/bundle.ps1`) and screenshots (`tools/windows/smoke.ps1`) as artifacts |
+| Windows build | `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`): clippy and tests for the Windows target, the portable zip (`packaging/windows/bundle.ps1`) and screenshots (`tools/windows/smoke.ps1`) as artifacts |
+| AUR package | `packaging/aur/PKGBUILD` built in `archlinux:base-devel` (PRs that change `packaging/aur`) |
 | Merge gate | the only required check: all of the above passed or were skipped |
 
 `codeql.yml` (Code scanning / CodeQL) runs on pushes to `main` and weekly. Actions are pinned by commit SHA; Dependabot (cargo, github-actions) opens grouped PRs monthly after a 7-day cooldown and they are merged by hand.
@@ -223,7 +224,7 @@ gh pr create --base main --fill
 gh pr merge --auto --merge
 ```
 
-When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN`, creates the GitHub Release with git-cliff notes and triggers the COPR build (no PAT needed). Pushing a `vX.Y.Z` tag manually runs the release job only.
+When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN`, creates the GitHub Release with git-cliff notes and triggers the COPR build (no PAT needed), then publishes the [other channels](#other-channels). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
 
 ### Packages (COPR)
 
@@ -235,6 +236,22 @@ GitHub Releases carry release notes only; packages are built by [COPR](https://c
 - Build trigger: the COPR custom webhook URL, stored as the `COPR_WEBHOOK_URL` repository secret (`release.yml` warns if unset)
 - `packaging/make-srpm.sh [outdir] [ref]` builds the SRPM from `ref` (default HEAD; CI and `just rpm`): version from `git describe` (`0.4.0` on a tag, `0.4.0^3.gabc1234` after it), tarball = `git archive` + `cargo vendor`, offline `--locked` build
 - CI's `RPM build` job builds the SRPM and RPMs with Fedora's rust in a matrix of the COPR chroots (`fedora: [44, 45]`; keep both lists in sync); the `Rust lint and test` container follows the development Fedora instead
+
+### Other channels
+
+Jobs of `release.yml` after the release (ADR-046). Each warns and skips when its secret is unset.
+
+| Job | Publishes | Needs |
+|-----|-----------|-------|
+| Windows zips | `uti-X.Y.Z-windows-x64-portable.zip`, `uti-X.Y.Z-windows-x64.zip` (no `data\`, for package managers), their `.sha256` and `uti.json` (Scoop manifest from `packaging/scoop/uti.json`) on the release | - |
+| winget | Update PR for `noppomario.uti` in microsoft/winget-pkgs (`winget-releaser`, Komac) | `WINGET_TOKEN`: classic PAT with `public_repo` and `workflow`; a fork of winget-pkgs; a first version in winget-pkgs |
+| AUR | `packaging/aur` to `aur.archlinux.org/uti.git` (`packaging/aur/publish.sh`) | `AUR_SSH_PRIVATE_KEY`: the private key registered in the AUR account |
+
+One-time setup:
+
+- **Scoop**: create the public repository `noppomario/scoop-bucket` from [ScoopInstaller/BucketTemplate](https://github.com/ScoopInstaller/BucketTemplate) and put the release's `uti.json` in its `bucket/`. Its Excavator workflow updates the manifest from `checkver` / `autoupdate` afterwards.
+- **winget**: submit the first version by hand, for example with [Komac](https://github.com/russellbanks/Komac): `komac new noppomario.uti --version X.Y.Z --urls <uti-X.Y.Z-windows-x64.zip URL>` (installer type zip, nested installer `uti\uti.exe` as portable, command alias `uti`). Once merged, set `WINGET_TOKEN`.
+- **AUR**: claim the `uti` pkgbase with the account's SSH key, then set `AUR_SSH_PRIVATE_KEY`. CI's `AUR package` job builds `packaging/aur` against the latest release on PRs that change it.
 
 ### Local RPM Build
 

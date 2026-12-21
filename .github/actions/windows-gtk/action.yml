@@ -1,0 +1,47 @@
+# gvsbuild's prebuilt GTK in C:\gtk, on PATH and visible to pkg-config and the
+# MSVC linker. Shared by the CI and release Windows jobs.
+name: Windows GTK
+description: Download (cached) gvsbuild GTK and set up the build environment
+inputs:
+  gvsbuild:
+    description: gvsbuild release tag
+    default: "2026.10.0"
+  token:
+    description: Token for the GitHub API (release download)
+    required: true
+outputs:
+  gtk:
+    description: GTK prefix
+    value: C:\gtk
+runs:
+  using: composite
+  steps:
+    - name: Restore GTK
+      id: gtk
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: C:\gtk
+        key: gvsbuild-${{ inputs.gvsbuild }}
+    - name: Download GTK (gvsbuild)
+      if: steps.gtk.outputs.cache-hit != 'true'
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GVSBUILD: ${{ inputs.gvsbuild }}
+      run: |
+        $release = gh api "repos/wingtk/gvsbuild/releases/tags/$env:GVSBUILD" | ConvertFrom-Json
+        $asset = $release.assets | Where-Object { $_.name -match 'GTK4.*x64.*\.zip$' } | Select-Object -First 1
+        gh release download $env:GVSBUILD -R wingtk/gvsbuild -p $asset.name -D $env:RUNNER_TEMP
+        Expand-Archive "$env:RUNNER_TEMP\$($asset.name)" -DestinationPath C:\gtk
+    - name: Set up the build environment
+      shell: pwsh
+      run: |
+        $gtk = 'C:\gtk'
+        foreach ($pc in 'gtk4', 'libadwaita-1') {
+          Write-Host "$pc $((Get-Content "$gtk\lib\pkgconfig\$pc.pc" | Where-Object { $_ -like 'Version:*' }))"
+        }
+        "$gtk\bin" >> $env:GITHUB_PATH
+        "PKG_CONFIG_PATH=$gtk\lib\pkgconfig" >> $env:GITHUB_ENV
+        "LIB=$gtk\lib;$env:LIB" >> $env:GITHUB_ENV
+        if (Test-Path "$gtk\bin\pkgconf.exe") { "PKG_CONFIG=$gtk\bin\pkgconf.exe" >> $env:GITHUB_ENV }
+        elseif (-not (Get-Command pkg-config -ErrorAction SilentlyContinue)) { choco install pkgconfiglite -y --no-progress }

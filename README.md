@@ -40,7 +40,7 @@
 - **OS**: Linux with systemd (Fedora 44+; the app needs libadwaita 1.9+)
 - **Desktop**: GNOME 50 or 51 on Wayland (recommended), other Wayland/X11 environments (limited)
 - **Architecture**: x86_64
-- **Windows** (preview): Windows 10 / 11 x64, portable zip (see [Windows](#-windows-preview))
+- **Windows** (preview): Windows 10 / 11 x64, portable zip, Scoop or winget (see [Windows](#-windows-preview))
 
 ## 🚀 Quick Start
 
@@ -60,6 +60,10 @@ sudo dnf install uti uti-daemon gnome-shell-extension-uti
 sudo usermod -aG input $USER
 systemctl --user enable --now uti-daemon.service
 ```
+
+On Arch Linux, install `uti`, `uti-daemon` and `gnome-shell-extension-uti` from the
+[AUR](https://aur.archlinux.org/pkgbase/uti) (for example `yay -S uti uti-daemon`), then add
+yourself to the `input` group and enable the daemon as above.
 
 <details>
 <summary><strong>GNOME Users</strong></summary>
@@ -94,10 +98,19 @@ gsettings set org.gnome.shell.extensions.uti enable-tray-icon false
 
 ## 🪟 Windows (preview)
 
-Download `uti-<version>-windows-x64-portable.zip` from the **Windows build** job of the
-latest [CI run on main](https://github.com/noppomario/uti/actions/workflows/ci.yml?query=branch%3Amain),
-extract it anywhere and run `uti\uti.exe`. Nothing is installed: settings and history stay in
-`uti\data` (delete that folder to use `%APPDATA%\uti` instead).
+Download `uti-<version>-windows-x64-portable.zip` from the
+[latest release](https://github.com/noppomario/uti/releases/latest), extract it anywhere and
+run `uti\uti.exe`. Nothing is installed: settings and history stay in `uti\data` (delete that
+folder to use `%APPDATA%\uti` instead).
+
+With a package manager (per user, no admin rights; settings in `%APPDATA%\uti`):
+
+```powershell
+scoop bucket add uti https://github.com/noppomario/scoop-bucket
+scoop install uti/uti
+# or
+winget install noppomario.uti
+```
 
 - Double Ctrl toggles the popup; the tray icon toggles it on click and has Show, Settings and Quit.
 - If security software blocks the keyboard hook, set `"hotkey": "Ctrl+Shift+V"` (any modifiers

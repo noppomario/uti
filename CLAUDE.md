@@ -12,7 +12,8 @@ Windows (portable zip), toggled by double Ctrl. Components:
   panel menu (D-Bus `Shell1` service)
 
 Packaging: `packaging/uti.spec` (COPR `noppomario/uti`), `app/packaging/` (desktop file,
-metainfo, icons), `packaging/windows/bundle.ps1` (portable zip, built by CI's Windows job).
+metainfo, icons), `packaging/windows/bundle.ps1` (Windows zips), `packaging/scoop/`,
+`packaging/aur/`; `release.yml` publishes all of them (DEVELOPMENT "Other channels").
 
 Details: [ARCHITECTURE](docs/ARCHITECTURE.md) (components, D-Bus, file locations),
 [DEVELOPMENT](docs/DEVELOPMENT.md) (setup, CI, release, packaging),

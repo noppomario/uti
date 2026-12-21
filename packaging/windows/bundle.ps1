@@ -1,4 +1,4 @@
-# Builds the portable folder and zip of the Windows app from a gvsbuild GTK.
+# Builds the folder and zips of the Windows app from a gvsbuild GTK.
 #
 # Usage: packaging/windows/bundle.ps1 -Gtk C:\gtk -Exe target\x86_64-pc-windows-msvc\release\uti.exe -Out dist
 #
@@ -8,7 +8,8 @@
 #   uti\share\icons\              Adwaita (symbolic) and hicolor with the app icon
 #   uti\share\glib-2.0\schemas\   compiled GSettings schemas
 #   uti\share\locale\ja\          GTK and libadwaita translations
-#   uti\data\                     settings and history (makes the copy portable)
+#   uti\data\                     settings and history (makes the copy portable;
+#                                 only in the -portable zip)
 param(
     [Parameter(Mandatory)] [string] $Gtk,
     [Parameter(Mandatory)] [string] $Exe,
@@ -88,7 +89,19 @@ foreach ($dir in Get-ChildItem -Recurse -Depth 2 -Directory $app) {
 }
 $total = (Get-ChildItem -Recurse $app -File | Measure-Object Length -Sum).Sum
 Write-Host ("Folder: {0:N1} MB" -f ($total / 1MB))
-$zip = Join-Path $Out "uti-$Version-windows-x64-portable.zip"
-if (Test-Path $zip) { Remove-Item $zip }
-Compress-Archive -Path $app -DestinationPath $zip -CompressionLevel Optimal
-Write-Host ("Zip: {0} ({1:N1} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))
+# Two zips of the same folder: "-portable" keeps data\ (settings next to the
+# exe); the other leaves it out so package managers (Scoop, winget), which
+# replace the folder on upgrade, keep settings in %APPDATA%\uti.
+function New-Zip([string] $Name) {
+    $zip = Join-Path $Out $Name
+    if (Test-Path $zip) { Remove-Item $zip }
+    Compress-Archive -Path $app -DestinationPath $zip -CompressionLevel Optimal
+    $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+    Set-Content -Encoding ascii -NoNewline "$zip.sha256" $hash
+    Write-Host ("Zip: {0} ({1:N1} MB) sha256 {2}" -f $zip, ((Get-Item $zip).Length / 1MB), $hash)
+}
+New-Zip "uti-$Version-windows-x64-portable.zip"
+$parked = Join-Path $Out "data.parked"
+Move-Item "$app\data" $parked
+New-Zip "uti-$Version-windows-x64.zip"
+Move-Item $parked "$app\data"
