@@ -13,7 +13,7 @@ src=$(cd "$(dirname "$0")" && pwd)
 
 pacman -Syu --noconfirm --needed git openssh pacman-contrib
 if [ "$mode" = --check ]; then
-    pacman -S --noconfirm --needed cargo gtk4 libadwaita
+    pacman -S --noconfirm --needed cargo gtk4 libadwaita gtk4-layer-shell
 fi
 id builder >/dev/null 2>&1 || useradd -m builder
 work=$(mktemp -d)
