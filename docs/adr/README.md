@@ -54,3 +54,4 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [046](records.md#adr-046) | Release channels: Windows zips, Scoop, winget and the AUR | 2026-12-21 | Accepted |
 | [047](records.md#adr-047) | KDE Plasma and other layer-shell compositors: a Wayland desktop layer | 2026-12-21 | Accepted (extends ADR-045) |
 | [048](records.md#adr-048) | Debian and Ubuntu: .deb files on the GitHub Release | 2026-12-21 | Accepted (extends ADR-046) |
+| [049](records.md#adr-049) | Omarchy: a toggle command and the theme's accent | 2026-12-21 | Accepted (extends ADR-047) |

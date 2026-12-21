@@ -128,6 +128,29 @@ COSMIC open the popup at the center of the screen; there the unpinned popup keep
 until Escape, a pick or double Ctrl (a click elsewhere does not hide it). Not yet checked on a
 real Plasma or Hyprland desktop: please report what you see.
 
+### Hyprland and Omarchy
+
+Install `uti` and `uti-daemon` (AUR or the release's packages). Double Ctrl works as
+everywhere; to toggle the popup with a key binding too, bind `uti --toggle` (it toggles the
+running uti, or starts it shown). Hyprland 0.55 and later read `~/.config/hypr/hyprland.lua`:
+
+```lua
+hl.bind("SUPER + CTRL + V", hl.dsp.exec_cmd("uti --toggle"))
+-- Optional: open and close the popup without animation
+hl.layer_rule({ match = { namespace = "^uti$" }, no_anim = true })
+```
+
+With `hyprland.conf`: `bind = SUPER CTRL, V, exec, uti --toggle`. On Omarchy, put the binding
+in `~/.config/hypr/bindings.lua`; this one takes over Omarchy's clipboard manager key:
+
+```lua
+o.rebind("SUPER + CTRL + V", "Clipboard (uti)", "uti --toggle")
+```
+
+On Omarchy the popup also follows the theme's accent color (Omarchy sets light / dark), the
+tray icon sits in the bar's tray, and Settings > Start at login works through the session's
+XDG autostart. Not yet checked on a real Omarchy install.
+
 ## 🪟 Windows (preview)
 
 Download `uti-<version>-windows-x64-portable.zip` from the
@@ -176,7 +199,7 @@ winget install noppomario.uti
 
 ### Basic Operation
 
-1. Press **Ctrl twice quickly** to toggle window visibility; it opens on the Clipboard tab. Optional mouse triggers (Settings > Mouse) open the Launcher tab
+1. Press **Ctrl twice quickly** to toggle window visibility; it opens on the Clipboard tab. Optional mouse triggers (Settings > Mouse) open the Launcher tab. On Linux, `uti --toggle` toggles it from a key binding or script
 2. Use **←/→** to switch between Clipboard, Snippets, and Launcher tabs
 3. Use **↑/↓** to navigate items, **Enter** to select
 4. Press **1-9** to quickly select an item by its number
@@ -250,7 +273,7 @@ Configuration file: `~/.config/uti/config.json`
 | `mouse.leftRightClick` | boolean | `false` | Show the window on a right click while holding left, anywhere. Mice with real buttons only; uti-daemon grabs them and re-emits their events, and the desktop's left long-press menu is disabled |
 | `hotkey` | string | none | Windows only: a shortcut such as `Ctrl+Shift+V` that replaces double Ctrl (read at start) |
 
-Colors follow the system style; `theme.color` and `theme.accentColor` are ignored.
+Colors follow the system style (on Omarchy, the theme's accent); `theme.color` and `theme.accentColor` are ignored.
 
 ### Snippets Data
 

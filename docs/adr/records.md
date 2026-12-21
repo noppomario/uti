@@ -2778,3 +2778,44 @@ with apt from a release download.
 **Negative**: no apt repository, so no automatic updates; Debian testing
 gets packages built on Ubuntu, which works while both use the same
 library package names and testing's glibc is not older than Ubuntu's.
+
+## ADR-049
+
+### Omarchy: a toggle command and the theme's accent
+
+**Date**: 2026-12-21
+**Status**: Accepted (extends ADR-047)
+**Decision Makers**: Project team
+
+### Context
+
+Omarchy (Arch with Hyprland) users bind actions to keys in their
+Hyprland config, and Omarchy themes set colors for every app from one
+`colors.toml`. Hyprland 0.55 moved its config to Lua. Omarchy sets GNOME's
+light / dark preference, but nothing libadwaita reads carries the accent.
+
+### Decision
+
+- `uti --toggle` calls the running uti's `toggle` action over D-Bus
+  (`org.freedesktop.Application.ActivateAction`) and exits; without one it
+  starts shown. On Windows it acts as a plain start (shows the running uti).
+- On the Wayland path, when `~/.local/state/omarchy/current` (Omarchy 4)
+  or `~/.config/omarchy/current` exists, the theme's `accent` becomes
+  libadwaita's `--accent-bg-color` (text black or white by contrast), and
+  a directory monitor reloads it after a theme switch.
+- The README gives Hyprland (Lua and `hyprland.conf`) and Omarchy bindings.
+
+### Alternatives Considered
+
+1. GApplication remote activation (`register` + `activate_action`): works
+   but warns about unregistering on exit; a direct D-Bus call is quieter.
+2. Honoring `theme.accentColor` from uti's config: one more setting to
+   keep in step with the desktop theme by hand.
+
+### Consequences
+
+**Positive**: one key binding line on Hyprland; the popup matches the
+Omarchy theme and follows switches.
+
+**Negative**: tied to Omarchy's file layout, which changed in 4.0; if it
+moves again, uti falls back to libadwaita's default accent.

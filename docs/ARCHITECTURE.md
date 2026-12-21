@@ -174,6 +174,7 @@ No extension: the app does in-process what uti for GNOME does in the Shell.
 | Pointer position, desktop hit test | `CursorLocator`; KWin: a one-shot script (`workspace.cursorPos`, topmost window under it) loaded through `org.kde.KWin /Scripting`, which reports to `KWinScript1.Report` on the app's bus name; Hyprland: `j/cursorpos`, `j/clients` and `j/monitors` on its IPC socket (desktop = no window of a shown workspace); others (Sway, COSMIC): none |
 | Clipboard watch | `ext-data-control-v1` (else `wlr-data-control-unstable-v1`) on a second Wayland connection in a thread; skips selections marked `x-kde-passwordManagerHint` |
 | Panel menu | StatusNotifierItem (`/StatusNotifierItem`) with a dbusmenu (`/MenuBar`), registered with `org.kde.StatusNotifierWatcher` by object path: left click toggles, menu has Show, Settings, Quit |
+| Accent (Omarchy) | `accent` of `~/.local/state/omarchy/current/theme/colors.toml` (or `~/.config/omarchy/current/...`) as `--accent-bg-color` in a CSS provider (`state/accent.rs`); a directory monitor on `current` reloads it when a theme switch replaces `theme` |
 
 The app links gtk4-layer-shell before GTK, as that library requires; its own
 Wayland connection uses wayland-rs's pure-Rust backend.
