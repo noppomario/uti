@@ -152,7 +152,7 @@ feature('type-to-search');
 for (let i = 0; i < 3 && state().levels.length > 1; i++) input.key(Keys.Escape);
 if (!visible()) triggers.doubleCtrl();
 for (let i = 0; i < 3 && state().tab !== 'launcher'; i++) input.key(Keys.Right);
-input.type('edito');
+input.type('e2e edito');
 check(waitFor(() => state().levels[0].texts.join() === 'E2E Editor', 2000), `typing searches: ${state().levels[0].texts}`);
 screenshot('basics-search');
 

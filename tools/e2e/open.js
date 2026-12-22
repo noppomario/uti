@@ -183,7 +183,7 @@ times.sort((a, b) => a - b);
 check(times[2] < 1000, `open within a second of the first tap: ${times} ms`);
 
 feature('fullscreen');
-other.ask({fullscreen: true});
+other.ask({text: '', fullscreen: true});
 sleep(1000);
 input.moveTo(...POINTER);
 triggers.doubleCtrl();

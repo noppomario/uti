@@ -27,7 +27,8 @@ const POINTER = [300, 120];
 /** On the text app, far from the popup. */
 const OUTSIDE = [1300, 500];
 const input = new Input();
-const rows = () => state().clipboard.texts;
+// Windows' own line ends, as `history` gives them.
+const rows = () => state().clipboard.texts.map(t => t.replaceAll('\r\n', '\n'));
 const ctrl = letter => input.chord(Keys.Control, letter.codePointAt(0));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const short = text => JSON.stringify(text.length > 60 ? `${text.slice(0, 60)}... (${text.length})` : text);

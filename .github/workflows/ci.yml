@@ -145,16 +145,21 @@ jobs:
       - name: Display device for Hyprland
         if: matrix.desktop == 'hyprland'
         run: |
-          if ! compgen -G '/dev/dri/card*'; then
-            find /lib/modules -name 'vkms*'
+          # Hyper-V's card; Hyprland hangs on others that some runners have.
+          grep -H . /sys/class/drm/card[0-9]/device/uevent || true
+          name=''
+          for card in /sys/class/drm/card[0-9]; do
+            [ "$(basename "$(readlink -f "$card/device/driver")")" != hyperv_drm ] || name=$(basename "$card")
+          done
+          if [ -z "$name" ]; then
+            find /sys/class/drm -name 'card[0-9]' >/tmp/before
             modprobe vkms
-            mkdir -p /dev/dri
-            for card in /sys/class/drm/card*/dev; do
-              name=$(basename "$(dirname "$card")")
-              [ -e "/dev/dri/$name" ] || mknod "/dev/dri/$name" c 226 "$(cut -d: -f2 "$card")"
-            done
+            name=$(basename "$(find /sys/class/drm -name 'card[0-9]' | grep -vxFf /tmp/before)")
           fi
+          mkdir -p /dev/dri
+          [ -e "/dev/dri/$name" ] || mknod "/dev/dri/$name" c 226 "$(cut -d: -f2 "/sys/class/drm/$name/dev")"
           ls -l /dev/dri
+          echo "AQ_DRM_DEVICES=/dev/dri/$name" >>"$GITHUB_ENV"
       - name: Run the scenarios
         run: E2E_DAEMON="$PWD/target/debug/uti-daemon" tools/e2e/run.sh
         env:

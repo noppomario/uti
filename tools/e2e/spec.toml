@@ -129,6 +129,7 @@ unpinned = "it cannot be resized while unpinned"
 menu = "a snippet's menu edits, adds, moves and deletes"
 new = "a new snippet can have several lines and is saved with Ctrl+Enter"
 edit = "F2 edits a snippet: Esc keeps it, Save saves its label"
+outside = "a click on another app closes the editor and the popup; it works when opened again"
 switch-tab = "switching tabs closes the editor"
 
 [clipboard]
@@ -199,7 +200,7 @@ at-pointer = "with two monitors it opens on the one with the pointer"
 edges = "at the edge between monitors all of it is on one"
 
 [scaled]
-open = "at 150% scale it opens at the pointer, in its size"
-click = "at 150% scale clicks hit what is shown"
-levels = "at 150% scale Launcher folders open"
-drag = "at 150% scale rows drop where they are dragged"
+open = "on a scaled monitor it opens at the pointer, in its size"
+click = "on a scaled monitor clicks hit what is shown"
+levels = "on a scaled monitor Launcher folders open"
+drag = "on a scaled monitor rows drop where they are dragged"

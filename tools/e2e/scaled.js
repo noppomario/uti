@@ -1,4 +1,4 @@
-// A monitor at 150%: positions, clicks and drags still match what is shown.
+// A monitor at 150% (Hyprland: 125%): positions, clicks and drags still match what is shown.
 
 import {
     action,
@@ -20,7 +20,7 @@ import {
     waitFor,
 } from './lib.js';
 
-const POINTER = [303, 121];
+const POINTER = [303, 101];
 const input = new Input();
 
 feature('open');

@@ -14,6 +14,7 @@ import {
     showLauncher,
     sleep,
     snapshot,
+    startTextApp,
     state,
     waitFor,
 } from './lib.js';
@@ -77,6 +78,35 @@ sleep(400);
 const gamma = config('snippets.json').items[3];
 check(gamma.value === 'Gamma' && gamma.label === 'Greek', `the label is saved: ${JSON.stringify(gamma)}`);
 check(state().visible && editor() === null, 'the popup stays');
+
+feature('outside');
+// A click on another app closes it with the popup, also while a field has
+// the focus; opened again, it works.
+const other = startTextApp();
+waitFor(() => other.text() === '');
+sleep(1000);
+showLauncher(input, ORIGIN);
+input.key(Keys.Left);
+waitFor(() => state().tab === 'snippets');
+for (let i = 0; i < 10 && state().snippets.selected < 3; i++) input.key(Keys.Down);
+input.key(Keys.F2);
+waitFor(() => editor() !== null);
+input.type('Y');
+input.glide(1200, 700, 60);
+input.click();
+check(waitFor(() => !state().visible) && editor() === null, 'a click on another app closes both');
+check(values()[3] === 'Gamma', 'and saves nothing');
+showLauncher(input, ORIGIN);
+input.key(Keys.Left);
+waitFor(() => state().tab === 'snippets');
+input.key(Keys.F2);
+check(waitFor(() => editor()?.name === 'edit-snippet'), 'it opens again');
+const typed = editor().fields.value.text;
+input.type('Z');
+check(waitFor(() => editor().fields.value.text !== typed), 'and takes keys');
+input.key(Keys.Escape);
+waitFor(() => editor() === null);
+other.stop();
 
 feature('switch-tab');
 // Switching tabs closes the editor (a click on the Launcher tab).

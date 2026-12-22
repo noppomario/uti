@@ -4,7 +4,7 @@ param([Parameter(Mandatory)] [string] $ItemsJson, [Parameter(Mandatory)] [string
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $form = [Windows.Forms.Form]@{
-    Text = "drag source"; FormBorderStyle = "None"; StartPosition = "Manual"; Left = 700; Top = 200; Width = 260
+    Text = "drag source"; FormBorderStyle = "None"; StartPosition = "Manual"; Left = 1000; Top = 200; Width = 260
 }
 
 function Get-Data($formats) {

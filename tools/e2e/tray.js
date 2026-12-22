@@ -54,6 +54,8 @@ tray.choose(expected[1]);
 check(waitFor(() => state().settings?.active), 'Settings opens Settings, in front');
 
 feature('quit');
+// Settings, just opened, comes to the front once more and closes a menu.
+sleep(500);
 tray.choose('Quit');
 check(waitFor(() => !running()), 'Quit ends uti');
 

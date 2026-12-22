@@ -138,7 +138,7 @@ function report(name) {
         if (!existsSync(join(work, file))) continue;
         const lines = readFileSync(join(work, file), 'utf8').split(/\r?\n/);
         console.log(`-- ${name}: ${file}`);
-        console.log(lines.filter(l => l && !l.includes('msg=DebugState')).slice(-80).join('\n'));
+        console.log(lines.filter(l => l && !l.includes('msg=DebugState')).slice(-300).join('\n'));
     }
     for (const file of readdirSync(work).filter(f => f.startsWith('fail-'))) {
         console.log(`::group::${name}: ${file} (base64)`);

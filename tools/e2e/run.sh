@@ -102,10 +102,12 @@ touch "$tree/Docs/.hidden" "$tree/Docs/notes~" "$tree/Docs/b.txt" "$tree/Docs/a.
 for i in $(seq -w 1 205); do touch "$tree/Big/f$i.txt"; done
 
 # Monitors of 1400x900 (logical size), side by side, and their scale.
-outputs=1 scale=1
-[[ "$name" != screens ]] || outputs=2
-[[ "$name" != scaled ]] || scale=1.5
-size="$(python3 -c "print(f'{round(1400 * $scale)}x{round(900 * $scale)}')")"
+outputs=1 scale=1 size=1400x900 monitor=1400x900
+case "$name" in
+  screens) outputs=2 ;;
+  # A runner's DRM device has no larger mode for Hyprland.
+  scaled) if [[ $desktop == hyprland ]]; then scale=1.25 monitor=1120x720; else scale=1.5 size=2100x1350; fi ;;
+esac
 
 display=wayland-uti-e2e
 start_gnome() {
@@ -278,7 +280,7 @@ uti_env=(XDG_CURRENT_DESKTOP="$current" GDK_BACKEND=wayland GTK_A11Y=none ADW_DI
 uti=("${E2E_BIN:-$root/target/debug/uti}")
 keep uti env "${uti_env[@]}" "${uti[@]}" &
 app=$!
-E2E_DESKTOP=$desktop E2E_SCREEN="$((1400 * outputs))x900" E2E_SCENARIO=$name E2E_WORK="$work" \
+E2E_DESKTOP=$desktop E2E_MONITOR="$monitor" E2E_SCREEN="$((${monitor%x*} * outputs))x${monitor#*x}" E2E_SCENARIO=$name E2E_WORK="$work" \
   E2E_CONFIG="$work/config/uti" E2E_HISTORY="$work/data/uti/clipboard.json" E2E_EDITOR=uti-e2e-editor.desktop \
   E2E_DISPLAY=$display E2E_LOG="$work/uti.log" \
   E2E_UTI="env $(printf '%q ' "${uti_env[@]}" "${uti[@]}")" gjs -m "$scenario"
