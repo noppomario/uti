@@ -31,6 +31,10 @@ pub fn keep_popover_above(popover: &gtk::Popover) {
 /// Application id; on Linux also the bus name the extension and daemon trust.
 pub const APP_ID: &str = "io.github.noppomario.uti";
 
+/// Type offered by password managers (KeePassXC, KDE) with secrets that
+/// clipboard histories should not keep.
+pub const SECRET_HINT: &str = "x-kde-passwordManagerHint";
+
 /// Something the desktop reports to the app.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DesktopEvent {
@@ -81,6 +85,12 @@ pub trait Desktop {
 
     /// `window` was hidden.
     fn hidden(&self, _window: &gtk::Window) {}
+
+    /// Whether every copy is reported ([`DesktopEvent::ClipboardText`]).
+    /// Otherwise the app reads the clipboard whenever its window is focused.
+    fn watches_clipboard(&self) -> bool {
+        true
+    }
 
     /// Answers whether the pointer is over the desktop background.
     fn pointer_on_desktop(&self, reply: Box<dyn FnOnce(bool)>);

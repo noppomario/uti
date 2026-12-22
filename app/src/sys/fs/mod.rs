@@ -53,10 +53,32 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> io::Result<()> {
     result
 }
 
+/// Copies `path`, which cannot be read as what it should hold, to
+/// `<name>.broken`: the next save replaces the file itself.
+pub fn keep_broken(path: &Path) {
+    let mut kept = path.as_os_str().to_owned();
+    kept.push(".broken");
+    match std::fs::copy(path, &kept) {
+        Ok(_) => eprintln!("Kept as {}", Path::new(&kept).display()),
+        Err(e) => eprintln!("Failed to keep {}: {e}", path.display()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn keep_broken_copies_beside_the_file() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("snippets.json");
+        std::fs::write(&path, "{ oops").unwrap();
+        keep_broken(&path);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ oops");
+        let kept = dir.path().join("snippets.json.broken");
+        assert_eq!(std::fs::read_to_string(kept).unwrap(), "{ oops");
+    }
 
     #[test]
     fn creates_file_and_parent_dirs() {

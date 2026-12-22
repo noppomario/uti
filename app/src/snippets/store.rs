@@ -96,6 +96,7 @@ pub fn load_snippets() -> SnippetsStore {
             },
             Err(e) => {
                 eprintln!("Failed to parse snippets: {}", e);
+                crate::sys::fs::keep_broken(&path);
                 SnippetsStore::default()
             },
         },

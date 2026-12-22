@@ -5,9 +5,12 @@
 //! session bus, or without the extension, the window opens where GTK puts
 //! it (screen center) and the pin only stops auto-hide.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use gtk::{gio, glib, prelude::*};
 
-use super::daemon::{call, watch_name, Daemon, Watcher};
+use super::daemon::{call, watch_presence, Daemon, Watcher};
 use super::{Desktop, DesktopEvent};
 
 const SHELL_BUS_NAME: &str = "io.github.noppomario.uti.Shell";
@@ -89,6 +92,8 @@ async fn set_above(conn: &gio::DBusConnection, above: bool) {
 pub struct Gnome {
     conn: Option<gio::DBusConnection>,
     daemon: Option<Daemon>,
+    /// Whether the extension is there.
+    extension: Rc<Cell<bool>>,
     _subscriptions: Vec<gio::SignalSubscription>,
     _watcher: Option<Watcher>,
 }
@@ -105,6 +110,7 @@ impl Gnome {
             return Self {
                 conn,
                 daemon: None,
+                extension: Rc::default(),
                 _subscriptions: Vec::new(),
                 _watcher: None,
             };
@@ -118,10 +124,18 @@ impl Gnome {
             }),
         ];
         let e = events.clone();
-        let watcher = watch_name(c, SHELL_BUS_NAME, move || e(DesktopEvent::ServicesAppeared));
+        let extension = Rc::new(Cell::new(false));
+        let present = extension.clone();
+        let watcher = watch_presence(c, SHELL_BUS_NAME, move |there| {
+            present.set(there);
+            if there {
+                e(DesktopEvent::ServicesAppeared);
+            }
+        });
         Self {
             daemon: Some(Daemon::connect(c, events)),
             conn,
+            extension,
             _subscriptions: subscriptions,
             _watcher: Some(Watcher::new(watcher)),
         }
@@ -143,6 +157,10 @@ impl Desktop for Gnome {
 
     fn present(&self, window: &gtk::Window) {
         window.present();
+    }
+
+    fn watches_clipboard(&self) -> bool {
+        self.extension.get()
     }
 
     fn pointer_on_desktop(&self, reply: Box<dyn FnOnce(bool)>) {

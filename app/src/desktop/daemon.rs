@@ -44,12 +44,28 @@ pub fn watch_name(
     name: &str,
     on_appeared: impl Fn() + 'static,
 ) -> gio::WatcherId {
+    watch_presence(conn, name, move |there| {
+        if there {
+            on_appeared();
+        }
+    })
+}
+
+/// Calls `on_change` with whether `name` is on the bus: now and whenever
+/// that changes.
+pub fn watch_presence(
+    conn: &gio::DBusConnection,
+    name: &str,
+    on_change: impl Fn(bool) + 'static,
+) -> gio::WatcherId {
+    let on_change = std::rc::Rc::new(on_change);
+    let gone = on_change.clone();
     gio::bus_watch_name_on_connection(
         conn,
         name,
         gio::BusNameWatcherFlags::NONE,
-        move |_, _, _| on_appeared(),
-        |_, _| {},
+        move |_, _, _| on_change(true),
+        move |_, _| gone(false),
     )
 }
 

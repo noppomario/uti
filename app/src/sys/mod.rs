@@ -9,6 +9,16 @@ pub mod icons;
 pub mod paths;
 pub mod power;
 
+/// Logs that `target` (a file or link) is about to be opened.
+///
+/// # Returns
+///
+/// `true` if logging is all to do (`UTI_DRY_OPEN`, end-to-end checks).
+pub fn dry_open(target: &str) -> bool {
+    eprintln!("open: {target}");
+    std::env::var_os("UTI_DRY_OPEN").is_some()
+}
+
 /// `text` as a NUL-terminated UTF-16 string for Win32 calls.
 #[cfg(windows)]
 pub fn wide(text: &str) -> Vec<u16> {

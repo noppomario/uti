@@ -64,10 +64,6 @@ fn main() -> gtk::glib::ExitCode {
         gtk::gio::ApplicationFlags::empty()
     };
     let app = adw::Application::builder().application_id(APP_ID).flags(flags).build();
-    if open_settings && app.register(None::<&gtk::gio::Cancellable>).is_ok() && app.is_remote() {
-        app.activate_action("settings", None);
-        return gtk::glib::ExitCode::SUCCESS;
-    }
     app.connect_startup(move |app| {
         if let Some(settings) = gtk::Settings::default() {
             sys::fonts::apply(&settings);
@@ -92,6 +88,15 @@ fn main() -> gtk::glib::ExitCode {
             app.activate_action("show", None);
         }
     });
+    // Registering starts this uti (`startup`) unless another one runs.
+    if open_settings && app.register(None::<&gtk::gio::Cancellable>).is_ok() && app.is_remote() {
+        app.activate_action("settings", None);
+        return gtk::glib::ExitCode::SUCCESS;
+    }
+    // Started at login while uti runs already: nothing to show.
+    if minimized && app.register(None::<&gtk::gio::Cancellable>).is_ok() && app.is_remote() {
+        return gtk::glib::ExitCode::SUCCESS;
+    }
     // Arguments are handled above; GTK gets none.
     let code = app.run_with_args::<&str>(&[]);
     #[cfg(windows)]

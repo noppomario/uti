@@ -136,8 +136,10 @@ pub enum Msg {
     Editor(EditorEvent),
     /// Shortly after the editor's file chooser closed.
     DialogSettled,
-    /// New clipboard text (extension signal or read on focus).
+    /// New clipboard text, reported by the desktop.
     ClipboardText(String),
+    /// The clipboard's text, read on focus.
+    ClipboardRead(String),
     /// Installed applications changed.
     AppsChanged,
     Setting(settings::Event),
@@ -145,6 +147,8 @@ pub enum Msg {
     DebugSnapshot,
     /// Development aid: write the Launcher state and row positions as JSON.
     DebugState(String),
+    /// Development aid: `title=value` for a row of the settings window.
+    DebugSetting(String),
     /// Open the palette asked for from Settings, now that the popup is shown.
     PresentPalette,
     /// Rebuild the settings window (language changed).
@@ -212,7 +216,7 @@ enum Indicator {
 /// The open item palette (ADR-040).
 struct OpenPalette {
     ui: ui::PaletteUi,
-    /// Items of each category ([`PaletteCategory::ALL`]).
+    /// Items of each category shown ([`PaletteCategory::shown`]).
     items: Vec<Vec<PaletteItem>>,
     /// Where Enter adds items.
     anchor: Anchor,
@@ -279,6 +283,8 @@ struct App {
     desktop: Box<dyn Desktop>,
     tabs: HashMap<Tab, TabData>,
     history: ClipboardStore,
+    /// Text last read on focus ([`App::read_clipboard`]).
+    clipboard_read: Option<String>,
     snippets: SnippetsStore,
     /// Window height already trimmed to whole rows.
     rows_fitted: bool,
@@ -473,6 +479,7 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         desktop,
         tabs: Tab::ALL.iter().map(|t| (*t, TabData::default())).collect(),
         history,
+        clipboard_read: None,
         snippets: load_snippets(),
         rows_fitted: false,
         applied_size: Rc::new(Cell::new(config.theme.window_size())),
@@ -518,7 +525,10 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
 impl App {
     fn update(&mut self, msg: Msg) {
         if debug_keys()
-            && !matches!(msg, Msg::ClipboardText(_) | Msg::SearchChanged(_) | Msg::Key(_))
+            && !matches!(
+                msg,
+                Msg::ClipboardText(_) | Msg::ClipboardRead(_) | Msg::SearchChanged(_) | Msg::Key(_)
+            )
         {
             eprintln!(
                 "DEBUG msg={msg:?} active={} nav_focus={:?}",
@@ -550,7 +560,9 @@ impl App {
                 None
             },
             Msg::FocusChanged(true) => {
-                self.read_clipboard();
+                if !self.desktop.watches_clipboard() {
+                    self.read_clipboard();
+                }
                 None
             },
             Msg::SetPinned(pinned) => {
@@ -638,6 +650,18 @@ impl App {
                 popovers.extend(self.palette.as_ref().map(|p| p.ui.popover.clone()));
                 popovers.extend(self.editor.as_ref().map(|e| e.ui.popover.clone()));
                 debug_snapshot(&self.ui.root, &popovers);
+                None
+            },
+            Msg::DebugSetting(change) => {
+                if change == "close" {
+                    if let Some(ui) = &self.settings {
+                        ui.window.close();
+                    }
+                    return;
+                }
+                let (title, value) = change.split_once('=').unwrap_or((&change, ""));
+                let done = self.settings.as_ref().is_some_and(|ui| ui.debug_set(title, value));
+                eprintln!("DEBUG setting {change}: {done}");
                 None
             },
             Msg::DebugState(path) => {
@@ -746,6 +770,14 @@ impl App {
             },
             Msg::ClipboardText(text) => {
                 self.add_history(text);
+                None
+            },
+            Msg::ClipboardRead(text) => {
+                // Read again without a copy in between: maybe deleted since.
+                if self.clipboard_read.as_ref() != Some(&text) {
+                    self.clipboard_read = Some(text.clone());
+                    self.add_history(text);
+                }
                 None
             },
             Msg::AppsChanged => {
@@ -1213,6 +1245,7 @@ impl App {
     fn apply(&mut self, command: WindowCommand) {
         match command {
             WindowCommand::PositionAndPresent(tab) => {
+                self.clear_searches();
                 let effect = self.nav.select_tab(tab);
                 self.navigate(effect);
                 self.position_and_present();
@@ -1238,6 +1271,18 @@ impl App {
                 self.desktop.set_above(self.ui.root.upcast_ref(), above);
             },
         }
+    }
+
+    /// Every tab starts unfiltered when the window is shown.
+    fn clear_searches(&mut self) {
+        for tab in Tab::ALL {
+            let searched = self.tabs.get_mut(&tab).map(|d| std::mem::take(&mut d.query));
+            if searched.is_some_and(|q| !q.is_empty()) {
+                self.refresh(tab);
+            }
+        }
+        self.ui.search.set_text("");
+        self.sync_search_bar();
     }
 
     /// Copies the chosen item and hides the window.
@@ -1804,12 +1849,12 @@ impl App {
             return;
         }
         let panels = load_panels();
-        let items: Vec<Vec<PaletteItem>> = PaletteCategory::ALL
+        let categories = PaletteCategory::shown(&panels);
+        let items: Vec<Vec<PaletteItem>> = categories
             .iter()
             .map(|c| catalog::items(*c, &self.app_meta, &panels, &self.places))
             .collect();
-        let tabs: Vec<(&str, &str)> =
-            PaletteCategory::ALL.iter().map(|c| (c.icon(), c.label())).collect();
+        let tabs: Vec<(&str, &str)> = categories.iter().map(|c| (c.icon(), c.label())).collect();
         let pui = ui::palette_popover(&self.ui.toolbar, &tabs, self.size().panel_width());
         for (i, tab) in pui.tabs.iter().enumerate() {
             let t = self.tx.clone();
@@ -2251,13 +2296,16 @@ impl App {
         }
     }
 
-    /// Fallback when the extension is absent: read the clipboard on focus.
+    /// Reads the clipboard when the desktop does not report copies.
     fn read_clipboard(&self) {
         let clipboard = self.ui.root.clipboard();
+        if clipboard.formats().contain_mime_type(crate::desktop::SECRET_HINT) {
+            return;
+        }
         let tx = self.tx.clone();
         glib::spawn_future_local(async move {
             if let Ok(Some(text)) = clipboard.read_text_future().await {
-                send(&tx, Msg::ClipboardText(text.to_string()));
+                send(&tx, Msg::ClipboardRead(text.to_string()));
             }
         });
     }
@@ -2315,8 +2363,7 @@ impl App {
     /// Opens `uri` with its default app; only logs it with `UTI_DRY_OPEN`
     /// (e2e checks).
     fn open_uri(&self, uri: &str) {
-        eprintln!("open: {uri}");
-        if std::env::var_os("UTI_DRY_OPEN").is_some() {
+        if crate::sys::dry_open(uri) {
             return;
         }
         let context = gtk::prelude::WidgetExt::display(&self.ui.root).app_launch_context();
@@ -2945,7 +2992,21 @@ impl App {
                     Indicator::Into(i) => serde_json::json!({"list": list, "into": i}),
                 }
             }),
+            "clipboard": self.debug_clipboard(),
             "snippets": self.debug_snippets(),
+            "query": self.ui.search.text().to_string(),
+            "searchShown": self.ui.search_bar.is_search_mode(),
+            "tabTips": Tab::ALL
+                .iter()
+                .filter_map(|&t| self.ui.tab_group.toggle_by_name(ui::page_name(t)))
+                .map(|t| t.tooltip().to_string())
+                .collect::<Vec<_>>(),
+            "scrollbar": Scrollbar::ALL
+                .iter()
+                .find(|s| root.has_css_class(s.css_class()))
+                .map(|s| s.id()),
+            "dark": adw::StyleManager::default().is_dark(),
+            "settings": self.settings.as_ref().map(settings::SettingsUi::debug_state),
             "palette": self.debug_palette(),
             "focus": format!("{:?}", self.nav.focus()),
         })
@@ -3026,15 +3087,27 @@ impl App {
 
     /// Snippets tab rows: texts and rectangles (window coordinates).
     fn debug_snippets(&self) -> serde_json::Value {
-        let Some(list) = self.ui.lists.get(&Tab::Snippets) else {
+        let text = |i: usize| self.snippets.items.get(i).map(|s| s.value.as_str());
+        self.debug_list(Tab::Snippets, &text)
+    }
+
+    /// Rows of the Clipboard tab, like [`Self::debug_snippets`].
+    fn debug_clipboard(&self) -> serde_json::Value {
+        let text = |i: usize| self.history.items.get(i).map(|c| c.text.as_str());
+        self.debug_list(Tab::Clipboard, &text)
+    }
+
+    /// Texts (`text` of the stored item) and rectangles of a flat tab's rows.
+    fn debug_list<'a>(
+        &self,
+        tab: Tab,
+        text: &dyn Fn(usize) -> Option<&'a str>,
+    ) -> serde_json::Value {
+        let Some(list) = self.ui.lists.get(&tab) else {
             return serde_json::Value::Null;
         };
-        let visible = self.tabs.get(&Tab::Snippets).map(|d| d.visible.clone()).unwrap_or_default();
-        let texts: Vec<&str> = visible
-            .iter()
-            .filter_map(|&i| self.snippets.items.get(i))
-            .map(|s| s.value.as_str())
-            .collect();
+        let visible = self.tabs.get(&tab).map(|d| d.visible.clone()).unwrap_or_default();
+        let texts: Vec<&str> = visible.iter().filter_map(|&i| text(i)).collect();
         let rows: Vec<serde_json::Value> = (0..)
             .map_while(|i| list.row_at_index(i))
             .map(|row| {
@@ -3636,6 +3709,8 @@ fn register_actions(app: &adw::Application, tx: &Sender) {
                 Some("reset-size") => {
                     return send(&t, Msg::Setting(settings::Event::ResetWindowSize));
                 },
+                // The Settings window's close button.
+                Some("close-settings") => return send(&t, Msg::DebugSetting("close".into())),
                 // Anything else: `UTI_DEBUG_SNAPSHOT` with open popovers.
                 _ => return send(&t, Msg::DebugSnapshot),
             };
@@ -3647,6 +3722,14 @@ fn register_actions(app: &adw::Application, tx: &Sender) {
         action.connect_activate(move |_, v| {
             if let Some(path) = v.and_then(|v| v.get::<String>()) {
                 send(&t, Msg::DebugState(path));
+            }
+        });
+        app.add_action(&action);
+        let action = gio::SimpleAction::new("debug-setting", Some(glib::VariantTy::STRING));
+        let t = tx.clone();
+        action.connect_activate(move |_, v| {
+            if let Some(change) = v.and_then(|v| v.get::<String>()) {
+                send(&t, Msg::DebugSetting(change));
             }
         });
         app.add_action(&action);

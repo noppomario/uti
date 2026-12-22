@@ -14,15 +14,11 @@ use wayland_client::globals::{registry_queue_init, GlobalList, GlobalListContent
 use wayland_client::protocol::{wl_registry, wl_seat};
 use wayland_client::{event_created_child, Connection, Dispatch, Proxy, QueueHandle};
 
-use super::super::DesktopEvent;
+use super::super::{DesktopEvent, SECRET_HINT};
 
 /// Text types, best first: what a selection is read as.
 const TEXT_TYPES: [&str; 5] =
     ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "TEXT"];
-
-/// Offered by password managers (KeePassXC, KDE) for secrets that clipboard
-/// histories should not keep.
-const SECRET_HINT: &str = "x-kde-passwordManagerHint";
 
 /// Clipboard texts larger than this are not kept.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;

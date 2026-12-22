@@ -17,6 +17,7 @@ mod hyprland;
 mod kwin;
 mod omarchy;
 mod resize;
+mod sway;
 mod tray;
 
 use std::cell::Cell;
@@ -122,6 +123,10 @@ pub struct Wayland {
     pointer: Rc<Cell<Option<(i32, i32)>>>,
     compositor: Compositor,
     pinned: Rc<Cell<bool>>,
+    /// Whether the compositor lets uti watch the clipboard.
+    clipboard: bool,
+    /// Gives the focus back after the popup (Sway only).
+    sway: Option<Rc<sway::Sway>>,
     /// Reports clicks outside the unpinned popup (not on KWin).
     catcher: Option<catcher::Catcher>,
     _tray: Option<tray::Tray>,
@@ -147,7 +152,7 @@ impl Wayland {
                 e(event);
             }
         });
-        clipboard::watch(move |event| {
+        let clipboard = clipboard::watch(move |event| {
             let _ = tx.try_send(event);
         });
         let compositor = Compositor::of(&current_desktop());
@@ -169,6 +174,8 @@ impl Wayland {
             pointer: Rc::default(),
             compositor,
             pinned: Rc::default(),
+            clipboard,
+            sway: sway::Sway::connect().map(Rc::new),
             _theme: omarchy::Theme::follow(),
         }
     }
@@ -291,6 +298,9 @@ impl Desktop for Wayland {
         // losing it would hide the popup.
         if !window.is_visible() {
             window.set_keyboard_mode(self.compositor.keyboard_when_mapped());
+            if let Some(sway) = &self.sway {
+                sway.remember();
+            }
         }
         if let Some(catcher) = self.catcher.as_ref().filter(|_| !self.pinned.get()) {
             catcher.show(window);
@@ -322,6 +332,10 @@ impl Desktop for Wayland {
         pointer.is_none_or(|p| p.surface_at_position().0.is_none())
     }
 
+    fn watches_clipboard(&self) -> bool {
+        self.clipboard
+    }
+
     fn pointer_on_desktop(&self, reply: Box<dyn FnOnce(bool)>) {
         match &self.locator {
             Some(locator) => {
@@ -334,6 +348,10 @@ impl Desktop for Wayland {
     fn hidden(&self, _window: &gtk::Window) {
         if let Some(catcher) = &self.catcher {
             catcher.hide();
+        }
+        // Once Sway has seen the popup go.
+        if let Some(sway) = self.sway.clone() {
+            glib::timeout_add_local_once(Duration::from_millis(30), move || sway.restore());
         }
     }
 

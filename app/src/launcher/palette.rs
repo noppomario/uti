@@ -25,6 +25,13 @@ impl PaletteCategory {
     pub const ALL: [PaletteCategory; 5] =
         [Self::Basic, Self::Applications, Self::Places, Self::Power, Self::Settings];
 
+    /// The tabs to show: GNOME Settings, the last one, only with `panels`.
+    pub fn shown(panels: &[SettingsPanel]) -> Vec<Self> {
+        let mut shown = Self::ALL.to_vec();
+        shown.retain(|c| *c != Self::Settings || !panels.is_empty());
+        shown
+    }
+
     /// Name in the main window's language.
     pub fn label(self) -> &'static str {
         crate::i18n::t(self.key())
@@ -98,7 +105,7 @@ fn places_items(p: &Places) -> Vec<PaletteItem> {
 }
 
 /// A panel of GNOME Settings, from its hidden `gnome-*-panel.desktop` file.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SettingsPanel {
     pub name: String,
     pub icon: Option<String>,
@@ -247,6 +254,13 @@ mod tests {
 
     fn argv(args: &[&str]) -> Vec<String> {
         args.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn gnome_settings_tab_needs_panels() {
+        assert!(!PaletteCategory::shown(&[]).contains(&PaletteCategory::Settings));
+        let panel = SettingsPanel::default();
+        assert_eq!(PaletteCategory::shown(&[panel]), PaletteCategory::ALL);
     }
 
     #[test]

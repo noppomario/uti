@@ -233,6 +233,7 @@ impl AppConfig {
                 },
                 Err(e) => {
                     eprintln!("Failed to parse config file: {}", e);
+                    crate::sys::fs::keep_broken(&path);
                     Self::default()
                 },
             },
