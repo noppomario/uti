@@ -323,7 +323,14 @@ export function startDragSource(input, items) {
     for (let y = 60; y < MONITOR[1] && !origin; y += 40) {
         for (let x = 20; x < MONITOR[0] && !origin; x += 60) {
             input.moveTo(x, y);
-            if (exists(probe)) {
+            if (!exists(probe)) continue;
+            sleep(300);
+            // A slow first answer is of a place the pointer has left: go back
+            // for one that is of where it is.
+            for (let back = x; back >= 0 && !origin; back -= 60) {
+                remove(probe);
+                input.moveTo(back + 1, y);
+                if (!waitFor(() => exists(probe), 500)) continue;
                 sleep(100);
                 const [lx, ly] = JSON.parse(readFile(probe));
                 origin = [input.x - lx, input.y - ly];
