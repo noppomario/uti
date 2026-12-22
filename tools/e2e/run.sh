@@ -74,10 +74,10 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     echo "== $name"
     cat "$work/$name.txt"
     if grep -q '^FAIL' "$work/$name.txt"; then
-      for log in stderr shell uti hyprland; do
+      for log in stderr shell uti; do
         [[ -f "$work/$name/$log.log" ]] || continue
         echo "-- $name: $log.log"
-        grep -vE "msg=DebugState|xdg-desktop-portal|dbus-daemon|^$" "$work/$name/$log.log" | tail -150 || true
+        grep -vE "msg=DebugState|^> |xkbcomp|xdg-desktop-portal|dbus-daemon|^$" "$work/$name/$log.log" | tail -150 || true
       done
     fi
   done
