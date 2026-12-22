@@ -2,10 +2,11 @@
 //!
 //! GIO's Windows app list holds the registry's file handlers, not what the
 //! Start menu shows. Each app becomes a `gio::AppInfo` whose command line
-//! names its Apps folder item; it is started through the shell, and its icon
-//! comes from the shell when first asked for.
+//! names its Apps folder item; it is started through the shell. Icons come
+//! from the shell on a background thread (a few hundred take seconds); an
+//! app shows the generic icon until its own has arrived.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use gtk::{gdk, gio, glib, prelude::*};
@@ -15,11 +16,13 @@ use windows::Win32::Graphics::Gdi::{
     DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER,
     BI_RGB, DIB_RGB_COLORS, HBITMAP, HGDIOBJ,
 };
-use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, COINIT_APARTMENTTHREADED};
+use windows::Win32::System::Com::{
+    CoInitializeEx, CoTaskMemFree, COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED,
+};
 use windows::Win32::UI::Shell::{
     BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, IShellItemImageFactory,
-    SHGetKnownFolderItem, ShellExecuteW, KF_FLAG_DEFAULT, SIGDN, SIGDN_NORMALDISPLAY,
-    SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
+    SHCreateItemFromParsingName, SHGetKnownFolderItem, ShellExecuteW, KF_FLAG_DEFAULT, SIGDN,
+    SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
@@ -30,13 +33,21 @@ const ICON_SIZE: i32 = 64;
 struct Entry {
     /// Parsing name: an AppUserModelID or a known-folder path.
     id: String,
-    item: IShellItem,
-    /// Fetched on first use; `None` inside when the shell has none.
-    icon: Option<Option<gio::Icon>>,
+    /// Set when the icon thread delivers it.
+    icon: Option<gio::Icon>,
+}
+
+/// An icon's premultiplied BGRA pixels, as the icon thread sends them.
+struct Pixels {
+    width: i32,
+    height: i32,
+    bytes: Vec<u8>,
 }
 
 thread_local! {
     static ENTRIES: RefCell<HashMap<String, Entry>> = RefCell::new(HashMap::new());
+    /// Bumped by each load; icons of an older load are dropped.
+    static GENERATION: Cell<u64> = const { Cell::new(0) };
 }
 
 /// The Start menu's apps, sorted by name.
@@ -49,9 +60,10 @@ pub fn load() -> Vec<gio::AppInfo> {
         },
     };
     let mut apps = Vec::new();
+    let mut ids = Vec::new();
     ENTRIES.with_borrow_mut(|entries| {
         entries.clear();
-        for (name, id, item) in items {
+        for (name, id) in items {
             if !super::is_app(&name, &id) {
                 continue;
             }
@@ -63,19 +75,42 @@ pub fn load() -> Vec<gio::AppInfo> {
             ) else {
                 continue;
             };
-            entries.insert(
-                commandline,
-                Entry {
-                    id,
-                    item,
-                    icon: None,
-                },
-            );
+            ids.push((commandline.clone(), id.clone()));
+            entries.insert(commandline, Entry { id, icon: None });
             apps.push(app);
         }
     });
     apps.sort_by_key(|a| a.name().to_lowercase());
+    load_icons(ids);
     apps
+}
+
+/// Fetches the icons of `ids` (command line, parsing name) off the GTK
+/// thread and stores each as it arrives.
+fn load_icons(ids: Vec<(String, String)>) {
+    let generation = GENERATION.get() + 1;
+    GENERATION.set(generation);
+    let context = glib::MainContext::default();
+    std::thread::spawn(move || {
+        // SAFETY: COM for this thread; items are created and used here only.
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        for (key, id) in ids {
+            let Some(pixels) = shell_pixels(&id) else {
+                continue;
+            };
+            context.invoke(move || {
+                if GENERATION.get() != generation {
+                    return;
+                }
+                let icon = texture(pixels);
+                ENTRIES.with_borrow_mut(|e| {
+                    if let Some(entry) = e.get_mut(&key) {
+                        entry.icon = Some(icon);
+                    }
+                });
+            });
+        }
+    });
 }
 
 /// Command line that names Apps folder item `id`; the key of [`ENTRIES`].
@@ -95,16 +130,14 @@ pub fn id(app: &gio::AppInfo) -> String {
         .unwrap_or_default()
 }
 
-/// The app's icon, as the Start menu shows it.
+/// The app's icon, as the Start menu shows it, once loaded.
 pub fn icon(app: &gio::AppInfo) -> Option<gio::Icon> {
     let Some(key) = key(app) else {
         return app.icon();
     };
-    ENTRIES.with_borrow_mut(|entries| {
-        let Some(entry) = entries.get_mut(&key) else {
-            return app.icon();
-        };
-        entry.icon.get_or_insert_with(|| shell_icon(&entry.item)).clone()
+    ENTRIES.with_borrow(|entries| match entries.get(&key) {
+        Some(entry) => entry.icon.clone(),
+        None => app.icon(),
     })
 }
 
@@ -144,8 +177,8 @@ pub fn categories(_app: &gio::AppInfo) -> Vec<String> {
     Vec::new()
 }
 
-/// Name, parsing name and item of each entry of the Apps folder.
-fn apps_folder() -> windows::core::Result<Vec<(String, String, IShellItem)>> {
+/// Name and parsing name of each entry of the Apps folder.
+fn apps_folder() -> windows::core::Result<Vec<(String, String)>> {
     // SAFETY: COM calls on the GTK thread; COM is initialized first (GTK
     // has already initialized OLE there, which this call then accepts).
     unsafe {
@@ -166,7 +199,7 @@ fn apps_folder() -> windows::core::Result<Vec<(String, String, IShellItem)>> {
             ) else {
                 continue;
             };
-            out.push((name, id, item));
+            out.push((name, id));
         }
         Ok(out)
     }
@@ -182,26 +215,26 @@ unsafe fn display_name(item: &IShellItem, kind: SIGDN) -> windows::core::Result<
     }
 }
 
-/// The item's icon from the shell, as a texture.
-fn shell_icon(item: &IShellItem) -> Option<gio::Icon> {
-    use windows::core::Interface;
-    // SAFETY: COM and GDI calls on the thread that created `item`; the
+/// The icon of Apps folder item `id`, from the shell.
+fn shell_pixels(id: &str) -> Option<Pixels> {
+    let path = HSTRING::from(format!("shell:AppsFolder\\{id}"));
+    // SAFETY: COM calls on the icon thread, which initialized COM; the
     // bitmap is deleted after its pixels are copied.
     unsafe {
-        let factory: IShellItemImageFactory = item.cast().ok()?;
+        let factory: IShellItemImageFactory = SHCreateItemFromParsingName(&path, None).ok()?;
         let size = SIZE {
             cx: ICON_SIZE,
             cy: ICON_SIZE,
         };
         let bitmap = factory.GetImage(size, SIIGBF_ICONONLY).ok()?;
-        let texture = texture(bitmap);
+        let pixels = pixels(bitmap);
         let _ = DeleteObject(HGDIOBJ(bitmap.0));
-        texture.map(|t| t.upcast())
+        pixels
     }
 }
 
-/// Copies a 32-bit bitmap's premultiplied BGRA pixels into a texture.
-unsafe fn texture(bitmap: HBITMAP) -> Option<gdk::Texture> {
+/// A 32-bit bitmap's premultiplied BGRA pixels, top row first.
+unsafe fn pixels(bitmap: HBITMAP) -> Option<Pixels> {
     // SAFETY: `bitmap` is a valid bitmap; buffers are sized from its header.
     unsafe {
         let mut info = BITMAP::default();
@@ -227,31 +260,35 @@ unsafe fn texture(bitmap: HBITMAP) -> Option<gdk::Texture> {
             },
             ..Default::default()
         };
-        let mut pixels = vec![0u8; (width * height * 4) as usize];
+        let mut bytes = vec![0u8; (width * height * 4) as usize];
         let dc = GetDC(None);
         let lines = GetDIBits(
             dc,
             bitmap,
             0,
             height as u32,
-            Some(pixels.as_mut_ptr().cast()),
+            Some(bytes.as_mut_ptr().cast()),
             &mut header,
             DIB_RGB_COLORS,
         );
         ReleaseDC(None, dc);
-        if lines != height {
-            return None;
-        }
-        let bytes = glib::Bytes::from_owned(pixels);
-        Some(
-            gdk::MemoryTexture::new(
-                width,
-                height,
-                gdk::MemoryFormat::B8g8r8a8Premultiplied,
-                &bytes,
-                (width * 4) as usize,
-            )
-            .upcast(),
-        )
+        (lines == height).then_some(Pixels {
+            width,
+            height,
+            bytes,
+        })
     }
+}
+
+/// The pixels as a texture (a `gio::Icon`).
+fn texture(pixels: Pixels) -> gio::Icon {
+    let stride = (pixels.width * 4) as usize;
+    gdk::MemoryTexture::new(
+        pixels.width,
+        pixels.height,
+        gdk::MemoryFormat::B8g8r8a8Premultiplied,
+        &glib::Bytes::from_owned(pixels.bytes),
+        stride,
+    )
+    .upcast()
 }
