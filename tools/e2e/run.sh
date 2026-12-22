@@ -81,7 +81,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
         echo "-- $name: $log.log"
         grep -vE "msg=DebugState|^> |xkbcomp|xdg-desktop-portal|dbus-daemon|^$" "$work/$name/$log.log" | grep -vE "^\[[ 0-9.]+\]" | tail -150 || true
       done
-      grep -E "wl_keyboard|xdg_popup|DEBUG (key|msg=Tree)" "$work/$name/uti.log" | tail -150 || true
+      grep -E "wl_keyboard|xdg_popup|^DEBUG" "$work/$name/uti.log" | grep -v "msg=DebugState" | tail -300 || true
     fi
   done
   exit $status

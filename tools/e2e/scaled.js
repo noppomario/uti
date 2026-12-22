@@ -40,6 +40,7 @@ const [tx, ty, tw, th] = state().tabs;
 input.glide(...centerOf(origin, [tx, ty, tw, th]), 60);
 input.click();
 check(waitFor(() => state().tab === 'snippets'), 'a click on the Snippets tab arrives');
+sleep(500); // the pages slide
 input.glide(...centerOf(origin, state().snippets.rows[2]), 60);
 sleep(200);
 check(state().visible, 'the pointer on a row');
