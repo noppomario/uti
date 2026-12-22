@@ -38,10 +38,10 @@
 ## 📋 System Requirements
 
 - **OS**: Linux with systemd and libadwaita 1.9+ (Fedora 44+, Arch, Ubuntu 26.04+, Debian testing)
-- **Desktop**: GNOME 50 or 51 on Wayland (recommended), KDE Plasma 6.5+ on Wayland (preview),
-  other Wayland/X11 environments (limited)
+- **Desktop**: GNOME 50 or 51 on Wayland (recommended), KDE Plasma 6.5+, Hyprland
+  (Omarchy) and Sway on Wayland; other Wayland/X11 environments (limited)
 - **Architecture**: x86_64
-- **Windows** (preview): Windows 11 x64, portable zip, Scoop or winget (see [Windows](#-windows-preview))
+- **Windows**: Windows 11 x64, portable zip, Scoop or winget (see [Windows](#-windows))
 
 ## 🚀 Quick Start
 
@@ -117,7 +117,7 @@ gsettings set org.gnome.shell.extensions.uti enable-tray-icon false
 
 </details>
 
-## 🔷 KDE Plasma (preview)
+## 🔷 KDE Plasma, Hyprland and Sway
 
 Install `uti` and `uti-daemon` as above (the GNOME extension is not needed). On a Wayland
 session with Plasma 6.5 or later, uti shows the popup as a layer-shell overlay at the pointer
@@ -125,8 +125,7 @@ session with Plasma 6.5 or later, uti shows the popup as a layer-shell overlay a
 puts a tray icon with Show, Settings and Quit in the system tray (left click toggles).
 Hyprland (Omarchy) gets the same, with the pointer position from Hyprland's IPC. Sway and
 COSMIC open the popup at the center of the screen; a pick, a click elsewhere
-or double Ctrl hides it. Not yet checked on a
-real Plasma or Hyprland desktop: please report what you see.
+or double Ctrl hides it.
 
 ### Hyprland and Omarchy
 
@@ -149,9 +148,9 @@ o.rebind("SUPER + CTRL + V", "Clipboard (uti)", "uti --toggle")
 
 On Omarchy the popup also follows the theme's accent color (Omarchy sets light / dark), the
 tray icon sits in the bar's tray, and Settings > Start at login works through the session's
-XDG autostart. Not yet checked on a real Omarchy install.
+XDG autostart.
 
-## 🪟 Windows (preview)
+## 🪟 Windows
 
 Download `uti-<version>-windows-x64-portable.zip` from the
 [latest release](https://github.com/noppomario/uti/releases/latest), extract it anywhere and
@@ -199,7 +198,7 @@ winget install noppomario.uti
 
 ### Basic Operation
 
-1. Press **Ctrl twice quickly** to toggle window visibility; it opens on the Clipboard tab. Optional mouse triggers (Settings > Mouse) open the Launcher tab. On Linux, `uti --toggle` toggles it from a key binding or script
+1. Press **Ctrl twice quickly** to toggle window visibility; it opens on the Clipboard tab. Optional mouse triggers (Settings > Mouse) open the Launcher tab. `uti --toggle` toggles it from a key binding or script
 2. Use **←/→** to switch between Clipboard, Snippets, and Launcher tabs
 3. Use **↑/↓** to navigate items, **Enter** to select
 4. Press **1-9** to quickly select an item by its number

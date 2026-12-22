@@ -2799,7 +2799,7 @@ light / dark preference, but nothing libadwaita reads carries the accent.
 
 - `uti --toggle` calls the running uti's `toggle` action over D-Bus
   (`org.freedesktop.Application.ActivateAction`) and exits; without one it
-  starts shown. On Windows it acts as a plain start (shows the running uti).
+  starts shown. On Windows the running uti gets a window message instead.
 - On the Wayland path, when `~/.local/state/omarchy/current` (Omarchy 4)
   or `~/.config/omarchy/current` exists, the theme's `accent` becomes
   libadwaita's `--accent-bg-color` (text black or white by contrast), and
@@ -2820,3 +2820,43 @@ Omarchy theme and follows switches.
 
 **Negative**: tied to Omarchy's file layout, which changed in 4.0; if it
 moves again, uti falls back to libadwaita's default accent.
+
+## ADR-050
+
+### What "works" means is a list, checked on every desktop before a merge
+
+**Date**: 2026-12-22
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+uti runs on five desktops and as packages, and nobody can try each change
+on all of them by hand. Unit tests cover the UI logic, not what the
+compositor, other apps and the packages make of it.
+
+### Decision
+
+- `tools/e2e/spec.toml` lists every feature. The scenarios use uti as a
+  person would (pointer, keyboard, another app) on GNOME, KWin, Sway,
+  Hyprland and Windows, and assert each feature.
+- The merge gate fails unless every feature was checked and works in each
+  environment. What cannot be checked somewhere is listed with the reason.
+- CI time is bounded by running desktops and shares of the scenarios in
+  parallel, only for the environments a change affects. A scenario that
+  fails runs once more, as a busy runner misses delays; the report names it.
+
+### Alternatives Considered
+
+1. A preview channel or "experimental" labels: moves the checking to a few
+   users, who may not report.
+2. Smoke checks only: missed that levels, menus and focus differ by
+   compositor.
+
+### Consequences
+
+**Positive**: a change cannot break one desktop unnoticed; a new feature
+needs a line and a check.
+
+**Negative**: CI takes minutes per change that affects the app; real GPUs,
+physical keyboards and COSMIC stay unchecked.
