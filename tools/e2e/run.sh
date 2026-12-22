@@ -74,9 +74,10 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     echo "== $name"
     cat "$work/$name.txt"
     if grep -q '^FAIL' "$work/$name.txt"; then
-      for log in stderr shell uti; do
+      for log in stderr shell uti hyprland; do
+        [[ -f "$work/$name/$log.log" ]] || continue
         echo "-- $name: $log.log"
-        grep -vE "msg=DebugState|xdg-desktop-portal|dbus-daemon|^$" "$work/$name/$log.log" | tail -60
+        grep -vE "msg=DebugState|xdg-desktop-portal|dbus-daemon|^$" "$work/$name/$log.log" | tail -150 || true
       done
     fi
   done
@@ -166,6 +167,7 @@ hl.config({
     general = { gaps_in = 0, gaps_out = 0, border_size = 0 },
     animations = { enabled = false },
     misc = { disable_hyprland_logo = true, disable_splash_rendering = true },
+    debug = { disable_logs = false },
     ecosystem = { no_update_news = true, no_donation_nag = true },
 })
 EOF
@@ -181,7 +183,6 @@ EOF
   # A virtual keyboard that stays: wtype's own come and go with each call.
   WAYLAND_DISPLAY="$display" wtype -s 100000000 &
   hyprctl configerrors >&2
-  cp "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.log" "$work/hyprland.log" || true
 }
 
 # Compositors that name their own socket.
@@ -211,7 +212,8 @@ wait_for_display() {
 }
 
 app='' shell='' system_bus='' daemon=''
-trap 'kill $app $daemon $shell $system_bus 2>/dev/null || true' EXIT
+trap 'cp "$XDG_RUNTIME_DIR"/hypr/*/hyprland.log "$work/" 2>/dev/null || true
+  kill $app $daemon $shell $system_bus 2>/dev/null || true' EXIT
 case "$desktop" in
   gnome) start_gnome ;;
   kwin) start_kwin ;;

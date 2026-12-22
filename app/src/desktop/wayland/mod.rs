@@ -198,6 +198,9 @@ impl Desktop for Wayland {
         // Other surfaces' exclusive zones (panels) would shift the margins.
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::OnDemand);
+        if let Some(catcher) = &self.catcher {
+            catcher.watch(window);
+        }
     }
 
     fn position_at_pointer(&self, ready: Box<dyn FnOnce()>) {

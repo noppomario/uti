@@ -1,9 +1,10 @@
 //! Clicks outside the popup where it holds the keyboard exclusively
 //!
 //! No other window can take the focus from an exclusive layer surface, so a
-//! click elsewhere would go unnoticed (Hyprland). While the unpinned popup is
-//! shown, an invisible surface below it covers each monitor and reports the
-//! press, which does not reach the window under it.
+//! click elsewhere would go unnoticed. While the unpinned popup is shown, an
+//! invisible surface below it covers each monitor and reports the press,
+//! which does not reach the window under it. Hyprland instead sends every
+//! press to the exclusive surface, also those outside it.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -24,6 +25,26 @@ impl Catcher {
             pressed: Rc::new(pressed),
             surfaces: RefCell::default(),
         }
+    }
+
+    /// Reports presses `popup` gets though they are outside it.
+    pub fn watch(&self, popup: &gtk::Window) {
+        let click = gtk::GestureClick::builder()
+            .button(0)
+            .propagation_phase(gtk::PropagationPhase::Capture)
+            .build();
+        let pressed = self.pressed.clone();
+        click.connect_pressed(move |gesture, _, x, y| {
+            let Some(window) = gesture.widget().and_downcast::<gtk::Window>() else {
+                return;
+            };
+            // Presses in popovers pass here too, with a surface of their own.
+            let own = gesture.current_event().and_then(|e| e.surface()) == window.surface();
+            if own && !window.contains(x, y) {
+                pressed();
+            }
+        });
+        popup.add_controller(click);
     }
 
     /// Covers the monitors of `popup`'s display, below `popup`.
