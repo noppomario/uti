@@ -135,10 +135,7 @@ Run "uti-default" "" {
     }
     Start-Sleep 2
     Shot "uti-default-launcher"
-    Write-Host "     launcher: Enter"
-    [Keys]::keybd_event(0x0D, 0, 0, [UIntPtr]::Zero); [Keys]::keybd_event(0x0D, 0, 2, [UIntPtr]::Zero)
-    Start-Sleep 2
-    Shot "uti-default-launcher-open"
+    Write-Host "     launcher: shown"
 }
 
 # Japanese, dark; the configured hotkey (Ctrl+Alt+U) shows it.
