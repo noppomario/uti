@@ -186,6 +186,7 @@ impl Desktop for Win32 {
             window::hide_from_taskbar(hwnd);
         }
         self.place(window);
+        window::claim_input();
         gtk::prelude::GtkWindowExt::present(window);
         let Some(hwnd) = hwnd else { return };
         // GDK may restore its own position on map: place again.
