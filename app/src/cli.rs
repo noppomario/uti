@@ -11,6 +11,8 @@ pub struct Args {
     /// Windows treats it as a plain start, which shows the running uti.
     #[cfg_attr(windows, allow(dead_code))]
     pub toggle: bool,
+    /// Open the settings window, of the running uti if any (`--settings`).
+    pub settings: bool,
 }
 
 /// Parses the arguments after the program name.
@@ -25,6 +27,7 @@ where
             "--version" | "-V" | "-v" => parsed.version = true,
             "--minimized" => parsed.minimized = true,
             "--toggle" => parsed.toggle = true,
+            "--settings" => parsed.settings = true,
             _ => {},
         }
     }
@@ -64,6 +67,11 @@ mod tests {
         let args = parse(["--minimized", "--toggle"]);
         assert!(args.toggle);
         assert!(!args.minimized);
+    }
+
+    #[test]
+    fn settings() {
+        assert!(parse(["--settings"]).settings);
     }
 
     #[test]

@@ -200,7 +200,15 @@ hidden window and its message loop:
 
 The launcher lists GIO's registered Windows apps. Paste is not simulated (as
 on Linux, choosing an item copies it). The zip is built from gvsbuild's GTK by
-`packaging/windows/bundle.ps1`.
+`packaging/windows/bundle.ps1`; Adwaita's icons ship as one GResource file
+(`sys/icons`), since every extra file slows unpacking under security software.
+The UI font is Noto Sans JP (else Yu Gothic UI) at 10.5 pt: Pango on Windows
+uses only the first family, so the face must cover Japanese. Text colors
+follow the Windows 11 Settings app (`sys/fonts`, `data/windows.css`).
+Installed apps are the Start menu's (the shell's Apps folder, desktop and
+packaged apps), started through the shell (`sys/apps`); GIO's Windows list
+holds file handlers instead.
+`uti.exe --settings` opens Settings, also in a running uti.
 
 ---
 

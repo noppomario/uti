@@ -38,9 +38,10 @@ pub enum DesktopEvent {
     LeftRightClicked,
     /// New clipboard text.
     ClipboardText(String),
-    /// The desktop background or panel was pressed (GNOME; elsewhere such a
-    /// click takes the focus, which hides the window anyway).
-    #[cfg_attr(windows, allow(dead_code))]
+    /// A click outside the window that its focus may not report: GNOME
+    /// Shell (desktop background, panel) pressed, or on Windows another
+    /// app's window taking the foreground. On other desktops such a click
+    /// takes the focus, which hides the window anyway.
     ShellPressed,
     /// The helpers (re)appeared and need the current mouse settings.
     ServicesAppeared,
@@ -57,6 +58,11 @@ pub trait Desktop {
 
     /// Shows and focuses `window`.
     fn present(&self, window: &gtk::Window);
+
+    /// Shows another window of the app (Settings) in front, with the focus.
+    fn raise(&self, window: &gtk::Window) {
+        gtk::prelude::GtkWindowExt::present(window);
+    }
 
     /// `window` was hidden.
     fn hidden(&self, _window: &gtk::Window) {}

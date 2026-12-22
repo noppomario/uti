@@ -223,6 +223,7 @@ jobs:
           $version = (git describe --tags --match 'v[0-9]*') -replace '^v', ''
           packaging/windows/bundle.ps1 -Gtk ${{ steps.gtk.outputs.gtk }} -Exe target\release\uti.exe -Out dist -Version $version
       - name: Smoke check and screenshots
+        timeout-minutes: 10
         run: tools/windows/smoke.ps1 -App dist\uti -Shots dist\shots
       - name: Upload the portable zip
         if: success()

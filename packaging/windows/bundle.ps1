@@ -5,7 +5,8 @@
 # Layout (GLib and gdk-pixbuf find share\ and lib\ next to the exe):
 #   uti\uti.exe, *.dll            the app and the GTK DLLs it imports
 #   uti\lib\gdk-pixbuf-2.0\       image loaders
-#   uti\share\icons\              Adwaita (symbolic) and hicolor with the app icon
+#   uti\share\icons\hicolor\      the app icon
+#   uti\share\uti\icons.gresource  Adwaita's symbolic and 16 px icons (sys/icons)
 #   uti\share\glib-2.0\schemas\   compiled GSettings schemas
 #   uti\share\locale\ja\          GTK and libadwaita translations
 #   uti\data\                     settings and history (makes the copy portable;
@@ -52,19 +53,37 @@ Write-Host "DLLs: $($seen.Count)"
 
 Copy-Item "$Gtk\share\glib-2.0\schemas\gschemas.compiled" "$app\share\glib-2.0\schemas\"
 
-# Icons: hicolor with the app icon, Adwaita without cursors (GTK draws the
-# pointer from the system theme on Windows).
-Copy-Item -Recurse "$Gtk\share\icons\hicolor" "$app\share\icons\"
+# Icons: the app icon in hicolor; Adwaita's symbolic and 16 px icons as one
+# resource file (sys/icons) instead of hundreds of small files, which unpack
+# slowly under security software. Adwaita's full-color SVGs would need the
+# SVG loader, which is left out.
+New-Item -ItemType Directory -Force "$app\share\icons\hicolor", "$app\share\uti" | Out-Null
+Copy-Item "$Gtk\share\icons\hicolor\index.theme" "$app\share\icons\hicolor\"
 Copy-Item -Recurse "$root\app\packaging\icons\hicolor\*" "$app\share\icons\hicolor\" -Force
-if (Test-Path "$Gtk\share\icons\Adwaita") {
-    Copy-Item -Recurse "$Gtk\share\icons\Adwaita" "$app\share\icons\"
-    Remove-Item -Recurse -Force "$app\share\icons\Adwaita\cursors" -ErrorAction SilentlyContinue
-} else {
-    Write-Warning "No Adwaita icon theme in ${Gtk}: symbolic icons will be missing"
+& "$Gtk\bin\gtk4-update-icon-cache.exe" -q -t -f "$app\share\icons\hicolor"
+$adwaita = "$Gtk\share\icons\Adwaita"
+if (-not (Test-Path "$adwaita\symbolic")) { throw "No Adwaita symbolic icons in $adwaita" }
+$entries = foreach ($set in @{ dir = "symbolic"; as = "scalable"; filter = "*.svg" }, @{ dir = "16x16"; as = "16x16"; filter = "*.png" }) {
+    $from = Join-Path $adwaita $set.dir
+    if (Test-Path $from) {
+        Get-ChildItem -Recurse $from -Filter $set.filter | ForEach-Object {
+            $rel = $_.FullName.Substring($from.Length + 1).Replace('\', '/')
+            "    <file alias=""$($set.as)/$rel"">$($set.dir)/$rel</file>"
+        }
+    }
 }
-foreach ($theme in Get-ChildItem "$app\share\icons" -Directory) {
-    & "$Gtk\bin\gtk4-update-icon-cache.exe" -q -t -f $theme.FullName
-}
+$xml = Join-Path ([IO.Path]::GetTempPath()) "uti-icons.gresource.xml"
+Set-Content -Encoding utf8 $xml @"
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/noppomario/uti/icons">
+$($entries -join "`n")
+  </gresource>
+</gresources>
+"@
+& "$Gtk\bin\glib-compile-resources.exe" "--sourcedir=$adwaita" "--target=$app\share\uti\icons.gresource" $xml
+if ($LASTEXITCODE -ne 0) { throw "glib-compile-resources failed" }
+Write-Host "Icons in the resource: $($entries.Count)"
 
 foreach ($domain in "gtk40", "libadwaita", "glib20") {
     $mo = "$Gtk\share\locale\ja\LC_MESSAGES\$domain.mo"
@@ -87,6 +106,11 @@ foreach ($dir in Get-ChildItem -Recurse -Depth 2 -Directory $app) {
     $size = (Get-ChildItem -Recurse $dir.FullName -File | Measure-Object Length -Sum).Sum
     if ($size -gt 1MB) { Write-Host ("{0,8:N1} MB  {1}" -f ($size / 1MB), $dir.FullName.Substring($base.Length)) }
 }
+foreach ($dir in Get-ChildItem -Recurse -Depth 3 -Directory $app) {
+    $count = (Get-ChildItem -Recurse $dir.FullName -File).Count
+    if ($count -gt 50) { Write-Host ("{0,8} files  {1}" -f $count, $dir.FullName.Substring($base.Length)) }
+}
+Write-Host "Files: $((Get-ChildItem -Recurse $app -File).Count)"
 $total = (Get-ChildItem -Recurse $app -File | Measure-Object Length -Sum).Sum
 Write-Host ("Folder: {0:N1} MB" -f ($total / 1MB))
 # Two zips of the same folder: "-portable" keeps data\ (settings next to the

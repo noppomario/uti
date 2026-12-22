@@ -12,7 +12,7 @@ mod tray;
 mod window;
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::sync::OnceLock;
 
 use gtk::glib;
@@ -24,9 +24,9 @@ use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, MOD_NOREPEAT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW,
-    GetMessageW, GetWindowThreadProcessId, PostMessageW, PostThreadMessageW, RegisterClassW,
-    TranslateMessage, MSG, WM_APP, WM_CLIPBOARDUPDATE, WM_HOTKEY, WNDCLASSW, WS_EX_TOOLWINDOW,
-    WS_POPUP,
+    GetMessageW, GetWindowThreadProcessId, KillTimer, PostMessageW, PostThreadMessageW,
+    RegisterClassW, SetTimer, TranslateMessage, MSG, WM_APP, WM_CLIPBOARDUPDATE, WM_HOTKEY,
+    WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 use super::{Desktop, DesktopEvent};
@@ -36,8 +36,20 @@ use crate::sys::wide;
 /// Class of the hidden window; a second uti finds the first by it.
 const WINDOW_CLASS: &str = "io.github.noppomario.uti.Desktop";
 
+/// Timer that retries a clipboard read while another process holds it.
+const CLIPBOARD_TIMER: usize = 1;
+
+/// Clipboard read retries: every 50 ms for up to 2 s.
+const CLIPBOARD_RETRY_MS: u32 = 50;
+const CLIPBOARD_RETRIES: u32 = 40;
+
+/// Retries left for the current clipboard change.
+static CLIPBOARD_RETRIES_LEFT: AtomicU32 = AtomicU32::new(0);
+
 /// Sent by a second uti: show the window.
 const WM_APP_SHOW: u32 = WM_APP + 1;
+/// Sent by a second uti started with `--settings`.
+const WM_APP_SETTINGS: u32 = WM_APP + 4;
 /// Posted to the thread: re-read the mouse trigger flags.
 const WM_APP_MOUSE: u32 = WM_APP + 2;
 /// Tray icon notifications.
@@ -55,12 +67,23 @@ fn emit(event: DesktopEvent) {
     }
 }
 
-/// Asks an already running uti to show its window.
+/// What a second start asks of the running uti.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Request {
+    /// Show the window (a plain start).
+    Show,
+    /// Open Settings (`--settings`).
+    Settings,
+    /// Nothing (`--minimized`, e.g. autostart).
+    Nothing,
+}
+
+/// Passes `request` to an already running uti.
 ///
 /// # Returns
 ///
 /// `true` if another uti runs (this one should exit).
-pub fn signal_running_instance(show: bool) -> bool {
+pub fn signal_running_instance(request: Request) -> bool {
     let class = wide(WINDOW_CLASS);
     // SAFETY: `class` is a NUL-terminated string; the window may belong to
     // another process, which only receives a posted message.
@@ -69,14 +92,17 @@ pub fn signal_running_instance(show: bool) -> bool {
         if hwnd.is_null() {
             return false;
         }
-        if show {
-            // This process was started by the user, so it may hand the
-            // foreground to the running one.
-            let mut pid = 0;
-            GetWindowThreadProcessId(hwnd, &mut pid);
-            AllowSetForegroundWindow(pid);
-            PostMessageW(hwnd, WM_APP_SHOW, 0, 0);
-        }
+        let message = match request {
+            Request::Show => WM_APP_SHOW,
+            Request::Settings => WM_APP_SETTINGS,
+            Request::Nothing => return true,
+        };
+        // This process was started by the user, so it may hand the
+        // foreground to the running one.
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        AllowSetForegroundWindow(pid);
+        PostMessageW(hwnd, message, 0, 0);
     }
     true
 }
@@ -175,6 +201,17 @@ impl Desktop for Win32 {
         });
     }
 
+    fn raise(&self, window: &gtk::Window) {
+        gtk::prelude::GtkWindowExt::present(window);
+        // A new window is mapped after this returns: activate once it is.
+        let w = window.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(100), move || {
+            if let Some(hwnd) = window::hwnd(&w) {
+                window::activate(hwnd);
+            }
+        });
+    }
+
     fn hidden(&self, _window: &gtk::Window) {
         window::restore_focus(self.previous.replace(std::ptr::null_mut()));
     }
@@ -228,6 +265,7 @@ fn run(hotkey: Option<Hotkey>, labels: tray::Labels, id_tx: &std::sync::mpsc::Se
             None => hook::install_keyboard(),
         }
         tray::init(hwnd, labels);
+        window::watch_foreground();
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
             if msg.hwnd.is_null() && msg.message == WM_APP_MOUSE {
@@ -272,6 +310,22 @@ unsafe fn create_hidden_window() -> HWND {
     }
 }
 
+/// Emits the clipboard text, or retries later while the clipboard is busy.
+fn read_clipboard(hwnd: HWND) {
+    match clipboard::read_text(hwnd) {
+        Ok(Some(text)) => emit(DesktopEvent::ClipboardText(text)),
+        Ok(None) => {},
+        Err(clipboard::Busy) => {
+            let left = CLIPBOARD_RETRIES_LEFT.load(Ordering::Relaxed);
+            if left > 0 {
+                CLIPBOARD_RETRIES_LEFT.store(left - 1, Ordering::Relaxed);
+                // SAFETY: our own window; WM_TIMER comes back to `window_proc`.
+                unsafe { SetTimer(hwnd, CLIPBOARD_TIMER, CLIPBOARD_RETRY_MS, None) };
+            }
+        },
+    }
+}
+
 unsafe extern "system" fn window_proc(
     hwnd: HWND,
     msg: u32,
@@ -280,9 +334,14 @@ unsafe extern "system" fn window_proc(
 ) -> LRESULT {
     match msg {
         WM_CLIPBOARDUPDATE => {
-            if let Some(text) = clipboard::read_text(hwnd) {
-                emit(DesktopEvent::ClipboardText(text));
-            }
+            CLIPBOARD_RETRIES_LEFT.store(CLIPBOARD_RETRIES, Ordering::Relaxed);
+            read_clipboard(hwnd);
+            0
+        },
+        WM_TIMER if wparam == CLIPBOARD_TIMER => {
+            // SAFETY: our own timer on our own window.
+            unsafe { KillTimer(hwnd, CLIPBOARD_TIMER) };
+            read_clipboard(hwnd);
             0
         },
         WM_HOTKEY => {
@@ -291,6 +350,10 @@ unsafe extern "system" fn window_proc(
         },
         WM_APP_SHOW => {
             emit(DesktopEvent::Show);
+            0
+        },
+        WM_APP_SETTINGS => {
+            emit(DesktopEvent::OpenSettings);
             0
         },
         WM_APP_TRAY => {
