@@ -191,6 +191,13 @@ impl Desktop for Win32 {
         });
     }
 
+    fn raise(&self, window: &gtk::Window) {
+        gtk::prelude::GtkWindowExt::present(window);
+        if let Some(hwnd) = window::hwnd(window) {
+            window::activate(hwnd);
+        }
+    }
+
     fn hidden(&self, _window: &gtk::Window) {
         window::restore_focus(self.previous.replace(std::ptr::null_mut()));
     }

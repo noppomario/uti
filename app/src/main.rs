@@ -68,6 +68,7 @@ fn main() -> gtk::glib::ExitCode {
         let css = gtk::CssProvider::new();
         css.load_from_string(STYLE);
         if let Some(display) = gtk::gdk::Display::default() {
+            sys::icons::register(&display);
             gtk::style_context_add_provider_for_display(
                 &display,
                 &css,

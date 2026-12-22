@@ -5,6 +5,7 @@ pub mod apps;
 pub mod autostart;
 pub mod fonts;
 pub mod fs;
+pub mod icons;
 pub mod paths;
 pub mod power;
 

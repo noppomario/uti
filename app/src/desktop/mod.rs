@@ -53,6 +53,11 @@ pub trait Desktop {
     /// Shows and focuses `window`.
     fn present(&self, window: &gtk::Window);
 
+    /// Shows another window of the app (Settings) in front, with the focus.
+    fn raise(&self, window: &gtk::Window) {
+        gtk::prelude::GtkWindowExt::present(window);
+    }
+
     /// `window` was hidden.
     fn hidden(&self, _window: &gtk::Window) {}
 

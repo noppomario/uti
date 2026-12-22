@@ -2365,7 +2365,7 @@ impl App {
         }
         if let Some(ui) = &self.settings {
             ui.open(page);
-            ui.window.present();
+            self.desktop.raise(ui.window.upcast_ref());
             debug_snapshot(&ui.window, &[]);
         }
     }
