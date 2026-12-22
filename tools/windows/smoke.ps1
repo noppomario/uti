@@ -24,6 +24,7 @@ public static class Keys {
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr lparam);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
     // Visible top-level windows of process `pid`.
     public static int VisibleWindows(int pid) {
         int count = 0;
@@ -86,9 +87,13 @@ function Run([string] $name, [string] $config, [scriptblock] $show, [scriptblock
     if ($config) { Set-Content -Encoding utf8 (Join-Path $data "config.json") $config }
     $started = [DateTime]::Now
     $uti = Start-Uti $name @("--minimized")
-    Start-Sleep 8
+    # Ready once its hidden window (clipboard listener, hotkey) exists.
+    while (-not $uti.HasExited -and [Keys]::FindWindow("io.github.noppomario.uti.Desktop", $null) -eq [IntPtr]::Zero -and ([DateTime]::Now - $started).TotalSeconds -lt 60) {
+        Start-Sleep -Milliseconds 100
+    }
+    Write-Host ("     ready after {0:N1} s" -f ([DateTime]::Now - $started).TotalSeconds)
+    Start-Sleep 2
     Check (-not $uti.HasExited) "$name`: running after start"
-    Write-Host ("     first start took about {0:N1} s" -f ([DateTime]::Now - $started).TotalSeconds)
     foreach ($text in "https://github.com/noppomario/uti", "日本語のテキスト（クリップボード）", "cargo build --release") {
         Set-Clipboard -Value $text
         Start-Sleep -Milliseconds 700

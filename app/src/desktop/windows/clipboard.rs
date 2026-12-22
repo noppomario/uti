@@ -1,9 +1,9 @@
 //! Reads clipboard text after `WM_CLIPBOARDUPDATE`
 //!
 //! Content that password managers and similar apps mark as private (the
-//! formats Windows' own clipboard history honors) is skipped.
-
-use std::time::Duration;
+//! formats Windows' own clipboard history honors) is skipped. While the
+//! writer still holds the clipboard, the read is retried from a timer: the
+//! desktop thread also runs the input hooks and must not sleep.
 
 use windows_sys::Win32::Foundation::{HGLOBAL, HWND};
 use windows_sys::Win32::System::DataExchange::{
@@ -22,20 +22,25 @@ const PRIVATE_FORMATS: [&str; 2] =
 /// Holds a DWORD; 0 means "keep out of clipboard history".
 const HISTORY_FORMAT: &str = "CanIncludeInClipboardHistory";
 
-/// The writer may still hold the clipboard: retry this often.
-const OPEN_ATTEMPTS: u32 = 5;
+/// Another process holds the clipboard open.
+pub struct Busy;
 
 /// The clipboard's text, unless there is none or it is marked private.
-pub fn read_text(hwnd: HWND) -> Option<String> {
+pub fn read_text(hwnd: HWND) -> Result<Option<String>, Busy> {
     // SAFETY: format queries need no open clipboard.
     unsafe {
         if IsClipboardFormatAvailable(CF_UNICODETEXT as u32) == 0
             || PRIVATE_FORMATS.iter().any(|f| IsClipboardFormatAvailable(format(f)) != 0)
         {
-            return None;
+            return Ok(None);
         }
     }
-    let _open = Open::new(hwnd)?;
+    let _open = Open::new(hwnd).ok_or(Busy)?;
+    Ok(read_open())
+}
+
+/// Reads the open clipboard.
+fn read_open() -> Option<String> {
     // SAFETY: the clipboard is open for this thread until `_open` drops; the
     // handles stay valid until then and are only read.
     unsafe {
@@ -63,14 +68,8 @@ struct Open;
 
 impl Open {
     fn new(hwnd: HWND) -> Option<Self> {
-        for _ in 0..OPEN_ATTEMPTS {
-            // SAFETY: `hwnd` is the desktop thread's window.
-            if unsafe { OpenClipboard(hwnd) } != 0 {
-                return Some(Self);
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        None
+        // SAFETY: `hwnd` is the desktop thread's window.
+        (unsafe { OpenClipboard(hwnd) } != 0).then_some(Self)
     }
 }
 

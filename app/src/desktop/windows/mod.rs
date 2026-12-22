@@ -12,7 +12,7 @@ mod tray;
 mod window;
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::sync::OnceLock;
 
 use gtk::glib;
@@ -24,9 +24,9 @@ use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, MOD_NOREPEAT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW,
-    GetMessageW, GetWindowThreadProcessId, PostMessageW, PostThreadMessageW, RegisterClassW,
-    TranslateMessage, MSG, WM_APP, WM_CLIPBOARDUPDATE, WM_HOTKEY, WNDCLASSW, WS_EX_TOOLWINDOW,
-    WS_POPUP,
+    GetMessageW, GetWindowThreadProcessId, KillTimer, PostMessageW, PostThreadMessageW,
+    RegisterClassW, SetTimer, TranslateMessage, MSG, WM_APP, WM_CLIPBOARDUPDATE, WM_HOTKEY,
+    WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 use super::{Desktop, DesktopEvent};
@@ -35,6 +35,16 @@ use crate::sys::wide;
 
 /// Class of the hidden window; a second uti finds the first by it.
 const WINDOW_CLASS: &str = "io.github.noppomario.uti.Desktop";
+
+/// Timer that retries a clipboard read while another process holds it.
+const CLIPBOARD_TIMER: usize = 1;
+
+/// Clipboard read retries: every 50 ms for up to 2 s.
+const CLIPBOARD_RETRY_MS: u32 = 50;
+const CLIPBOARD_RETRIES: u32 = 40;
+
+/// Retries left for the current clipboard change.
+static CLIPBOARD_RETRIES_LEFT: AtomicU32 = AtomicU32::new(0);
 
 /// Sent by a second uti: show the window.
 const WM_APP_SHOW: u32 = WM_APP + 1;
@@ -300,6 +310,22 @@ unsafe fn create_hidden_window() -> HWND {
     }
 }
 
+/// Emits the clipboard text, or retries later while the clipboard is busy.
+fn read_clipboard(hwnd: HWND) {
+    match clipboard::read_text(hwnd) {
+        Ok(Some(text)) => emit(DesktopEvent::ClipboardText(text)),
+        Ok(None) => {},
+        Err(clipboard::Busy) => {
+            let left = CLIPBOARD_RETRIES_LEFT.load(Ordering::Relaxed);
+            if left > 0 {
+                CLIPBOARD_RETRIES_LEFT.store(left - 1, Ordering::Relaxed);
+                // SAFETY: our own window; WM_TIMER comes back to `window_proc`.
+                unsafe { SetTimer(hwnd, CLIPBOARD_TIMER, CLIPBOARD_RETRY_MS, None) };
+            }
+        },
+    }
+}
+
 unsafe extern "system" fn window_proc(
     hwnd: HWND,
     msg: u32,
@@ -308,9 +334,14 @@ unsafe extern "system" fn window_proc(
 ) -> LRESULT {
     match msg {
         WM_CLIPBOARDUPDATE => {
-            if let Some(text) = clipboard::read_text(hwnd) {
-                emit(DesktopEvent::ClipboardText(text));
-            }
+            CLIPBOARD_RETRIES_LEFT.store(CLIPBOARD_RETRIES, Ordering::Relaxed);
+            read_clipboard(hwnd);
+            0
+        },
+        WM_TIMER if wparam == CLIPBOARD_TIMER => {
+            // SAFETY: our own timer on our own window.
+            unsafe { KillTimer(hwnd, CLIPBOARD_TIMER) };
+            read_clipboard(hwnd);
             0
         },
         WM_HOTKEY => {
