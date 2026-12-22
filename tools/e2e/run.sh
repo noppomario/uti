@@ -13,7 +13,7 @@
 # (theme.size, default normal), E2E_LANG (language, default en; scenarios
 # check English texts), E2E_BIN (an installed uti to check, default a debug
 # build), E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default
-# its signal).
+# its signal; needs root).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -264,7 +264,12 @@ keep() {
 }
 
 if [[ -n "${E2E_DAEMON:-}" ]]; then
-  RUST_LOG=debug keep daemon "$E2E_DAEMON" &
+  # Only this scenario's devices, not those of others running at the same time.
+  export E2E_INPUT="$XDG_RUNTIME_DIR/input"
+  mkdir "$E2E_INPUT"
+  # shellcheck disable=SC2016  # expanded by the inner shell
+  RUST_LOG=debug keep daemon unshare --mount \
+    sh -c 'mount --bind "$E2E_INPUT" /dev/input && exec "$0"' "$E2E_DAEMON" &
   daemon=$!
 fi
 fixture="$here/fixtures/$name.launcher.json"
