@@ -145,6 +145,8 @@ pub enum Msg {
     DebugSnapshot,
     /// Development aid: write the Launcher state and row positions as JSON.
     DebugState(String),
+    /// Open the palette asked for from Settings, now that the popup is shown.
+    PresentPalette,
     /// Rebuild the settings window (language changed).
     RepopulateSettings,
     SettingsClosed,
@@ -581,6 +583,25 @@ impl App {
                     });
                 }
                 debug_snapshot(&self.ui.root, &[]);
+                // A popover of a window the compositor has not mapped yet
+                // closes at once.
+                let t = self.tx.clone();
+                match self.ui.root.surface() {
+                    Some(surface) if self.palette_pending && !surface.is_mapped() => {
+                        let handler = Rc::new(Cell::new(None::<glib::SignalHandlerId>));
+                        let h = handler.clone();
+                        handler.set(Some(surface.connect_mapped_notify(move |s| {
+                            if let Some(id) = h.take() {
+                                s.disconnect(id);
+                                send(&t, Msg::PresentPalette);
+                            }
+                        })));
+                    },
+                    _ => send(&t, Msg::PresentPalette),
+                }
+                None
+            },
+            Msg::PresentPalette => {
                 if std::mem::take(&mut self.palette_pending) {
                     let effect = self.nav.select_tab(Tab::Launcher);
                     self.navigate(effect);
