@@ -144,11 +144,6 @@ Run "uti-default" "" {
     Key 0x27                            # Right opens it
     Start-Sleep 2
     Shot "uti-default-launcher-apps"
-    Key 0x27                            # into the first category
-    foreach ($i in 1..4) {
-        Start-Sleep -Milliseconds 400
-        Shot "uti-default-launcher-apps-2-$i"
-    }
     Key 0x1B; Key 0x1B; Key 0x1B
     [System.Windows.Forms.SendKeys]::SendWait("note")
     Start-Sleep 2
