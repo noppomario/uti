@@ -20,6 +20,7 @@ mod tray;
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gtk::{gdk, glib, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -217,6 +218,45 @@ fn place(window: &gtk::Window, pointer: Option<(i32, i32)>) {
     window.set_anchor(Edge::Bottom, false);
     window.set_margin(Edge::Left, left);
     window.set_margin(Edge::Top, top);
+}
+
+/// Gives the keyboard back to the window of `popover` when it closes.
+///
+/// Hyprland moves the keyboard to a popover under the pointer and leaves it
+/// there once closed, so keys go nowhere until the pointer is on uti again.
+/// A layer surface that turns exclusive gets the keyboard.
+pub fn return_keyboard(popover: &gtk::Popover) {
+    if Compositor::of(&current_desktop()) != Compositor::Hyprland {
+        return;
+    }
+    popover.connect_closed(|popover| {
+        let Some(window) = popover.root().and_downcast::<gtk::Window>() else {
+            return;
+        };
+        glib::timeout_add_local_once(Duration::from_millis(30), move || {
+            let mode = window.keyboard_mode();
+            let shown = window.is_visible() && window.is_layer_window();
+            if !shown || mode == KeyboardMode::Exclusive || pointer_on(&window) {
+                return;
+            }
+            window.set_keyboard_mode(KeyboardMode::Exclusive);
+            glib::timeout_add_local_once(Duration::from_millis(30), move || {
+                window.set_keyboard_mode(mode);
+            });
+        });
+    });
+}
+
+/// Whether the pointer is on `window` or an open popover of it.
+fn pointer_on(window: &gtk::Window) -> bool {
+    gtk::prelude::WidgetExt::display(window)
+        .default_seat()
+        .and_then(|seat| seat.pointer())
+        .and_then(|pointer| pointer.surface_at_position().0)
+        .filter(|surface| surface.is_mapped())
+        .and_then(|surface| gtk::Native::for_surface(&surface))
+        .and_then(|native| native.root())
+        .is_some_and(|root| root == *window.upcast_ref::<gtk::Root>())
 }
 
 impl Desktop for Wayland {
