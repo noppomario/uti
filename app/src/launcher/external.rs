@@ -51,7 +51,8 @@ pub fn host(url: &str) -> String {
 /// network share (`server/share`).
 fn windows_path(path: &str) -> String {
     match path.strip_prefix('/') {
-        Some(drive) => drive.to_string(),
+        Some(drive) if drive.as_bytes().get(1) == Some(&b':') => drive.to_string(),
+        Some(_) => path.to_string(),
         None => format!("//{path}"),
     }
 }
@@ -224,6 +225,7 @@ mod tests {
     fn windows_paths_of_file_uris() {
         assert_eq!(windows_path("/C:/Users/u/a b.pdf"), "C:/Users/u/a b.pdf");
         assert_eq!(windows_path("server/share/x"), "//server/share/x");
+        assert_eq!(windows_path("/home/u/x"), "/home/u/x");
     }
 
     #[test]
