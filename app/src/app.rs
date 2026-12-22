@@ -321,7 +321,11 @@ struct App {
 
 /// Installed apps that should appear in launchers.
 fn load_apps() -> Vec<gio::AppInfo> {
-    crate::sys::apps::load()
+    let apps = crate::sys::apps::load();
+    if debug_keys() {
+        eprintln!("DEBUG apps={}", apps.len());
+    }
+    apps
 }
 
 /// Each app's command line without `%` field codes.

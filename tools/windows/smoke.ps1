@@ -5,7 +5,8 @@
 # (synthetic input reaches RegisterHotKey, not the double Ctrl hook).
 #
 # The default run also clicks outside the shown window (it must hide) and
-# opens Settings through a second start with --settings.
+# opens Settings through a second start with --settings. Last, a pick is pasted
+# into another app (text-app.ps1).
 #
 # Usage: tools/windows/smoke.ps1 -App dist\uti -Shots dist\shots
 param(
@@ -42,6 +43,7 @@ New-Item -ItemType Directory -Force $Shots | Out-Null
 $exe = Resolve-Path "$App\uti.exe"
 $data = Join-Path $App "data"
 $failed = $false
+$env:UTI_DEBUG_KEYS = "1" # the app count, checked below
 
 function Shot([string] $name) {
     $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -72,6 +74,14 @@ function Click([int] $x, [int] $y) {
     [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new($x, $y)
     [Keys]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
     [Keys]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+}
+
+# Presses the virtual keys together.
+function Press([byte[]] $keys) {
+    foreach ($vk in $keys) { [Keys]::keybd_event($vk, 0, 0, [UIntPtr]::Zero) }
+    [array]::Reverse($keys)
+    foreach ($vk in $keys) { [Keys]::keybd_event($vk, 0, 2, [UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds 300
 }
 
 function Settings([string] $name, $uti) {
@@ -162,6 +172,35 @@ Run "uti-ja-dark-hotkey" '{"language": "ja", "theme": {"color": "dark"}, "hotkey
     param($uti)
     Settings "uti-ja-dark-hotkey" $uti
 }
+
+# Pick the older copy with the keyboard and paste it into another app.
+$pasted = Join-Path $Shots "text-app.txt.tmp"
+$textApp = Start-Process pwsh -PassThru -ArgumentList "-NoProfile", "-File", "$PSScriptRoot\text-app.ps1", "-Out", $pasted
+Run "uti-paste" "" {
+    for ($i = 0; $i -lt 100 -and -not (Test-Path $pasted); $i++) { Start-Sleep -Milliseconds 200 }
+    # Its text box, for the focus uti gives back.
+    Click 800 300
+    [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(240, 160)
+    Start-Sleep 1
+    (Start-Uti "uti-paste-second" @()).WaitForExit(10000) | Out-Null
+} {
+    param($uti)
+    Press 0x28 # Down
+    Press 0x0D # Enter
+    Start-Sleep 1
+    Check ([Keys]::VisibleWindows($uti.Id) -eq 0) "uti-paste: Enter picks and hides"
+    Press 0x11, 0x56 # Ctrl+V
+    Start-Sleep 1
+    $text = if (Test-Path $pasted) { Get-Content -Raw -Encoding utf8 $pasted } else { "" }
+    Check ($text -match "日本語のテキスト") "uti-paste: the pick is pasted in the other app: $text"
+    Shot "uti-paste"
+}
+if (-not $textApp.HasExited) { Stop-Process $textApp }
+Remove-Item -ErrorAction SilentlyContinue $pasted
+
+$apps = Select-String -Path (Join-Path $Shots "uti-default.log") -Pattern "^DEBUG apps=(\d+)" | Select-Object -Last 1
+$count = if ($apps) { [int] $apps.Matches[0].Groups[1].Value } else { 0 }
+Check ($count -gt 0) "the Launcher has the Start menu's apps: $count"
 
 Get-ChildItem $Shots -Filter *.log | ForEach-Object {
     Write-Host "== $($_.Name)"
