@@ -193,9 +193,13 @@ impl Desktop for Win32 {
 
     fn raise(&self, window: &gtk::Window) {
         gtk::prelude::GtkWindowExt::present(window);
-        if let Some(hwnd) = window::hwnd(window) {
-            window::activate(hwnd);
-        }
+        // A new window is mapped after this returns: activate once it is.
+        let w = window.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(100), move || {
+            if let Some(hwnd) = window::hwnd(&w) {
+                window::activate(hwnd);
+            }
+        });
     }
 
     fn hidden(&self, _window: &gtk::Window) {
