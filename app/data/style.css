@@ -230,3 +230,8 @@ window.uti-popup.uti-layer {
   border-radius: 15px;
   box-shadow: inset 0 0 0 1px alpha(black, 0.12);
 }
+
+/* Clicks outside the popup (layer shell, catcher.rs). */
+window.uti-catcher {
+  background: transparent;
+}

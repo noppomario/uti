@@ -11,6 +11,7 @@
 //! elsewhere (Sway and other wlroots compositors, COSMIC) the popup opens at
 //! the center of the active monitor.
 
+mod catcher;
 mod clipboard;
 mod hyprland;
 mod kwin;
@@ -71,8 +72,8 @@ pub fn current_desktop() -> String {
 /// KWin keeps an on-demand surface focused until a click elsewhere, which
 /// hides the popup as on GNOME. Sway (1.11) drops an on-demand surface's
 /// focus whenever it rearranges layers, so elsewhere the unpinned popup
-/// holds the keyboard exclusively (Escape, a pick or double Ctrl hide it),
-/// and a pinned one lets other windows type.
+/// holds the keyboard exclusively (clicks outside go to `catcher.rs`), and a
+/// pinned one lets other windows type.
 fn keyboard_when_shown(kwin: bool, pinned: bool) -> KeyboardMode {
     if kwin || pinned {
         KeyboardMode::OnDemand
@@ -90,6 +91,8 @@ pub struct Wayland {
     /// Whether KWin runs the session.
     kwin: bool,
     pinned: Rc<Cell<bool>>,
+    /// Reports clicks outside the unpinned popup (not on KWin).
+    catcher: Option<catcher::Catcher>,
     _tray: Option<tray::Tray>,
     _theme: Option<omarchy::Theme>,
 }
@@ -125,6 +128,10 @@ impl Wayland {
         };
         Self {
             daemon: conn.as_ref().map(|c| Daemon::connect(c, events.clone())),
+            catcher: (!kwin).then(|| {
+                let events = events.clone();
+                catcher::Catcher::new(move || events(DesktopEvent::ShellPressed))
+            }),
             _tray: conn.as_ref().and_then(|c| tray::Tray::start(c, events)),
             locator,
             pointer: Rc::default(),
@@ -215,6 +222,9 @@ impl Desktop for Wayland {
         if !window.is_visible() {
             window.set_keyboard_mode(KeyboardMode::None);
         }
+        if let Some(catcher) = self.catcher.as_ref().filter(|_| !self.pinned.get()) {
+            catcher.show(window);
+        }
         window.present();
         let (w, pointer) = (window.clone(), self.pointer.get());
         let (kwin, pinned) = (self.kwin, self.pinned.clone());
@@ -248,12 +258,23 @@ impl Desktop for Wayland {
         }
     }
 
+    fn hidden(&self, _window: &gtk::Window) {
+        if let Some(catcher) = &self.catcher {
+            catcher.hide();
+        }
+    }
+
     /// The overlay layer is always above other windows; pinning only lets
     /// other windows take the keyboard.
     fn set_above(&self, window: &gtk::Window, above: bool) {
         self.pinned.set(above);
         if window.is_visible() {
             window.set_keyboard_mode(keyboard_when_shown(self.kwin, above));
+            match &self.catcher {
+                Some(catcher) if above => catcher.hide(),
+                Some(catcher) => catcher.show(window),
+                None => {},
+            }
         }
     }
 
