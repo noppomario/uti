@@ -154,7 +154,7 @@ jobs:
   results:
     name: Results by desktop
     needs: [desktop, deb, windows]
-    if: always() && contains(fromJSON('["success","failure"]'), needs.desktop.result)
+    if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), needs.desktop.result) }}
     runs-on: ubuntu-latest
     permissions:
       actions: read

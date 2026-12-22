@@ -66,7 +66,12 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     fi
     echo "== $name"
     cat "$work/$name.txt"
-    grep -q '^FAIL' "$work/$name.txt" && tail -40 "$work/$name/stderr.log"
+    if grep -q '^FAIL' "$work/$name.txt"; then
+      for log in stderr shell uti; do
+        echo "-- $name: $log.log"
+        grep -vE "msg=DebugState|xdg-desktop-portal|dbus-daemon|^$" "$work/$name/$log.log" | tail -60
+      done
+    fi
   done
   exit $status
 fi
@@ -121,7 +126,7 @@ EOF
 
 start_kwin() {
   protocols /usr/share/plasma-wayland-protocols/fake-input.xml
-  XDG_CURRENT_DESKTOP=KDE KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 \
+  XDG_CURRENT_DESKTOP=KDE KWIN_COMPOSE=Q KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 \
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 XDG_CONFIG_HOME="$work/shell" \
     kwin_wayland --virtual --width 1400 --height 900 --no-lockscreen --socket "$display" >"$work/shell.log" 2>&1 &
   shell=$!

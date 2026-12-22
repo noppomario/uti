@@ -44,6 +44,7 @@ $exe = Resolve-Path "$App\uti.exe"
 $data = Join-Path $App "data"
 $failed = $false
 $env:UTI_DEBUG_KEYS = "1" # the app count, checked below
+$env:UTI_DRY_POWER = "1" # a stray Enter must not shut the runner down
 
 function Shot([string] $name) {
     $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
