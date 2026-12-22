@@ -221,8 +221,6 @@ jobs:
           packaging/windows/bundle.ps1 -Gtk $env:GTK -Exe target\release\uti.exe -Out dist -Version $version
       - name: Smoke check and screenshots
         run: tools/windows/smoke.ps1 -App dist\uti -Shots dist\shots
-      - name: Font comparison (temporary)
-        run: tools/windows/fonts.ps1 -App dist\uti -Shots dist\fonts
       - name: Upload the portable zip
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
