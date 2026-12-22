@@ -1,68 +1,181 @@
 #!/usr/bin/env bash
-# End-to-end checks of the GTK app in a headless GNOME Shell on a private
-# session bus: a scenario (gjs) moves the pointer and types through Mutter's
-# RemoteDesktop API and asserts on the app's `debug-state`.
-# Each scenario runs against a fresh app and `fixtures/<scenario>.launcher.json`
-# (else `fixtures/launcher.json`).
-# Usage: tools/e2e/run.sh [scenario.js] (default: every *.js here but the helpers)
-# Env: E2E_SIZE (theme.size, default normal), E2E_LANG (language, default en;
-# scenarios check English texts), E2E_KEEP=1 keeps target/e2e.
+# End-to-end checks of the GTK app in a headless desktop on a private session
+# bus: a scenario (gjs) moves the pointer and types through the compositor and
+# asserts on the app's `debug-state`.
+# Each scenario gets its own desktop, app, output folder and
+# `fixtures/<scenario>.launcher.json` (else `fixtures/launcher.json`); one that
+# fails is run again alone, as a busy machine misses hover delays.
+# Usage: tools/e2e/run.sh [scenario.js..] (default: all for the desktop)
+# Env: E2E_DESKTOP (gnome, kwin, sway; default gnome), E2E_JOBS (scenarios at
+# once, default 1), E2E_OUT (output folder, default target/e2e), E2E_SIZE
+# (theme.size, default normal), E2E_LANG (language, default en; scenarios
+# check English texts).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 here="$root/tools/e2e"
-work="$root/target/e2e"
+work="${E2E_OUT:-$root/target/e2e}"
+desktop="${E2E_DESKTOP:-gnome}"
+case "$desktop" in
+  gnome) needs=(gnome-shell) current=GNOME ;;
+  kwin) needs=(kwin_wayland python3) current=KDE ;;
+  sway) needs=(sway python3 wtype grim) current=sway ;;
+  *) echo "unknown E2E_DESKTOP: $desktop" >&2; exit 1 ;;
+esac
 
 if [[ -z "${E2E_INNER:-}" ]]; then
-  command -v gnome-shell >/dev/null || { echo "gnome-shell is required" >&2; exit 1; }
-  command -v gjs >/dev/null || { echo "gjs is required" >&2; exit 1; }
-  cargo build -p uti
+  for tool in gjs "${needs[@]}"; do
+    command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 1; }
+  done
+  cargo build -p uti --locked
+  scenarios=("$@")
+  if [[ ${#scenarios[@]} -eq 0 ]]; then
+    # The others check uti's own widgets, the same everywhere.
+    scenarios=("$here/basics.js")
+    [[ "$desktop" == gnome ]] && mapfile -t scenarios < <(grep -l "^finish();" "$here"/*.js)
+  fi
   rm -rf "$work"
-  mkdir -p "$work/config/uti" "$work/data"
-  cp -r "$here/fixtures/recently-used.xbel" "$here/fixtures/files.xbel" "$here/fixtures/applications" \
-    "$work/data/"
-  printf '{"theme": {"size": "%s"}, "language": "%s"}\n' "${E2E_SIZE:-normal}" "${E2E_LANG:-en}" \
-    >"$work/config/uti/config.json"
-  # Folders for directory levels: hidden and backup files, a subfolder, and
-  # more files than a level lists.
-  tree="$work/data/tree"
-  mkdir -p "$tree/Docs/Sub" "$tree/Big"
-  touch "$tree/Docs/.hidden" "$tree/Docs/notes~" "$tree/Docs/b.txt" "$tree/Docs/a.pdf" "$tree/Docs/Sub/c.txt"
-  for i in $(seq -w 1 205); do touch "$tree/Big/f$i.txt"; done
-  exec env E2E_INNER=1 dbus-run-session -- "$0" "$@"
+  mkdir -p "$work"
+  # One scenario in a desktop of its own; its checks go to <scenario>.txt.
+  run_one() {
+    local name out
+    name="$(basename "$1" .js)"
+    out="$work/$name"
+    rm -rf "$out"
+    mkdir -p "$out"
+    XDG_RUNTIME_DIR="$(mktemp -d)" E2E_INNER=1 E2E_OUT="$out" dbus-run-session -- "$0" "$1" \
+      >"$work/$name.txt" 2>"$out/stderr.log" || echo "FAIL $name did not pass" >>"$work/$name.txt"
+    ! grep -q '^FAIL' "$work/$name.txt"
+  }
+  status=0
+  for scenario in "${scenarios[@]}"; do
+    while (($(jobs -rp | wc -l) >= ${E2E_JOBS:-1})); do wait -n || true; done
+    run_one "$(realpath "$scenario")" &
+  done
+  wait
+  for scenario in "${scenarios[@]}"; do
+    name="$(basename "$scenario" .js)"
+    if grep -q '^FAIL' "$work/$name.txt"; then
+      mv "$work/$name.txt" "$work/$name/first-try.log"
+      sed 's/^/first try: /' "$work/$name/first-try.log"
+      run_one "$(realpath "$scenario")" || status=1
+    fi
+    echo "== $name"
+    cat "$work/$name.txt"
+    grep -E "JS ERROR|did not start" -A8 "$work/$name/stderr.log" || true
+  done
+  exit $status
 fi
+
+scenario="$1"
+name="$(basename "$scenario" .js)"
+mkdir -p "$work/config/uti" "$work/data"
+cp -r "$here/fixtures/recently-used.xbel" "$here/fixtures/files.xbel" "$here/fixtures/applications" \
+  "$work/data/"
+printf '{"theme": {"size": "%s"}, "language": "%s"}\n' "${E2E_SIZE:-normal}" "${E2E_LANG:-en}" \
+  >"$work/config/uti/config.json"
+# Folders for directory levels: hidden and backup files, a subfolder, and
+# more files than a level lists.
+tree="$work/data/tree"
+mkdir -p "$tree/Docs/Sub" "$tree/Big"
+touch "$tree/Docs/.hidden" "$tree/Docs/notes~" "$tree/Docs/b.txt" "$tree/Docs/a.pdf" "$tree/Docs/Sub/c.txt"
+for i in $(seq -w 1 205); do touch "$tree/Big/f$i.txt"; done
 
 display=wayland-uti-e2e
-gnome-shell --headless --wayland --virtual-monitor 1400x900 --wayland-display="$display" \
-  >"$work/shell.log" 2>&1 &
-shell=$!
-trap 'kill "${app:-}" "$shell" 2>/dev/null || true' EXIT
-for _ in $(seq 60); do
-  [[ -S "$XDG_RUNTIME_DIR/$display" ]] && break
-  sleep 0.5
-done
-sleep 3
+start_gnome() {
+  # The Shell gets its own settings and only uti for GNOME, whatever the user has.
+  shell_home="$work/shell"
+  extension="$shell_home/data/gnome-shell/extensions/uti@noppomario.github.io"
+  mkdir -p "$extension" "$shell_home/config/glib-2.0/settings"
+  cp -r "$root/gnome-extension/"{extension.js,metadata.json,schemas} "$extension/"
+  glib-compile-schemas "$extension/schemas"
+  cat >"$shell_home/config/glib-2.0/settings/keyfile" <<'EOF'
+[org/gnome/shell]
+enabled-extensions=['uti@noppomario.github.io']
+welcome-dialog-last-shown-version='999'
+[org/gnome/desktop/notifications]
+show-banners=false
+EOF
 
-scenarios=("$@")
-if [[ ${#scenarios[@]} -eq 0 ]]; then
-  mapfile -t scenarios < <(find "$here" -maxdepth 1 -name '*.js' ! -name lib.js ! -name drag-source.js | sort)
-fi
-status=0
-for scenario in "${scenarios[@]}"; do
-  name="$(basename "$scenario" .js)"
-  echo "== $name"
-  # A fresh app, launcher.json and snippets.json per scenario: no tab, pin,
-  # search or edit carries over.
-  fixture="$here/fixtures/$name.launcher.json"
-  [[ -f "$fixture" ]] || fixture="$here/fixtures/launcher.json"
-  sed "s|@DATA@|$work/data|g" "$fixture" >"$work/config/uti/launcher.json"
-  cp "$here/fixtures/snippets.json" "$work/config/uti/"
-  WAYLAND_DISPLAY=$display GDK_BACKEND=wayland GTK_A11Y=none UTI_DEV_SANDBOX=1 UTI_DEBUG_KEYS=1 \
-    UTI_DRY_POWER=1 UTI_DRY_OPEN=1 UTI_DEBUG_SNAPSHOT="$work/last.png" XDG_CONFIG_HOME="$work/config" \
-    XDG_DATA_HOME="$work/data" "$root/target/debug/uti" --minimized >"$work/$name.log" 2>&1 &
-  app=$!
-  E2E_WORK="$work" E2E_DISPLAY=$display E2E_LOG="$work/$name.log" gjs -m "$scenario" || status=1
-  kill "$app"
-  wait "$app" || true
-done
-exit $status
+  # The Shell does not start without a system bus (containers have none).
+  if [[ ! -S /run/dbus/system_bus_socket ]]; then
+    { read -r DBUS_SYSTEM_BUS_ADDRESS && read -r system_bus; } \
+      < <(dbus-daemon --session --fork --print-address=1 --print-pid=1)
+    export DBUS_SYSTEM_BUS_ADDRESS
+  fi
+  XDG_CONFIG_HOME="$shell_home/config" XDG_DATA_HOME="$shell_home/data" GSETTINGS_BACKEND=keyfile \
+    gnome-shell --headless --wayland --unsafe-mode --virtual-monitor 1400x900 --wayland-display="$display" \
+    >"$work/shell.log" 2>&1 &
+  shell=$!
+  wait_for_display
+  sleep 3
+  # The Shell starts in the overview.
+  gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell -m org.freedesktop.DBus.Properties.Set \
+    org.gnome.Shell OverviewActive '<false>' >/dev/null
+  sleep 1
+}
+
+start_kwin() {
+  protocols /usr/share/plasma-wayland-protocols/fake-input.xml
+  XDG_CURRENT_DESKTOP=KDE KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 XDG_CONFIG_HOME="$work/shell" \
+    kwin_wayland --virtual --width 1400 --height 900 --no-lockscreen --socket "$display" >"$work/shell.log" 2>&1 &
+  shell=$!
+  wait_for_display
+  sleep 2
+}
+
+start_sway() {
+  protocols "$here/protocols/wlr-virtual-pointer-unstable-v1.xml"
+  # A virtual keyboard that stays: wtype's own come and go with each call.
+  cat >"$work/sway.conf" <<EOF
+output HEADLESS-1 resolution 1400x900
+default_border none
+exec wtype -s 100000000
+EOF
+  export SWAYSOCK="$work/sway.sock"
+  WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman XDG_CURRENT_DESKTOP=sway \
+    sway -c "$work/sway.conf" >"$work/shell.log" 2>&1 &
+  shell=$!
+  # Sway names its own socket.
+  for _ in $(seq 60); do
+    display="$(cd "$XDG_RUNTIME_DIR" && find . -name 'wayland-*' ! -name '*.lock' -printf '%f')"
+    [[ -n "$display" ]] && break
+    sleep 0.5
+  done
+  sleep 2
+}
+
+# Python modules of protocol $1 for wayland-input.py.
+protocols() {
+  export E2E_PROTOCOLS="$work/protocols"
+  python3 -m pywayland.scanner -i /usr/share/wayland/wayland.xml "$1" -o "$E2E_PROTOCOLS" 2>"$work/scanner.log"
+}
+
+wait_for_display() {
+  for _ in $(seq 60); do
+    [[ -S "$XDG_RUNTIME_DIR/$display" ]] && return
+    sleep 0.5
+  done
+  echo "the compositor did not start:" >&2
+  tail -20 "$work/shell.log" >&2
+  exit 1
+}
+
+app='' shell='' system_bus=''
+trap 'kill $app $shell $system_bus 2>/dev/null || true' EXIT
+case "$desktop" in
+  gnome) start_gnome ;;
+  kwin) start_kwin ;;
+  sway) start_sway ;;
+esac
+export WAYLAND_DISPLAY="$display"
+
+fixture="$here/fixtures/$name.launcher.json"
+[[ -f "$fixture" ]] || fixture="$here/fixtures/launcher.json"
+sed "s|@DATA@|$work/data|g" "$fixture" >"$work/config/uti/launcher.json"
+cp "$here/fixtures/snippets.json" "$work/config/uti/"
+XDG_CURRENT_DESKTOP=$current GDK_BACKEND=wayland GTK_A11Y=none UTI_DEV_SANDBOX=1 UTI_DEBUG_KEYS=1 \
+  UTI_DRY_POWER=1 UTI_DRY_OPEN=1 UTI_DEBUG_SNAPSHOT="$work/last.png" XDG_CONFIG_HOME="$work/config" \
+  XDG_DATA_HOME="$work/data" "$root/target/debug/uti" --minimized >"$work/uti.log" 2>&1 &
+app=$!
+E2E_DESKTOP=$desktop E2E_WORK="$work" E2E_DISPLAY=$display E2E_LOG="$work/uti.log" gjs -m "$scenario"

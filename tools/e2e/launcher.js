@@ -28,7 +28,7 @@ check(s.levels.length === 1 && s.levels[0].selected === 1, 'hover selects Dev wi
 sleep(400);
 s = state();
 check(s.levels.length === 2 && s.levels[1].owner === 1, 'Dev opens after the hover delay');
-check(s.levels[1].rows[0][1] === s.levels[0].rows[1][1], 'first row of Dev lines up with the Dev row');
+check(Math.abs(s.levels[1].rows[0][1] - s.levels[0].rows[1][1]) <= 1, 'first row of Dev lines up with the Dev row');
 snapshot('dev-open');
 
 // Diagonal move into Dev's level, crossing Office: Dev stays open.

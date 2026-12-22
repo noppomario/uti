@@ -100,13 +100,21 @@ gdbus call --session -d io.github.noppomario.uti -o /io/github/noppomario/uti \
   -m org.freedesktop.Application.ActivateAction debug-key '[<"right">]' '{}'
 ```
 
-`just e2e` drives the app in a headless GNOME Shell (private bus, fixtures from
-`tools/e2e/fixtures`): scenarios in `tools/e2e/*.js` move the pointer and type through
-Mutter's RemoteDesktop API and assert on the app's `debug-state` (Launcher levels and row
-positions). Each scenario gets a fresh app and `fixtures/<scenario>.launcher.json` if present;
-power actions and opened files and links only log (`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from
-other apps come from `drag-source.js`, a second GTK app. `E2E_SIZE=minimal just e2e` repeats
-them per `theme.size`; snapshots land in `target/e2e/`. Needs `gnome-shell` and `gjs`; not run in CI.
+`just e2e` drives the app in a headless desktop (private bus, fixtures from
+`tools/e2e/fixtures`): scenarios in `tools/e2e/*.js` move the pointer and type through the
+compositor and assert on the app's `debug-state` (Launcher levels and row positions).
+`basics.js` covers what uti is for against another app (`text-app.js`): opening at the pointer,
+recording copies, pasting picks, hiding on outside clicks, listing apps. Each scenario gets a
+desktop and app of its own and `fixtures/<scenario>.launcher.json` if present; double Ctrl is
+the daemon's signal, sent by the scenario; power actions and opened files and links only log
+(`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from other apps come from `drag-source.js`.
+
+`E2E_DESKTOP` picks the desktop: `gnome` (default, all scenarios, with the extension from this
+tree), `kwin` or `sway` (`basics.js` by default). Needs `gjs` and `gnome-shell`; `kwin_wayland`,
+`python3-pywayland` and `plasma-wayland-protocols`; or `sway`, `wtype`, `grim` and
+`python3-pywayland`. `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses another
+`theme.size`. Results, logs and screenshots land in `target/e2e/` (KWin: uti alone, its virtual
+output renders nothing without a GPU).
 
 `debug-key` skips GTK's key handling, so check these by hand after UI changes, in every
 `theme.size` (Settings > Window Size applies it live):
@@ -173,6 +181,8 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | Job | Runs |
 | --- | --- |
 | Rust lint and test | `fedora:44`, `just lint-rust test` |
+| Desktop (gnome, kwin, sway) | `tools/e2e/run.sh` in `fedora:44` (only `gnome` on extension changes) |
+| Results by desktop | table of the desktop and Windows checks: run summary and one PR comment |
 | Dependency audit | `just deny` (cargo-deny; also weekly) |
 | Docs, workflow and shell lint | `just lint-md lint-gha lint-sh` |
 | Extension lint | `just lint-ext` (on `gnome-extension/` changes) |

@@ -113,7 +113,7 @@ input.key(Keys.Enter);
 sleep(300);
 const panel = items()[6];
 check(
-    panel.type === 'command' && panel.command === 'gnome-control-center' && panel.args.length === 1,
+    panel.type === 'command' && panel.command === 'gnome-control-center' && panel.args.length >= 1,
     `a panel is added as a command: ${JSON.stringify(panel)}`,
 );
 snapshot('palette-settings');

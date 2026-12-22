@@ -1,5 +1,6 @@
-// Helpers for e2e scenarios: input through Mutter's RemoteDesktop API, the
-// app's GActions, and assertions on its `debug-state` JSON.
+// Helpers for e2e scenarios: input through the compositor (Mutter's
+// RemoteDesktop API, or `wayland-input.py` and wtype), the app's
+// GActions, and assertions on its `debug-state` JSON.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -7,11 +8,17 @@ import System from 'system';
 
 const RD = 'org.gnome.Mutter.RemoteDesktop';
 const APP = 'io.github.noppomario.uti';
+const DAEMON = 'io.github.noppomario.uti.Daemon';
 const APP_PATH = '/io/github/noppomario/uti';
 const BTN_LEFT = 0x110;
 const BTN_RIGHT = 0x111;
 /** Size of the virtual monitor (`run.sh`). */
 const MONITOR = [1400, 900];
+
+/** The compositor under test: gnome, kwin, sway or hyprland (`run.sh`). */
+export const DESKTOP = GLib.getenv('E2E_DESKTOP') ?? 'gnome';
+/** Whether the popup opens at the pointer here, or centered. */
+export const AT_POINTER = DESKTOP !== 'sway';
 
 export const Keys = {
     Up: 0xff52,
@@ -62,8 +69,8 @@ export function waitFor(fn, ms = 5000) {
     return false;
 }
 
-/** Virtual pointer and keyboard. Coordinates are global (monitor) pixels. */
-export class Input {
+/** Input through Mutter's RemoteDesktop API. */
+class MutterBackend {
     constructor() {
         const [session] = call(RD, '/org/gnome/Mutter/RemoteDesktop', RD, 'CreateSession', null, '(o)')
             .deepUnpack();
@@ -79,15 +86,113 @@ export class Input {
                 this._rd('NotifyPointerMotionRelative', new GLib.Variant('(dd)', [0, d]));
             }
         }
-        [this.x, this.y] = [MONITOR[0] - 1, MONITOR[1] - 1];
     }
 
     _rd(method, params = null) {
         call(RD, this.session, `${RD}.Session`, method, params);
     }
 
+    move(x, y, x0, y0) {
+        this._rd('NotifyPointerMotionRelative', new GLib.Variant('(dd)', [x - x0, y - y0]));
+    }
+
+    button(code, down) {
+        this._rd('NotifyPointerButton', new GLib.Variant('(ib)', [code, down]));
+    }
+
+    keys(keysyms) {
+        for (const k of keysyms) this._rd('NotifyKeyboardKeysym', new GLib.Variant('(ub)', [k, true]));
+        for (const k of keysyms.toReversed()) this._rd('NotifyKeyboardKeysym', new GLib.Variant('(ub)', [k, false]));
+    }
+}
+
+/** evdev codes of the keysyms scenarios use (US layout). */
+const EVDEV = {
+    0xff52: 103, 0xff54: 108, 0xff51: 105, 0xff53: 106, 0xff0d: 28, 0xff1b: 1, 0xff09: 15,
+    0xff08: 14, 0xffff: 111, 0xffbf: 60, 0xff67: 127, 0xffe3: 29, 0x20: 57,
+};
+for (const [first, row] of [[2, '1234567890'], [16, 'qwertyuiop'], [30, 'asdfghjkl'], [44, 'zxcvbnm']])
+    [...row].forEach((ch, i) => { EVDEV[ch.codePointAt(0)] = first + i; });
+
+/** Input through `wayland-input.py`. */
+class WaylandBackend {
+    constructor() {
+        const helper = GLib.build_filenamev([here(), 'wayland-input.py']);
+        this.process = Gio.Subprocess.new(
+            ['python3', helper, GLib.getenv('E2E_PROTOCOLS'), ...MONITOR.map(String)],
+            Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE,
+        );
+        this.stdin = this.process.get_stdin_pipe();
+        this.stdout = Gio.DataInputStream.new(this.process.get_stdout_pipe());
+        this._answer();
+    }
+
+    _answer() {
+        const [line] = this.stdout.read_line_utf8(null);
+        if (line !== 'ok') throw new Error(`wayland-input.py: ${line}`);
+    }
+
+    _send(...words) {
+        this.stdin.write_all(new TextEncoder().encode(`${words.join(' ')}\n`), null);
+        this._answer();
+    }
+
+    move(x, y) {
+        this._send('move', x, y);
+    }
+
+    button(code, down) {
+        this._send('button', code, down ? 1 : 0);
+    }
+
+    keys(keysyms) {
+        for (const k of keysyms) this._send('key', EVDEV[k], 1);
+        for (const k of keysyms.toReversed()) this._send('key', EVDEV[k], 0);
+    }
+}
+
+/** wtype's names of the keysyms scenarios use. */
+const WTYPE = {
+    0xff52: 'Up', 0xff54: 'Down', 0xff51: 'Left', 0xff53: 'Right', 0xff0d: 'Return', 0xff1b: 'Escape',
+    0xff09: 'Tab', 0xff08: 'BackSpace', 0xffff: 'Delete', 0xffbf: 'F2', 0xff67: 'Menu', 0x20: 'space',
+};
+
+/** Pointer through `wayland-input.py`, keyboard through wtype (wlroots, Hyprland). */
+class WlrootsBackend extends WaylandBackend {
+    keys(keysyms) {
+        const mods = keysyms.filter(k => k === Keys.Control);
+        const rest = keysyms.filter(k => k !== Keys.Control);
+        run(
+            'wtype',
+            ...mods.flatMap(() => ['-M', 'ctrl']),
+            ...rest.flatMap(k => ['-k', WTYPE[k] ?? String.fromCodePoint(k)]),
+            ...mods.flatMap(() => ['-m', 'ctrl']),
+        );
+    }
+}
+
+/** Runs a command to its end; throws if it fails. Returns its output. */
+function run(...argv) {
+    const [, out, err, status] = GLib.spawn_sync(null, argv, null, GLib.SpawnFlags.SEARCH_PATH, null);
+    if (status !== 0) throw new Error(`${argv.join(' ')}: ${new TextDecoder().decode(err)}`);
+    return new TextDecoder().decode(out);
+}
+
+/** Folder of these scripts. */
+function here() {
+    return GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
+}
+
+/** Virtual pointer and keyboard. Coordinates are global (monitor) pixels. */
+export class Input {
+    constructor() {
+        this.backend = new {gnome: MutterBackend, kwin: WaylandBackend, sway: WlrootsBackend, hyprland: WlrootsBackend}[DESKTOP]();
+        [this.x, this.y] = [MONITOR[0] - 1, MONITOR[1] - 1];
+        if (DESKTOP !== 'gnome') this.backend.move(this.x, this.y);
+    }
+
     _move(x, y) {
-        this._rd('NotifyPointerMotionRelative', new GLib.Variant('(dd)', [x - this.x, y - this.y]));
+        this.backend.move(x, y, this.x, this.y);
         this.x = x;
         this.y = y;
     }
@@ -109,14 +214,14 @@ export class Input {
     }
 
     click() {
-        this._rd('NotifyPointerButton', new GLib.Variant('(ib)', [BTN_LEFT, true]));
-        this._rd('NotifyPointerButton', new GLib.Variant('(ib)', [BTN_LEFT, false]));
+        this.backend.button(BTN_LEFT, true);
+        this.backend.button(BTN_LEFT, false);
         sleep(100);
     }
 
     /** Presses (`down`) or releases the left button. */
     button(down) {
-        this._rd('NotifyPointerButton', new GLib.Variant('(ib)', [BTN_LEFT, down]));
+        this.backend.button(BTN_LEFT, down);
         sleep(50);
     }
 
@@ -137,21 +242,18 @@ export class Input {
     }
 
     rightClick() {
-        this._rd('NotifyPointerButton', new GLib.Variant('(ib)', [BTN_RIGHT, true]));
-        this._rd('NotifyPointerButton', new GLib.Variant('(ib)', [BTN_RIGHT, false]));
+        this.backend.button(BTN_RIGHT, true);
+        this.backend.button(BTN_RIGHT, false);
         sleep(300);
     }
 
     key(keysym) {
-        this._rd('NotifyKeyboardKeysym', new GLib.Variant('(ub)', [keysym, true]));
-        this._rd('NotifyKeyboardKeysym', new GLib.Variant('(ub)', [keysym, false]));
-        sleep(120);
+        this.chord(keysym);
     }
 
     /** Presses `keys` together (`Keys.Control, Keys.Enter`). */
     chord(...keys) {
-        for (const k of keys) this._rd('NotifyKeyboardKeysym', new GLib.Variant('(ub)', [k, true]));
-        for (const k of keys.reverse()) this._rd('NotifyKeyboardKeysym', new GLib.Variant('(ub)', [k, false]));
+        this.backend.keys(keys);
         sleep(120);
     }
 
@@ -184,6 +286,87 @@ export function state() {
         return ok;
     }, 2000);
     return JSON.parse(text);
+}
+
+/** uti-daemon's side of the bus: scenarios announce its triggers. */
+export class Triggers {
+    constructor() {
+        Gio.bus_own_name_on_connection(Gio.DBus.session, DAEMON, Gio.BusNameOwnerFlags.NONE, null, null);
+        sleep(300);
+    }
+
+    _emit(signal) {
+        Gio.DBus.session.emit_signal(null, '/io/github/noppomario/uti/Daemon', `${DAEMON}1`, signal, null);
+        Gio.DBus.session.flush_sync(null);
+        sleep(100);
+    }
+
+    doubleCtrl() {
+        this._emit('Triggered');
+    }
+}
+
+/** Runs `js` in the Shell (GNOME; `--unsafe-mode`); its JSON result. */
+function shellEval(js) {
+    const [ok, result] = call(
+        'org.gnome.Shell',
+        '/org/gnome/Shell',
+        'org.gnome.Shell',
+        'Eval',
+        new GLib.Variant('(s)', [js]),
+        '(bs)',
+    ).deepUnpack();
+    if (!ok) throw new Error(`Eval: ${result}`);
+    return JSON.parse(result);
+}
+
+/**
+ * Top-left of the shown popup: asked from the Shell on GNOME; elsewhere (no
+ * one lists layer surfaces) where uti should have put it, `pointer` or the
+ * center. Clicks on rows then tell whether it is there.
+ */
+export function popupOrigin(pointer) {
+    if (DESKTOP === 'gnome')
+        return shellEval(
+            `(() => { const w = global.get_window_actors().map(a => a.meta_window).find(w => w.title === 'uti');
+            const r = w?.get_frame_rect(); return r ? [r.x, r.y] : []; })()`,
+        );
+    if (AT_POINTER) return pointer;
+    return MONITOR.map((size, i) => Math.round((size - state().size[i]) / 2));
+}
+
+/** Saves the whole screen to <name>.png, where the compositor can. */
+export function screenshot(name) {
+    const path = `${work}/${name}.png`;
+    if (DESKTOP === 'gnome') {
+        const iface = 'org.gnome.Shell.Screenshot';
+        call(iface, '/org/gnome/Shell/Screenshot', iface, 'Screenshot', new GLib.Variant('(bbs)', [true, false, path]));
+    } else if (DESKTOP !== 'kwin') {
+        run('grim', '-c', path);
+    } else {
+        // KWin's virtual output renders nothing without a GPU: uti alone.
+        snapshot(name);
+    }
+}
+
+/** Starts `text-app.js`: {text(): its field's text, stop()}. */
+export function startTextApp() {
+    const out = `${work}/text-app.json`;
+    GLib.unlink(out);
+    const app = spawnApp('text-app.js', [out], `${work}/text-app.log`);
+    return {
+        text: () => JSON.parse(new TextDecoder().decode(GLib.file_get_contents(out)[1])),
+        stop: app.stop,
+    };
+}
+
+/** Starts another GTK app of this folder, its output in `log`. */
+function spawnApp(script, args, log) {
+    const env = GLib.get_environ().concat([`WAYLAND_DISPLAY=${GLib.getenv('E2E_DISPLAY')}`, 'GDK_BACKEND=wayland', 'GTK_A11Y=none']);
+    const path = GLib.build_filenamev([here(), script]);
+    const argv = ['sh', '-c', 'log=$1; shift; exec gjs -m "$0" "$@" >"$log" 2>&1', path, log, ...args];
+    const [, pid] = GLib.spawn_async(null, argv, env, GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.DO_NOT_REAP_CHILD, null);
+    return {stop: () => GLib.spawn_command_line_sync(`kill ${pid}`)};
 }
 
 /** Center of row `index` of level `depth`, in global pixels. */
@@ -227,11 +410,7 @@ export function startDragSource(input, items) {
     const probe = `${work}/probe.json`;
     const out = `${work}/drag-source.log`;
     GLib.unlink(probe);
-    const [lib] = GLib.filename_from_uri(import.meta.url);
-    const script = GLib.build_filenamev([GLib.path_get_dirname(lib), 'drag-source.js']);
-    const env = GLib.get_environ().concat([`WAYLAND_DISPLAY=${GLib.getenv('E2E_DISPLAY')}`, 'GDK_BACKEND=wayland', 'GTK_A11Y=none']);
-    const argv = ['sh', '-c', 'exec gjs -m "$0" "$1" "$2" >"$3" 2>&1', script, JSON.stringify(items), probe, out];
-    const [, pid] = GLib.spawn_async(null, argv, env, GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.DO_NOT_REAP_CHILD, null);
+    const app = spawnApp('drag-source.js', [JSON.stringify(items), probe], out);
     sleep(2000);
     let origin = null;
     for (let y = 60; y < MONITOR[1] && !origin; y += 40) {
@@ -249,7 +428,7 @@ export function startDragSource(input, items) {
         origin,
         row: i => [origin[0] + 130, origin[1] + 24 + 48 * i],
         log: () => new TextDecoder().decode(GLib.file_get_contents(out)[1]),
-        stop: () => GLib.spawn_command_line_sync(`kill ${pid}`),
+        stop: app.stop,
     };
 }
 
