@@ -16,6 +16,7 @@ mod clipboard;
 mod hyprland;
 mod kwin;
 mod omarchy;
+mod resize;
 mod tray;
 
 use std::cell::Cell;
@@ -268,6 +269,7 @@ impl Desktop for Wayland {
         // Other surfaces' exclusive zones (panels) would shift the margins.
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::OnDemand);
+        resize::watch(window);
     }
 
     fn position_at_pointer(&self, ready: Box<dyn FnOnce()>) {

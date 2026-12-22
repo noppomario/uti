@@ -223,7 +223,8 @@ winget install noppomario.uti
       popup, pinning it while open: drag items onto the Launcher, or pick a category with
       **←/→** and add the selected item before the row with **Enter**
     - While pinned, drag the window's edges to resize it. Each `theme.size` keeps its own
-      size; Settings > Appearance resets the current one
+      size; Settings > Appearance resets the current one. Outside GNOME and Windows, only the
+      right and bottom edges can be dragged
     - **Note**: Always-on-top requires the "uti for GNOME" extension on GNOME/Wayland. Without the extension, only auto-hide is disabled. On KDE Plasma the popup is always on top.
 
 ### Panel Menu (GNOME)
