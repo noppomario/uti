@@ -11,7 +11,7 @@ case "$ID" in
   fedora)
     case "$desktop" in
       gnome) packages=(gnome-shell gnome-control-center) ;;
-      kwin) packages=(kwin-wayland python3-pywayland plasma-wayland-protocols-devel) ;;
+      kwin) packages=(kwin-wayland libglvnd-gles python3-pywayland plasma-wayland-protocols-devel) ;;
       sway) packages=(sway wtype grim python3-pywayland) ;;
       *) echo "no packages for $desktop on Fedora" >&2; exit 1 ;;
     esac
