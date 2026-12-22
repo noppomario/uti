@@ -603,6 +603,7 @@ fn panel(
         .child(&body)
         .build();
     popover.set_offset(-crate::ui::CASCADE_OVERLAP, 0);
+    crate::desktop::keep_popover_above(&popover);
     popover.set_parent(parent);
 
     let e = on_event.clone();
