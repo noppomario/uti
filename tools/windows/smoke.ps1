@@ -151,7 +151,7 @@ Run "uti-default" "" {
         [Keys]::keybd_event($vk, 0, 0, [UIntPtr]::Zero); [Keys]::keybd_event($vk, 0, 2, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 300
     }
-    foreach ($i in 1..6) { Key 0x26 }  # Up to "Applications"
+    foreach ($i in 1..5) { Key 0x26 }  # Up from "Power Off" to "Applications"
     Key 0x27                            # Right opens it
     Start-Sleep 2
     Shot "uti-default-launcher-apps"
