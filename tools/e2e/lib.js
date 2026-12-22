@@ -114,6 +114,14 @@ const EVDEV = {
 };
 for (const [first, row] of [[2, '1234567890'], [16, 'qwertyuiop'], [30, 'asdfghjkl'], [44, 'zxcvbnm']])
     [...row].forEach((ch, i) => { EVDEV[ch.codePointAt(0)] = first + i; });
+[[12, '-='], [26, '[]'], [39, ";'`"], [43, '\\'], [51, ',./']].forEach(([first, row]) =>
+    [...row].forEach((ch, i) => { EVDEV[ch.codePointAt(0)] = first + i; }));
+/** Characters typed with Shift: the key each is on. */
+const SHIFTED = Object.fromEntries([
+    ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(ch => [ch, ch.toLowerCase()]),
+    ...[...'!@#$%^&*()_+{}:"~|<>?'].map((ch, i) => [ch, "1234567890-=[];'`\\,./"[i]]),
+]);
+const SHIFT = 42;
 
 /** A Python helper of this folder that answers each line with "ok". */
 class Helper {
@@ -158,8 +166,14 @@ class WaylandBackend {
     }
 
     keys(keysyms) {
-        for (const k of keysyms) this._send('key', EVDEV[k], 1);
-        for (const k of keysyms.toReversed()) this._send('key', EVDEV[k], 0);
+        const codes = keysyms.flatMap(k => {
+            const plain = k < 0x7f && SHIFTED[String.fromCodePoint(k)];
+            const code = EVDEV[plain ? plain.codePointAt(0) : k];
+            if (!code) throw new Error(`no key for keysym ${k}`);
+            return plain ? [SHIFT, code] : [code];
+        });
+        for (const code of codes) this._send('key', code, 1);
+        for (const code of codes.toReversed()) this._send('key', code, 0);
     }
 }
 
@@ -177,7 +191,8 @@ class WlrootsBackend extends WaylandBackend {
         run(
             'wtype',
             ...mods.flatMap(() => ['-M', 'ctrl']),
-            ...rest.flatMap(k => ['-k', WTYPE[k] ?? String.fromCodePoint(k)]),
+            // Its named keys ignore case.
+            ...rest.flatMap(k => (WTYPE[k] || mods.length ? ['-k', WTYPE[k] ?? String.fromCodePoint(k)] : [String.fromCodePoint(k)])),
             ...mods.flatMap(() => ['-m', 'ctrl']),
         );
     }
@@ -434,7 +449,8 @@ export function log() {
 
 /**
  * Shows the popup with its top-left at `origin`, gives it keyboard focus and
- * switches to the Launcher tab; returns the state.
+ * switches to the Launcher tab; returns the state. Where the popup opens
+ * centered, `origin` becomes its place there.
  */
 export function showLauncher(input, origin) {
     action('hide');
@@ -443,6 +459,7 @@ export function showLauncher(input, origin) {
     action('show');
     waitFor(() => state().visible);
     sleep(600);
+    if (!AT_POINTER) origin.splice(0, 2, ...popupOrigin(origin));
     // A shown window may not get keyboard focus here: click its header.
     input.moveTo(origin[0] + 190, origin[1] + 12);
     input.click();

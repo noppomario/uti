@@ -109,8 +109,8 @@ desktop and app of its own and `fixtures/<scenario>.launcher.json` if present; d
 the daemon's signal, sent by the scenario; power actions and opened files and links only log
 (`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from other apps come from `drag-source.js`.
 
-`E2E_DESKTOP` picks the desktop: `gnome` (default, all scenarios, with the extension from this
-tree), `kwin`, `sway` or `hyprland` (`basics.js` by default; Hyprland needs a DRM device).
+`E2E_DESKTOP` picks the desktop: `gnome` (default, with the extension from this
+tree), `kwin`, `sway` or `hyprland` (needs a DRM device).
 `tools/e2e/setup.sh DESKTOP` lists the packages and installs them in a container. `E2E_BIN` checks
 an installed `uti`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending
 its signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses another
@@ -182,7 +182,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | Job | Runs |
 | --- | --- |
 | Rust lint and test | `fedora:44`, `just lint-rust test` |
-| Desktop (gnome, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:44`, Hyprland in Arch (`gnome` in two halves; only `gnome` on extension changes) |
+| Desktop (gnome, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:44`, Hyprland in Arch (each in two halves; only `gnome` on extension changes) |
 | Results by desktop | table of the desktop, Ubuntu and Windows checks: run summary and one PR comment |
 | Dependency audit | `just deny` (cargo-deny; also weekly) |
 | Docs, workflow and shell lint | `just lint-md lint-gha lint-sh` |

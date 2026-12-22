@@ -40,9 +40,9 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          # GNOME has the most scenarios: two jobs share them.
-          gnome='{"desktop":"gnome","shard":"1"},{"desktop":"gnome","shard":"2"}'
-          all="[$gnome,{\"desktop\":\"kwin\"},{\"desktop\":\"sway\"},{\"desktop\":\"hyprland\"}]"
+          # Two jobs per desktop share the scenarios.
+          matrix() { jq -cn '[$ARGS.positional[] as $d | "1", "2" | {desktop: $d, shard: .}]' --args "$@"; }
+          all=$(matrix gnome kwin sway hyprland)
           # Pushes to main and manual runs check everything.
           if [ "$EVENT" != pull_request ]; then
             printf '%s\n' rust=true extension=true package=true windows=true aur=true \
@@ -56,7 +56,7 @@ jobs:
           if [ "$(match '^(app|core|tools/e2e)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')" = true ]; then
             desktops="$all"
           elif [ "$(match '^gnome-extension/')" = true ]; then
-            desktops="[$gnome]"
+            desktops=$(matrix gnome)
           else
             desktops='[]'
           fi

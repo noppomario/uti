@@ -5,7 +5,7 @@
 # Each scenario gets its own desktop, app, output folder and
 # `fixtures/<scenario>.launcher.json` (else `fixtures/launcher.json`); one that
 # fails is run again alone, as a busy machine misses hover delays.
-# Usage: tools/e2e/run.sh [scenario.js..] (default: all for the desktop)
+# Usage: tools/e2e/run.sh [scenario.js..] (default: all)
 # Env: E2E_DESKTOP (gnome, kwin, sway, hyprland; default gnome), E2E_JOBS
 # (scenarios at once, default 1), E2E_SHARD (I/N: only every Nth scenario,
 # from the Ith), E2E_OUT (output folder, default target/e2e), E2E_SIZE
@@ -34,9 +34,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   [[ -n "${E2E_BIN:-}" ]] || cargo build -p uti --locked
   scenarios=("$@")
   if [[ ${#scenarios[@]} -eq 0 ]]; then
-    # The others check uti's own widgets, the same everywhere.
-    scenarios=("$here/basics.js")
-    [[ "$desktop" == gnome ]] && mapfile -t scenarios < <(grep -l "^finish();" "$here"/*.js)
+    mapfile -t scenarios < <(grep -l "^finish();" "$here"/*.js)
   fi
   if [[ -n "${E2E_SHARD:-}" ]]; then
     mine=()

@@ -2,7 +2,7 @@
 // reset (ADR-044).
 
 import GLib from 'gi://GLib';
-import {action, check, finish, Input, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {action, check, DESKTOP, finish, Input, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
 
 // Below the Shell's notifications, with room to grow.
 const ORIGIN = [20, 100];
@@ -17,8 +17,10 @@ function saved() {
 /** Drags the bottom-right corner by (dx, dy); returns the new size. */
 function dragCorner(dx, dy) {
     const [w, h] = state().size;
-    input.moveTo(ORIGIN[0] + w + 2, ORIGIN[1] + h + 2);
-    input.drag(ORIGIN[0] + w + 2 + dx, ORIGIN[1] + h + 2 + dy);
+    // GTK's own resize edges are outside the window, a layer surface's inside.
+    const edge = DESKTOP === 'gnome' ? 2 : -3;
+    input.moveTo(ORIGIN[0] + w + edge, ORIGIN[1] + h + edge);
+    input.drag(ORIGIN[0] + w + edge + dx, ORIGIN[1] + h + edge + dy);
     return state().size;
 }
 
