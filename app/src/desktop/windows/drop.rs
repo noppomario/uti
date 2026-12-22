@@ -1,37 +1,63 @@
 //! Files and text dragged from other apps
 //!
 //! GDK passes Windows' own formats on under names of its own, but converts
-//! none of them to a file list, and looks only for the last of the formats
-//! that hold a type. So these are registered as further ways to read it.
+//! none of them to a file, and looks only for the last of the formats that
+//! hold a type. So one format per type is registered here. `CF_HDROP`, the
+//! usual one for files, is not among them: GDK aborts when asked for it.
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
+use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::UI::Shell::{SHGetNameFromIDList, SIGDN_FILESYSPATH};
 
-/// GDK's name of `CF_HDROP`, the files dragged from Explorer.
-const FILES: &str = "application/x.windows.CF_HDROP";
+/// GDK's name of `CFSTR_SHELLIDLIST`: all that is dragged from Explorer.
+const ITEMS: &str = "application/x.windows.Shell IDList Array";
+
+/// GDK's name of `CFSTR_FILENAMEW`: one file, from apps without the above.
+const FILE: &str = "application/x.windows.FileNameW";
 
 /// GDK's name of `CF_UNICODETEXT`, which browsers give for links too.
 const TEXT: &str = "application/x.windows.CF_UNICODETEXT";
 
 /// Makes drops of files and text from other apps readable.
 pub fn register() {
-    read_as(FILES, gdk::FileList::static_type(), |data| {
-        let files: Vec<gio::File> = crate::launcher::external::hdrop_paths(data)?
+    read_as(ITEMS, gdk::FileList::static_type(), |data| {
+        let files: Vec<gio::File> = crate::launcher::external::id_lists(data)?
             .iter()
+            .filter_map(|item| path(item))
             .map(gio::File::for_path)
             .collect();
         Some(gdk::FileList::from_array(&files).to_value())
     });
-    read_as(TEXT, glib::Type::STRING, |data| {
-        let units: Vec<u16> = data
-            .as_chunks()
-            .0
-            .iter()
-            .map(|&b| u16::from_le_bytes(b))
-            .take_while(|&u| u != 0)
-            .collect();
-        Some(String::from_utf16_lossy(&units).to_value())
+    read_as(FILE, gio::File::static_type(), |data| {
+        Some(gio::File::for_path(text(data)).to_value())
     });
+    read_as(TEXT, glib::Type::STRING, |data| Some(text(data).to_value()));
+}
+
+/// The file an ID list from the desktop names; `None` for the likes of
+/// "This PC".
+fn path(id_list: &[u8]) -> Option<String> {
+    // SAFETY: a whole ID list; the shell allocates the string, which is
+    // freed after copying.
+    unsafe {
+        let name = SHGetNameFromIDList(id_list.as_ptr().cast(), SIGDN_FILESYSPATH).ok()?;
+        let path = name.to_string().ok();
+        CoTaskMemFree(Some(name.0 as *const _));
+        path
+    }
+}
+
+/// UTF-16 text up to its NUL.
+fn text(data: &[u8]) -> String {
+    let units: Vec<u16> = data
+        .as_chunks()
+        .0
+        .iter()
+        .map(|&b| u16::from_le_bytes(b))
+        .take_while(|&u| u != 0)
+        .collect();
+    String::from_utf16_lossy(&units)
 }
 
 /// Registers `parse`, which returns values of `type_`, for `format`.

@@ -57,30 +57,31 @@ fn windows_path(path: &str) -> String {
     }
 }
 
-/// Paths of a `CF_HDROP` (`DROPFILES`): the offset of the paths (u32), 12
-/// bytes, whether they are UTF-16 (u32), then each path with its NUL up to
-/// an empty one. `None` for the old kind that is not UTF-16.
+/// The items of a `CIDA` ("Shell IDList Array", what Explorer drags): how
+/// many (u32), offsets of their folder and of each item (u32), then the ID
+/// lists. Returns each as an ID list from the desktop; `None` if malformed.
 #[cfg(any(windows, test))]
-pub fn hdrop_paths(data: &[u8]) -> Option<Vec<String>> {
-    let number = |at: usize| Some(u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?));
-    let offset = usize::try_from(number(0)?).ok()?;
-    if number(16)? == 0 {
-        return None;
-    }
-    let units: Vec<u16> = data
-        .get(offset..)?
-        .as_chunks()
-        .0
-        .iter()
-        .map(|&b| u16::from_le_bytes(b))
-        .collect();
-    Some(
-        units
-            .split(|&u| u == 0)
-            .take_while(|path| !path.is_empty())
-            .map(String::from_utf16_lossy)
-            .collect(),
-    )
+pub fn id_lists(data: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let number = |at: usize| {
+        let bytes = data.get(at..at.checked_add(4)?)?;
+        usize::try_from(u32::from_le_bytes(bytes.try_into().ok()?)).ok()
+    };
+    // An ID list is a run of IDs, each with its size (u16) first, up to 0.
+    let list = |at: usize| {
+        let mut end = at;
+        loop {
+            let size = data.get(end..end.checked_add(2)?)?;
+            match u16::from_le_bytes(size.try_into().ok()?) {
+                0 => return data.get(at..end),
+                1 => return None,
+                size => end += usize::from(size),
+            }
+        }
+    };
+    let folder = list(number(4)?)?;
+    (0..number(0)?)
+        .map(|i| Some([folder, list(number(8 + 4 * i)?)?, &[0, 0]].concat()))
+        .collect()
 }
 
 /// The node for a dropped URI: a folder as `directory`, the desktop file
@@ -229,14 +230,24 @@ mod tests {
     }
 
     #[test]
-    fn paths_of_files_dragged_from_explorer() {
-        let mut data = vec![20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
-        for unit in "C:\\a.txt\0D:\\\u{65e5}\u{672c}\0\0junk".encode_utf16() {
-            data.extend(unit.to_le_bytes());
+    fn items_dragged_from_explorer() {
+        let mut data = Vec::new();
+        for number in [2u32, 16, 21, 26] {
+            data.extend(number.to_le_bytes());
         }
-        assert_eq!(hdrop_paths(&data).unwrap(), ["C:\\a.txt", "D:\\\u{65e5}\u{672c}"]);
-        data[16] = 0;
-        assert_eq!(hdrop_paths(&data), None, "not UTF-16");
-        assert_eq!(hdrop_paths(&data[..10]), None, "cut short");
+        data.extend([3, 0, b'C', 0, 0]);
+        data.extend([3, 0, b'a', 0, 0]);
+        data.extend([3, 0, b'b', 3, 0, b'c', 0, 0]);
+        assert_eq!(
+            id_lists(&data).unwrap(),
+            [
+                vec![3, 0, b'C', 3, 0, b'a', 0, 0],
+                vec![3, 0, b'C', 3, 0, b'b', 3, 0, b'c', 0, 0]
+            ]
+        );
+        assert_eq!(id_lists(&data[..data.len() - 1]), None, "cut short");
+        data[26] = 1;
+        assert_eq!(id_lists(&data), None, "an ID smaller than its size");
+        assert_eq!(id_lists(&[255; 40]), None, "offsets outside");
     }
 }

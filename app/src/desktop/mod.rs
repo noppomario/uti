@@ -28,6 +28,42 @@ pub fn keep_popover_above(popover: &gtk::Popover) {
     wayland::return_keyboard(popover);
 }
 
+/// Lets `widget` be dragged while `content` returns something. `on_begin`
+/// gets the drag and where on the widget it was taken.
+pub fn drag_source(
+    widget: &gtk::Widget,
+    content: impl Fn() -> Option<gtk::gdk::ContentProvider> + 'static,
+    on_begin: impl Fn(&gtk::gdk::Drag, (i32, i32)) + 'static,
+    on_end: impl Fn() + 'static,
+) {
+    #[cfg(windows)]
+    windows::drag::source(widget, content, on_begin, on_end);
+    #[cfg(not(windows))]
+    {
+        use gtk::prelude::WidgetExt;
+        let source = gtk::DragSource::builder().actions(gtk::gdk::DragAction::MOVE).build();
+        let hot = std::rc::Rc::new(std::cell::Cell::new((0, 0)));
+        let h = hot.clone();
+        source.connect_prepare(move |_, x, y| {
+            h.set((x as i32, y as i32));
+            content()
+        });
+        source.connect_drag_begin(move |_, drag| on_begin(drag, hot.get()));
+        source.connect_drag_end(move |_, _, _| on_end());
+        widget.add_controller(source);
+    }
+}
+
+/// Shows `popover`, a Launcher level that may lie in another one: on Hyprland
+/// once that one is drawn.
+pub fn open_level(popover: &gtk::Popover) {
+    #[cfg(target_os = "linux")]
+    if wayland::open_when_parent_is_drawn(popover) {
+        return;
+    }
+    gtk::prelude::PopoverExt::popup(popover);
+}
+
 /// Sets the default size of `window` and, where that does not resize a shown
 /// one (Windows, while it is resizable), its size.
 pub fn set_size(window: &gtk::Window, width: i32, height: i32) {

@@ -8,6 +8,7 @@ pub mod fs;
 pub mod icons;
 pub mod paths;
 pub mod power;
+pub mod recent;
 
 /// Logs that `target` (a file or link) is about to be opened.
 ///

@@ -60,6 +60,9 @@ async function runScenario(name, editor, monitor) {
     for (const file of ['.hidden', 'notes~', 'b.txt', 'a.pdf', 'Sub/c.txt']) writeFileSync(join(work, 'data/tree/Docs', file), '');
     for (let i = 1; i <= 205; i++) writeFileSync(join(work, `data/tree/Big/f${`${i}`.padStart(3, '0')}.txt`), '');
     for (const file of ['recently-used.xbel', 'files.xbel']) fixture(file, join(work, 'data', file), work, editor);
+    // What Explorer writes for a file opened last.
+    writeFileSync(join(work, 'data/draft.txt'), '');
+    powershell('-Command', `$link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Recent'))\\uti-e2e.lnk"); $link.TargetPath = '${join(work, 'data', 'draft.txt')}'; $link.Save()`);
     const own = `${name}.launcher.json`;
     fixture(existsSync(join(here, 'fixtures', own)) ? own : 'launcher.json', join(settings, 'launcher.json'), work, editor);
     fixture('snippets.json', join(settings, 'snippets.json'), work, editor);

@@ -11,7 +11,7 @@ use std::fs;
 use std::path::PathBuf;
 
 /// Maximum number of files to return per command
-const MAX_FILES_PER_COMMAND: usize = 10;
+pub const MAX_FILES_PER_COMMAND: usize = 10;
 
 /// Recent file entry returned to frontend
 #[derive(Debug, Clone, PartialEq, Serialize)]

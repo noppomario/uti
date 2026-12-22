@@ -255,6 +255,36 @@ pub fn return_keyboard(popover: &gtk::Popover) {
     });
 }
 
+/// Hyprland never answers a popup whose parent popup has no content yet, and
+/// GTK waits for that answer: levels opened at once (after an edit) froze
+/// uti. Shows `popover` after the next frame of the popover it lies in.
+///
+/// # Returns
+///
+/// `false` if there is nothing to wait for: `popover` is not shown then.
+pub fn open_when_parent_is_drawn(popover: &gtk::Popover) -> bool {
+    if Compositor::of(&current_desktop()) != Compositor::Hyprland {
+        return false;
+    }
+    let Some(parent) = popover.parent().and_then(|p| p.native()).and_downcast::<gtk::Popover>()
+    else {
+        return false;
+    };
+    // The first tick comes before the frame is drawn, the second after.
+    let (popover, drawn) = (popover.downgrade(), Cell::new(false));
+    parent.add_tick_callback(move |_, _| {
+        if !drawn.replace(true) {
+            return glib::ControlFlow::Continue;
+        }
+        // Closed meanwhile: no parent.
+        if let Some(popover) = popover.upgrade().filter(|p| p.parent().is_some()) {
+            popover.popup();
+        }
+        glib::ControlFlow::Break
+    });
+    true
+}
+
 /// Whether the pointer is on `window` or an open popover of it.
 fn pointer_on(window: &gtk::Window) -> bool {
     gtk::prelude::WidgetExt::display(window)

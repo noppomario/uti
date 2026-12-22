@@ -19,6 +19,7 @@ import {
     snapshot,
     state,
     waitFor,
+    WINDOWS,
 } from './lib.js';
 
 // Room on the left for the palette.
@@ -94,8 +95,8 @@ input.key(Keys.Right);
 input.key(Keys.Right);
 p = palette();
 check(
-    p.category === 2 && p.texts[0] === 'Home' && p.texts.slice(-2).join() === 'Trash,Recent Files',
-    `Places lists home, the trash and recent files: ${p.texts}`,
+    p.category === 2 && p.texts[0] === 'Home' && p.texts.at(-1) === 'Recent Files' && p.texts.includes('Trash') !== WINDOWS,
+    `Places lists home, the trash (not on Windows) and recent files: ${p.texts}`,
 );
 check(paletteWidth() === width, `the width stays across categories: ${width} -> ${paletteWidth()}`);
 snapshot('palette-places');

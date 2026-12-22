@@ -99,7 +99,8 @@ open(0, 4);
 check(texts(1).includes('draft.txt'), `Recent Files lists the history: ${texts(1)}`);
 let labels = menuAt(1, 0);
 check(labels.includes('remove-recent'), `recent rows can be removed: ${labels}`);
-input.key(Keys.Escape);
+pick('remove-recent');
+check(waitFor(() => !texts(1).includes('draft.txt')), `and are gone then: ${texts(1)}`);
 input.key(Keys.Escape);
 input.key(Keys.Escape);
 

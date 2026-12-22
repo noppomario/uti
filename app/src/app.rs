@@ -1087,7 +1087,7 @@ impl App {
         }
         let rows = entries.iter().map(|e| self.sources().row(e)).collect();
         self.nav.tree_mut().push(depth, index, rows, enter);
-        popover.popup();
+        crate::desktop::open_level(&popover);
         self.cascade.push(CascadeLevel {
             popover,
             list,
@@ -1560,14 +1560,11 @@ impl App {
             },
             MenuItem::CopyPath => self.ui.root.clipboard().set_text(path),
             MenuItem::RemoveFromHistory => {
-                if let Err(e) = gtk::RecentManager::default().remove_item(&file.uri()) {
+                let t = self.tx.clone();
+                let done = move || send(&t, Msg::LauncherRefresh);
+                if let Err(e) = crate::sys::recent::remove(path, done) {
                     eprintln!("Failed to remove {path} from recent files: {e}");
                 }
-                // The manager writes the file from an idle callback.
-                let t = self.tx.clone();
-                glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
-                    send(&t, Msg::LauncherRefresh)
-                });
             },
             _ => {},
         }

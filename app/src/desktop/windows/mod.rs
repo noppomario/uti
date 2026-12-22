@@ -7,6 +7,7 @@
 //! main thread through its HWND.
 
 mod clipboard;
+pub mod drag;
 mod drop;
 mod hook;
 mod tray;

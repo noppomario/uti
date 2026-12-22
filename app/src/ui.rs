@@ -611,27 +611,21 @@ pub fn drag_source(
     on_begin: impl Fn() + 'static,
     on_end: impl Fn() + 'static,
 ) {
-    let source = gtk::DragSource::builder().actions(gdk::DragAction::MOVE).build();
-    let hot = std::rc::Rc::new(std::cell::Cell::new((0, 0)));
-    let h = hot.clone();
-    source.connect_prepare(move |_, x, y| {
-        h.set((x as i32, y as i32));
-        enabled().then(|| gdk::ContentProvider::for_value(&DRAG_MARKER.to_value()))
-    });
-    let r = row.clone();
-    source.connect_drag_begin(move |source, _| {
-        let image = gtk::WidgetPaintable::new(Some(&r)).current_image();
-        let (x, y) = hot.get();
-        source.set_icon(Some(&image), x, y);
-        r.add_css_class("uti-dragging");
-        on_begin();
-    });
-    let r = row.clone();
-    source.connect_drag_end(move |_, _, _| {
-        r.remove_css_class("uti-dragging");
-        on_end();
-    });
-    row.add_controller(source);
+    let (r, dragged) = (row.clone(), row.clone());
+    crate::desktop::drag_source(
+        row.upcast_ref(),
+        move || enabled().then(|| gdk::ContentProvider::for_value(&DRAG_MARKER.to_value())),
+        move |drag, (x, y)| {
+            let image = gtk::WidgetPaintable::new(Some(&r)).current_image();
+            gtk::DragIcon::set_from_paintable(drag, &image, x, y);
+            r.add_css_class("uti-dragging");
+            on_begin();
+        },
+        move || {
+            dragged.remove_css_class("uti-dragging");
+            on_end();
+        },
+    );
 }
 
 /// The row of `list` at `y` (list coordinates) and `y` within it.
@@ -655,6 +649,9 @@ fn dropped_uris(value: &glib::Value) -> Option<Vec<String>> {
     if let Ok(files) = value.get::<gdk::FileList>() {
         return Some(files.files().iter().map(|f| f.uri().to_string()).collect());
     }
+    if let Ok(file) = value.get::<gio::File>() {
+        return Some(vec![file.uri().to_string()]);
+    }
     crate::launcher::external::uri_list(&value.get::<String>().ok()?)
 }
 
@@ -676,7 +673,9 @@ pub fn drop_target(
 
     let target =
         gtk::DropTarget::new(glib::Type::INVALID, gdk::DragAction::MOVE | gdk::DragAction::COPY);
-    target.set_types(&[gdk::FileList::static_type(), glib::Type::STRING]);
+    // A single file: what some apps offer on Windows.
+    let types = [gdk::FileList::static_type(), gio::File::static_type(), glib::Type::STRING];
+    target.set_types(&types);
     // Pixels to scroll per tick; a ticker runs while it is not zero.
     let scroll = Rc::new(Cell::new(0.0));
     let ticking = Rc::new(Cell::new(false));

@@ -201,9 +201,7 @@ impl<'a> Sources<'a> {
                 Some(NodeKind::Directory { path, .. }) => {
                     return self.dir_children(&places::expand(path, self.home));
                 },
-                Some(NodeKind::Recent { .. }) => {
-                    (Opener::Default, recent_files::get_recent_files_from_xbel(None, None))
-                },
+                Some(NodeKind::Recent { .. }) => (Opener::Default, crate::sys::recent::files()),
                 _ => self.node_recent(path),
             },
             Entry::Listed { path, dir: true } => return self.dir_children(path),
