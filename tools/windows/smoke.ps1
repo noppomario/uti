@@ -105,7 +105,6 @@ function Run([string] $name, [string] $config, [scriptblock] $show, [scriptblock
     Get-ChildItem -Path "$data\*" -Exclude README.txt | Remove-Item -Recurse -Force
     if ($config) { Set-Content -Encoding utf8 (Join-Path $data "config.json") $config }
     $started = [DateTime]::Now
-    $env:UTI_DEBUG_KEYS = if ($name -eq "uti-default") { "1" } else { $null }
     $uti = Start-Uti $name @("--minimized")
     # Ready once its hidden window (clipboard listener, hotkey) exists.
     while (-not $uti.HasExited -and [Keys]::FindWindow("io.github.noppomario.uti.Desktop", "uti") -eq [IntPtr]::Zero -and ([DateTime]::Now - $started).TotalSeconds -lt 60) {
