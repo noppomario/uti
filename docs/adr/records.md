@@ -2719,8 +2719,9 @@ pointer position has no common protocol.
   script that reports `workspace.cursorPos` and whether the desktop is under
   it; Hyprland answers on its IPC socket; others have none.
 - Keyboard: on demand on KWin (a click elsewhere hides the popup as on
-  GNOME); exclusive while unpinned elsewhere, because Sway drops an
-  on-demand surface's focus whenever it rearranges layers.
+  GNOME) and Hyprland; exclusive while unpinned elsewhere, because Sway
+  drops an on-demand surface's focus whenever it rearranges layers. Except
+  on KWin, invisible surfaces under the unpinned popup take outside clicks.
 
 ### Alternatives Considered
 

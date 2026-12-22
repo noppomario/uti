@@ -52,9 +52,54 @@ pub fn wanted(current_desktop: &str, layer_shell: bool) -> bool {
     layer_shell && !desktops(current_desktop).any(|d| d.eq_ignore_ascii_case("GNOME"))
 }
 
-/// Whether KWin runs the session.
-fn is_kde(current_desktop: &str) -> bool {
-    desktops(current_desktop).any(|d| d.eq_ignore_ascii_case("KDE"))
+/// Compositors that treat the keyboard focus of layer surfaces differently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Compositor {
+    KWin,
+    Hyprland,
+    /// wlroots compositors, COSMIC.
+    Other,
+}
+
+impl Compositor {
+    fn of(current_desktop: &str) -> Self {
+        let runs = |name| desktops(current_desktop).any(|d| d.eq_ignore_ascii_case(name));
+        if runs("KDE") {
+            Self::KWin
+        } else if runs("Hyprland") {
+            Self::Hyprland
+        } else {
+            Self::Other
+        }
+    }
+
+    /// Keyboard interactivity of the shown popup.
+    ///
+    /// KWin keeps an on-demand surface focused until a click elsewhere,
+    /// which hides the popup as on GNOME. Hyprland does while the pointer is
+    /// on no other window, which `catcher.rs` sees to; an exclusive surface
+    /// would get every click there, also those outside it. Sway (1.11) drops
+    /// an on-demand surface's focus whenever it rearranges layers, so
+    /// elsewhere the popup holds the keyboard exclusively. A pinned popup
+    /// lets other windows type.
+    fn keyboard_when_shown(self, pinned: bool) -> KeyboardMode {
+        if pinned || self != Self::Other {
+            KeyboardMode::OnDemand
+        } else {
+            KeyboardMode::Exclusive
+        }
+    }
+
+    /// Keyboard interactivity to map the popup with: KWin focuses a layer
+    /// surface when it starts accepting focus, Sway when an exclusive one
+    /// appears, Hyprland one that accepts focus when mapped.
+    fn keyboard_when_mapped(self) -> KeyboardMode {
+        if self == Self::Hyprland {
+            KeyboardMode::OnDemand
+        } else {
+            KeyboardMode::None
+        }
+    }
 }
 
 /// The entries of `XDG_CURRENT_DESKTOP` (colon-separated).
@@ -67,29 +112,13 @@ pub fn current_desktop() -> String {
     std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()
 }
 
-/// Keyboard interactivity of the shown popup.
-///
-/// KWin keeps an on-demand surface focused until a click elsewhere, which
-/// hides the popup as on GNOME. Sway (1.11) drops an on-demand surface's
-/// focus whenever it rearranges layers, so elsewhere the unpinned popup
-/// holds the keyboard exclusively (clicks outside go to `catcher.rs`), and a
-/// pinned one lets other windows type.
-fn keyboard_when_shown(kwin: bool, pinned: bool) -> KeyboardMode {
-    if kwin || pinned {
-        KeyboardMode::OnDemand
-    } else {
-        KeyboardMode::Exclusive
-    }
-}
-
 /// The layer-shell desktop.
 pub struct Wayland {
     daemon: Option<Daemon>,
     locator: Option<Box<dyn CursorLocator>>,
     /// Pointer position of the current show.
     pointer: Rc<Cell<Option<(i32, i32)>>>,
-    /// Whether KWin runs the session.
-    kwin: bool,
+    compositor: Compositor,
     pinned: Rc<Cell<bool>>,
     /// Reports clicks outside the unpinned popup (not on KWin).
     catcher: Option<catcher::Catcher>,
@@ -119,7 +148,8 @@ impl Wayland {
         clipboard::watch(move |event| {
             let _ = tx.try_send(event);
         });
-        let kwin = is_kde(&current_desktop());
+        let compositor = Compositor::of(&current_desktop());
+        let kwin = compositor == Compositor::KWin;
         let locator: Option<Box<dyn CursorLocator>> = match &conn {
             Some(c) if kwin => {
                 kwin::KWin::connect(c).map(|k| Box::new(k) as Box<dyn CursorLocator>)
@@ -135,7 +165,7 @@ impl Wayland {
             _tray: conn.as_ref().and_then(|c| tray::Tray::start(c, events)),
             locator,
             pointer: Rc::default(),
-            kwin,
+            compositor,
             pinned: Rc::default(),
             _theme: omarchy::Theme::follow(),
         }
@@ -198,9 +228,6 @@ impl Desktop for Wayland {
         // Other surfaces' exclusive zones (panels) would shift the margins.
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::OnDemand);
-        if let Some(catcher) = &self.catcher {
-            catcher.watch(window);
-        }
     }
 
     fn position_at_pointer(&self, ready: Box<dyn FnOnce()>) {
@@ -218,32 +245,29 @@ impl Desktop for Wayland {
 
     fn present(&self, window: &gtk::Window) {
         place(window, self.pointer.get());
-        // Mapped without keyboard interactivity, then with it: KWin focuses a
-        // layer surface when it starts accepting focus, Sway when an
-        // exclusive one appears. One already shown (left + right click moves
-        // it) keeps its focus: losing it would hide the popup.
+        // One already shown (left + right click moves it) keeps its focus:
+        // losing it would hide the popup.
         if !window.is_visible() {
-            window.set_keyboard_mode(KeyboardMode::None);
+            window.set_keyboard_mode(self.compositor.keyboard_when_mapped());
         }
         if let Some(catcher) = self.catcher.as_ref().filter(|_| !self.pinned.get()) {
             catcher.show(window);
         }
         window.present();
         let (w, pointer) = (window.clone(), self.pointer.get());
-        let (kwin, pinned) = (self.kwin, self.pinned.clone());
+        let (compositor, pinned) = (self.compositor, self.pinned.clone());
         glib::idle_add_local_once(move || {
             // Once laid out, the size may differ from the first guess.
             place(&w, pointer);
             // Read now: opening the item palette pins right after showing.
-            w.set_keyboard_mode(keyboard_when_shown(kwin, pinned.get()));
+            w.set_keyboard_mode(compositor.keyboard_when_shown(pinned.get()));
         });
     }
 
-    /// Sway takes the focus from an exclusive surface and gives it back on
-    /// every click, also on one in the popup's own Launcher levels: only a
-    /// click elsewhere leaves uti.
+    /// Sway and Hyprland take the focus from the popup for a click in its own
+    /// Launcher levels: only a click elsewhere leaves uti.
     fn left(&self, window: &gtk::Window) -> bool {
-        if keyboard_when_shown(self.kwin, self.pinned.get()) != KeyboardMode::Exclusive {
+        if self.catcher.is_none() || self.pinned.get() {
             return true;
         }
         let pointer = gtk::prelude::WidgetExt::display(window)
@@ -272,7 +296,7 @@ impl Desktop for Wayland {
     fn set_above(&self, window: &gtk::Window, above: bool) {
         self.pinned.set(above);
         if window.is_visible() {
-            window.set_keyboard_mode(keyboard_when_shown(self.kwin, above));
+            window.set_keyboard_mode(self.compositor.keyboard_when_shown(above));
             match &self.catcher {
                 Some(catcher) if above => catcher.hide(),
                 Some(catcher) => catcher.show(window),
@@ -312,16 +336,27 @@ mod tests {
     }
 
     #[test]
-    fn kwin_and_pinned_popups_let_clicks_take_the_keyboard() {
-        assert_eq!(keyboard_when_shown(true, false), KeyboardMode::OnDemand);
-        assert_eq!(keyboard_when_shown(false, true), KeyboardMode::OnDemand);
-        assert_eq!(keyboard_when_shown(false, false), KeyboardMode::Exclusive);
+    fn only_unpinned_popups_hold_the_keyboard_and_only_where_needed() {
+        for compositor in [Compositor::KWin, Compositor::Hyprland, Compositor::Other] {
+            assert_eq!(compositor.keyboard_when_shown(true), KeyboardMode::OnDemand);
+        }
+        assert_eq!(Compositor::KWin.keyboard_when_shown(false), KeyboardMode::OnDemand);
+        assert_eq!(Compositor::Hyprland.keyboard_when_shown(false), KeyboardMode::OnDemand);
+        assert_eq!(Compositor::Other.keyboard_when_shown(false), KeyboardMode::Exclusive);
     }
 
     #[test]
-    fn kde_is_found_among_several_names() {
-        assert!(is_kde("KDE"));
-        assert!(is_kde("foo:kde"));
-        assert!(!is_kde("Hyprland"));
+    fn hyprland_focuses_the_popup_only_when_mapped_with_the_keyboard() {
+        assert_eq!(Compositor::Hyprland.keyboard_when_mapped(), KeyboardMode::OnDemand);
+        assert_eq!(Compositor::KWin.keyboard_when_mapped(), KeyboardMode::None);
+        assert_eq!(Compositor::Other.keyboard_when_mapped(), KeyboardMode::None);
+    }
+
+    #[test]
+    fn compositors_are_found_among_several_names() {
+        assert_eq!(Compositor::of("KDE"), Compositor::KWin);
+        assert_eq!(Compositor::of("foo:kde"), Compositor::KWin);
+        assert_eq!(Compositor::of("Hyprland"), Compositor::Hyprland);
+        assert_eq!(Compositor::of("sway"), Compositor::Other);
     }
 }
