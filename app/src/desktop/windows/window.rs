@@ -11,9 +11,7 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_MENU,
-};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow,
     GetWindowLongPtrW, GetWindowThreadProcessId, IsWindow, SetForegroundWindow, SetWindowLongPtrW,
@@ -126,17 +124,33 @@ pub fn set_topmost(hwnd: HWND, above: bool) {
     unsafe { SetWindowPos(hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
 }
 
+/// Lets this process take the foreground.
+///
+/// Windows only allows that to the process that received the last input,
+/// and a keyboard hook does not count: an empty mouse event sent by uti does.
+pub fn claim_input() {
+    let input = INPUT {
+        r#type: INPUT_MOUSE,
+        // SAFETY: plain integers, for which zero is valid (no movement).
+        Anonymous: unsafe { std::mem::zeroed() },
+    };
+    // SAFETY: one fully initialized INPUT.
+    unsafe { SendInput(1, &input, size_of::<INPUT>() as i32) };
+}
+
 /// Brings the window to the foreground so it gets keyboard input.
 ///
-/// Windows only lets the process that received the last input do that, and
-/// a keyboard hook does not count. Attaching to the focused thread's input
-/// lifts the restriction; an Alt press around the call is the last resort
-/// (synthetic input makes this process the last to receive input). A window
-/// shown without the foreground would never lose it, so a click elsewhere
-/// would not hide it.
+/// Attaching to the focused thread's input is the last resort: it can lose
+/// the focus again when undone. A window shown without the foreground would
+/// never lose it, so a click elsewhere would not hide it.
 pub fn activate(hwnd: HWND) {
     // SAFETY: plain Win32 calls; the input attachment is undone right away.
     unsafe {
+        if GetForegroundWindow() == hwnd {
+            return;
+        }
+        claim_input();
+        SetForegroundWindow(hwnd);
         let focused = GetForegroundWindow();
         if focused == hwnd {
             return;
@@ -148,11 +162,6 @@ pub fn activate(hwnd: HWND) {
         SetForegroundWindow(hwnd);
         if attached {
             AttachThreadInput(me, other, 0);
-        }
-        if GetForegroundWindow() != hwnd {
-            send_alt(0);
-            SetForegroundWindow(hwnd);
-            send_alt(KEYEVENTF_KEYUP);
         }
     }
 }
@@ -191,24 +200,6 @@ pub fn pointer_on_desktop() -> bool {
     };
     let class = String::from_utf16_lossy(&name[..len.max(0) as usize]);
     matches!(class.as_str(), "Progman" | "WorkerW")
-}
-
-/// Sends a synthetic Alt press (`flags` 0) or release (`KEYEVENTF_KEYUP`).
-unsafe fn send_alt(flags: u32) {
-    let input = INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: VK_MENU,
-                wScan: 0,
-                dwFlags: flags,
-                time: 0,
-                dwExtraInfo: 0,
-            },
-        },
-    };
-    // SAFETY: one fully initialized INPUT.
-    unsafe { SendInput(1, &input, size_of::<INPUT>() as i32) };
 }
 
 /// Reports windows of other processes taking the foreground as clicks

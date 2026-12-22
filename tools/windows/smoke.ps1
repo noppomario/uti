@@ -26,6 +26,14 @@ public static class Keys {
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int max);
+    // Title of the window with the focus.
+    public static string Foreground() {
+        var title = new System.Text.StringBuilder(200);
+        GetWindowText(GetForegroundWindow(), title, title.Capacity);
+        return title.ToString();
+    }
     // Visible top-level windows of process `pid`.
     public static int VisibleWindows(int pid) {
         int count = 0;
@@ -116,7 +124,7 @@ function Run([string] $name, [string] $config, [scriptblock] $show, [scriptblock
     $history = Join-Path $data "clipboard.json"
     $saved = if (Test-Path $history) { Get-Content -Raw -Encoding utf8 $history } else { "" }
     Check ($saved -match "cargo build --release" -and $saved -match "日本語") "$name`: clipboard listener recorded the copies"
-    Check ([Keys]::VisibleWindows($uti.Id) -ge 1) "$name`: window shown"
+    Check ([Keys]::VisibleWindows($uti.Id) -ge 1) "$name`: window shown (in front: $([Keys]::Foreground()))"
     if ($after) { & $after $uti }
     Check (-not $uti.HasExited) "$name`: still running"
     if (-not $uti.HasExited) { Stop-Process $uti }
@@ -183,6 +191,7 @@ Run "uti-paste" "" {
     Click 800 300
     [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(240, 160)
     Start-Sleep 1
+    Write-Host "     in front: $([Keys]::Foreground())"
     (Start-Uti "uti-paste-second" @()).WaitForExit(10000) | Out-Null
 } {
     param($uti)
