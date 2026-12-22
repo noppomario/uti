@@ -6,9 +6,9 @@
 # `fixtures/<scenario>.launcher.json` (else `fixtures/launcher.json`); one that
 # fails is run again alone, as a busy machine misses hover delays.
 # Usage: tools/e2e/run.sh [scenario.js..] (default: all for the desktop)
-# Env: E2E_DESKTOP (gnome, kwin, sway,
-# hyprland; default gnome), E2E_JOBS (scenarios at
-# once, default 1), E2E_OUT (output folder, default target/e2e), E2E_SIZE
+# Env: E2E_DESKTOP (gnome, kwin, sway, hyprland; default gnome), E2E_JOBS
+# (scenarios at once, default 1), E2E_SHARD (I/N: only every Nth scenario,
+# from the Ith), E2E_OUT (output folder, default target/e2e), E2E_SIZE
 # (theme.size, default normal), E2E_LANG (language, default en; scenarios
 # check English texts), E2E_BIN (an installed uti to check, default a debug
 # build), E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default
@@ -37,6 +37,13 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     # The others check uti's own widgets, the same everywhere.
     scenarios=("$here/basics.js")
     [[ "$desktop" == gnome ]] && mapfile -t scenarios < <(grep -l "^finish();" "$here"/*.js)
+  fi
+  if [[ -n "${E2E_SHARD:-}" ]]; then
+    mine=()
+    for ((i = ${E2E_SHARD%/*} - 1; i < ${#scenarios[@]}; i += ${E2E_SHARD#*/})); do
+      mine+=("${scenarios[i]}")
+    done
+    scenarios=("${mine[@]}")
   fi
   rm -rf "$work"
   mkdir -p "$work"

@@ -40,10 +40,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          # GNOME has the most scenarios: two jobs share them.
+          gnome='{"desktop":"gnome","shard":"1"},{"desktop":"gnome","shard":"2"}'
+          all="[$gnome,{\"desktop\":\"kwin\"},{\"desktop\":\"sway\"},{\"desktop\":\"hyprland\"}]"
           # Pushes to main and manual runs check everything.
           if [ "$EVENT" != pull_request ]; then
             printf '%s\n' rust=true extension=true package=true windows=true aur=true \
-              'desktops=["gnome","kwin","sway","hyprland"]' >> "$GITHUB_OUTPUT"
+              "desktops=$all" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git diff --name-only "$BASE" HEAD)
@@ -51,9 +54,9 @@ jobs:
           match() { printf '%s\n' "$files" | grep -qE "$1|$shared" && echo true || echo false; }
           # Desktops to run uti in: the GNOME extension matters to GNOME only.
           if [ "$(match '^(app|core|tools/e2e)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')" = true ]; then
-            desktops='["gnome","kwin","sway","hyprland"]'
+            desktops="$all"
           elif [ "$(match '^gnome-extension/')" = true ]; then
-            desktops='["gnome"]'
+            desktops="[$gnome]"
           else
             desktops='[]'
           fi
@@ -100,13 +103,13 @@ jobs:
 
   # uti in a headless desktop, used like a person would: tools/e2e/run.sh.
   desktop:
-    name: Desktop (${{ matrix.desktop }})
+    name: Desktop (${{ matrix.desktop }}${{ matrix.shard && format(' {0}', matrix.shard) }})
     needs: changes
     if: needs.changes.outputs.desktops != '[]' && github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
-        desktop: ${{ fromJSON(needs.changes.outputs.desktops) }}
+        include: ${{ fromJSON(needs.changes.outputs.desktops) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -139,11 +142,12 @@ jobs:
         env:
           E2E_DESKTOP: ${{ matrix.desktop }}
           E2E_JOBS: 3
+          E2E_SHARD: ${{ matrix.shard && format('{0}/2', matrix.shard) }}
       - name: Upload results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: results-${{ matrix.desktop }}
+          name: results-${{ matrix.desktop }}${{ matrix.shard && format('-{0}', matrix.shard) }}
           path: |
             target/e2e/*.txt
             target/e2e/*/*.png
@@ -167,12 +171,17 @@ jobs:
       - name: Download the results
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download ${{ github.run_id }} -p 'results-*' -D results
+        run: gh run download ${{ github.run_id }} -p 'results-*'
       - name: Table
         env:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          for d in results/results-*; do [ -d "$d" ] && mv "$d" "results/${d#results/results-}"; done
+          # results-<desktop>[-<shard>] into <desktop>
+          for d in results-*; do
+            name=${d#results-}
+            mkdir -p "results/${name%-[0-9]}"
+            cp -r "$d/." "results/${name%-[0-9]}/"
+          done
           {
             echo "<!-- desktop-results -->"
             echo "### Desktop checks of ${{ github.event.pull_request.head.sha || github.sha }}"
@@ -319,8 +328,31 @@ jobs:
             target/e2e/*/*.log
           if-no-files-found: ignore
 
-  # Windows: clippy and tests for the Windows target, the portable zip from
-  # gvsbuild's prebuilt GTK, and screenshots of it running (artifacts).
+  windows-test:
+    name: Windows lint and test
+    needs: changes
+    if: needs.changes.outputs.windows == 'true' && github.event_name != 'schedule'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: GTK
+        uses: ./.github/actions/windows-gtk
+        with:
+          token: ${{ github.token }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo clippy -p uti-core -p uti --all-targets --locked -- -D warnings
+      - run: cargo test -p uti-core -p uti --locked
+
+  # The portable zip from gvsbuild's prebuilt GTK, and uti used from it on the
+  # runner's desktop: tools/windows/smoke.ps1.
   windows:
     name: Windows build
     needs: changes
@@ -343,8 +375,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo clippy -p uti-core -p uti --all-targets --locked -- -D warnings
-      - run: cargo test -p uti-core -p uti --locked
       - run: cargo build --release -p uti --locked
       - name: Bundle the portable zip
         run: |
@@ -397,7 +427,7 @@ jobs:
   # Required status check: passes when every job passed or was skipped.
   ci:
     name: Merge gate
-    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, windows, aur]
+    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, windows-test, windows, aur]
     if: always()
     runs-on: ubuntu-latest
     steps:

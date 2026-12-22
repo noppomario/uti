@@ -110,9 +110,10 @@ the daemon's signal, sent by the scenario; power actions and opened files and li
 (`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from other apps come from `drag-source.js`.
 
 `E2E_DESKTOP` picks the desktop: `gnome` (default, all scenarios, with the extension from this
-tree), `kwin` or `sway` (`basics.js` by default). Needs `gjs` and `gnome-shell`; `kwin_wayland`,
-`python3-pywayland` and `plasma-wayland-protocols`; or `sway`, `wtype`, `grim` and
-`python3-pywayland`. `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses another
+tree), `kwin`, `sway` or `hyprland` (`basics.js` by default; Hyprland needs a DRM device).
+`tools/e2e/setup.sh DESKTOP` lists the packages and installs them in a container. `E2E_BIN` checks
+an installed `uti`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending
+its signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses another
 `theme.size`. Results, logs and screenshots land in `target/e2e/` (KWin: uti alone, its virtual
 output renders nothing without a GPU).
 
@@ -181,15 +182,16 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | Job | Runs |
 | --- | --- |
 | Rust lint and test | `fedora:44`, `just lint-rust test` |
-| Desktop (gnome, kwin, sway) | `tools/e2e/run.sh` in `fedora:44` (only `gnome` on extension changes) |
-| Results by desktop | table of the desktop and Windows checks: run summary and one PR comment |
+| Desktop (gnome, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:44`, Hyprland in Arch (`gnome` in two halves; only `gnome` on extension changes) |
+| Results by desktop | table of the desktop, Ubuntu and Windows checks: run summary and one PR comment |
 | Dependency audit | `just deny` (cargo-deny; also weekly) |
 | Docs, workflow and shell lint | `just lint-md lint-gha lint-sh` |
 | Extension lint | `just lint-ext` (on `gnome-extension/` changes) |
 | RPM build | SRPM + RPMs on each COPR Fedora release (packaging-related PRs, pushes to `main`) |
-| Windows build | `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`): clippy and tests for the Windows target, the portable zip (`packaging/windows/bundle.ps1`) and screenshots (`tools/windows/smoke.ps1`) as artifacts |
+| Windows lint and test | clippy and tests on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
+| Windows build | the portable zip (`packaging/windows/bundle.ps1`) and a check of uti used from it, with screenshots (`tools/windows/smoke.ps1`), as artifacts |
 | AUR package | `packaging/aur/PKGBUILD` built in `archlinux:base-devel` (PRs that change `packaging/aur`) |
-| Debian packages | `ubuntu:26.04`: `packaging/deb/build.sh` builds the `.deb` files, then apt installs `uti` and `uti-daemon` from them (packaging-related PRs) |
+| Debian packages | `ubuntu:26.04`: `packaging/deb/build.sh` builds the `.deb` files, apt installs `uti` and `uti-daemon` from them and `basics.js` runs in Ubuntu's GNOME (packaging-related PRs) |
 | Merge gate | the only required check: all of the above passed or were skipped |
 
 `codeql.yml` (Code scanning / CodeQL) runs on pushes to `main` and weekly. Actions are pinned by commit SHA; Dependabot (cargo, github-actions) opens grouped PRs monthly after a 7-day cooldown and they are merged by hand.
