@@ -36,9 +36,9 @@ pub enum DesktopEvent {
     LeftRightClicked,
     /// New clipboard text.
     ClipboardText(String),
-    /// The desktop background or panel was pressed (GNOME; on Windows such
-    /// a click takes the focus, which hides the window anyway).
-    #[cfg_attr(windows, allow(dead_code))]
+    /// A click outside the window that its focus may not report: GNOME
+    /// Shell (desktop background, panel) pressed, or on Windows another
+    /// app's window taking the foreground.
     ShellPressed,
     /// The helpers (re)appeared and need the current mouse settings.
     ServicesAppeared,

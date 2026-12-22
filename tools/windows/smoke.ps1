@@ -4,6 +4,9 @@
 # Japanese and the dark theme, and with the hotkey instead of double Ctrl
 # (synthetic input reaches RegisterHotKey, not the double Ctrl hook).
 #
+# The default run also clicks outside the shown window (it must hide) and
+# opens Settings through a second start with --settings.
+#
 # Usage: tools/windows/smoke.ps1 -App dist\uti -Shots dist\shots
 param(
     [Parameter(Mandatory)] [string] $App,
@@ -16,6 +19,22 @@ using System;
 using System.Runtime.InteropServices;
 public static class Keys {
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
+    delegate bool EnumProc(IntPtr hwnd, IntPtr lparam);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr lparam);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    // Visible top-level windows of process `pid`.
+    public static int VisibleWindows(int pid) {
+        int count = 0;
+        EnumWindows((h, l) => {
+            uint owner;
+            GetWindowThreadProcessId(h, out owner);
+            if (owner == pid && IsWindowVisible(h)) count++;
+            return true;
+        }, IntPtr.Zero);
+        return count;
+    }
 }
 "@
 New-Item -ItemType Directory -Force $Shots | Out-Null
@@ -48,7 +67,21 @@ function Check([bool] $ok, [string] $what) {
     if ($ok) { Write-Host "ok   $what" } else { Write-Host "FAIL $what"; $script:failed = $true }
 }
 
-function Run([string] $name, [string] $config, [scriptblock] $show) {
+function Click([int] $x, [int] $y) {
+    [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new($x, $y)
+    [Keys]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+    [Keys]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+}
+
+function Settings([string] $name, $uti) {
+    $settings = Start-Uti "$name-settings" @("--settings")
+    $settings.WaitForExit(10000) | Out-Null
+    Start-Sleep 4
+    Check ([Keys]::VisibleWindows($uti.Id) -ge 1) "$name`: --settings opens Settings"
+    Shot "$name-settings"
+}
+
+function Run([string] $name, [string] $config, [scriptblock] $show, [scriptblock] $after) {
     Get-ChildItem -Path "$data\*" -Exclude README.txt | Remove-Item -Recurse -Force
     if ($config) { Set-Content -Encoding utf8 (Join-Path $data "config.json") $config }
     $started = [DateTime]::Now
@@ -67,6 +100,8 @@ function Run([string] $name, [string] $config, [scriptblock] $show) {
     $history = Join-Path $data "clipboard.json"
     $saved = if (Test-Path $history) { Get-Content -Raw -Encoding utf8 $history } else { "" }
     Check ($saved -match "cargo build --release" -and $saved -match "日本語") "$name`: clipboard listener recorded the copies"
+    Check ([Keys]::VisibleWindows($uti.Id) -ge 1) "$name`: window shown"
+    if ($after) { & $after $uti }
     Check (-not $uti.HasExited) "$name`: still running"
     if (-not $uti.HasExited) { Stop-Process $uti }
     Start-Sleep 1
@@ -77,6 +112,13 @@ Run "uti-default" "" {
     $second = Start-Uti "uti-default-second" @()
     $second.WaitForExit(10000) | Out-Null
     Check ($second.HasExited) "uti-default: second start exits"
+} {
+    param($uti)
+    # A click on another window (the runner's console, right of the popup).
+    Click 900 400
+    Start-Sleep 2
+    Check ([Keys]::VisibleWindows($uti.Id) -eq 0) "uti-default: click outside hides the window"
+    Settings "uti-default" $uti
 }
 
 # Japanese, dark; the configured hotkey (Ctrl+Alt+U) shows it.
@@ -84,6 +126,9 @@ Run "uti-ja-dark-hotkey" '{"language": "ja", "theme": {"color": "dark"}, "hotkey
     $down = 0; $up = 2
     foreach ($vk in 0x11, 0x12, 0x55) { [Keys]::keybd_event($vk, 0, $down, [UIntPtr]::Zero) }
     foreach ($vk in 0x55, 0x12, 0x11) { [Keys]::keybd_event($vk, 0, $up, [UIntPtr]::Zero) }
+} {
+    param($uti)
+    Settings "uti-ja-dark-hotkey" $uti
 }
 
 Get-ChildItem $Shots -Filter *.log | ForEach-Object {

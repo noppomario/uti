@@ -423,8 +423,9 @@ fn read_dir(dir: &str) -> Vec<DirItem> {
         .collect()
 }
 
-/// Builds the main window and starts the message loop.
-pub fn start(app: &adw::Application, minimized: bool) {
+/// Builds the main window and starts the message loop; shows the window
+/// unless `minimized`, or opens Settings with `open_settings`.
+pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
     let (tx, rx) = async_channel::unbounded();
     let config = AppConfig::load();
     crate::i18n::set_language(&config.language);
@@ -495,7 +496,9 @@ pub fn start(app: &adw::Application, minimized: bool) {
     }
     model.show_tab(model.nav.tab());
 
-    if !minimized {
+    if open_settings {
+        send(&tx, Msg::OpenSettings(None));
+    } else if !minimized {
         send(&tx, Msg::Show);
     }
     glib::spawn_future_local(async move {

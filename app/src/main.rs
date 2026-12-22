@@ -32,13 +32,22 @@ fn main() -> gtk::glib::ExitCode {
         return gtk::glib::ExitCode::SUCCESS;
     }
     let minimized = args.iter().any(|a| a == "--minimized");
+    let open_settings = args.iter().any(|a| a == "--settings");
     // GTK_THEME (set by some parent apps and terminals) replaces libadwaita's
     // stylesheet, which the popup's look depends on. Single-threaded here.
     std::env::remove_var("GTK_THEME");
 
     #[cfg(windows)]
-    if desktop::windows::signal_running_instance(!minimized) {
-        return gtk::glib::ExitCode::SUCCESS;
+    {
+        use desktop::windows::Request;
+        let request = match (open_settings, minimized) {
+            (true, _) => Request::Settings,
+            (false, true) => Request::Nothing,
+            (false, false) => Request::Show,
+        };
+        if desktop::windows::signal_running_instance(request) {
+            return gtk::glib::ExitCode::SUCCESS;
+        }
     }
     // GApplication owns APP_ID, which also makes uti single-instance on
     // Linux. Windows has no session bus: the desktop thread's window does it.
@@ -48,12 +57,13 @@ fn main() -> gtk::glib::ExitCode {
         gtk::gio::ApplicationFlags::empty()
     };
     let app = adw::Application::builder().application_id(APP_ID).flags(flags).build();
+    if open_settings && app.register(None::<&gtk::gio::Cancellable>).is_ok() && app.is_remote() {
+        app.activate_action("settings", None);
+        return gtk::glib::ExitCode::SUCCESS;
+    }
     app.connect_startup(move |app| {
-        // GTK's automatic font rendering (no hinting, subpixel positioning)
-        // makes digit and capital tops look cut off at scale 1. Use the
-        // desktop's own hinting / antialiasing settings instead.
         if let Some(settings) = gtk::Settings::default() {
-            settings.set_gtk_font_rendering(gtk::FontRendering::Manual);
+            sys::fonts::apply(&settings);
         }
         let css = gtk::CssProvider::new();
         css.load_from_string(STYLE);
@@ -64,7 +74,7 @@ fn main() -> gtk::glib::ExitCode {
                 gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
             );
         }
-        app::start(app, minimized);
+        app::start(app, minimized, open_settings);
     });
     // GApplication emits `activate` on our own start (shown or not, decided
     // in `app::start`) and again when uti is launched a second time.

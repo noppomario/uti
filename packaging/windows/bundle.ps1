@@ -86,6 +86,11 @@ foreach ($dir in Get-ChildItem -Recurse -Depth 2 -Directory $app) {
     $size = (Get-ChildItem -Recurse $dir.FullName -File | Measure-Object Length -Sum).Sum
     if ($size -gt 1MB) { Write-Host ("{0,8:N1} MB  {1}" -f ($size / 1MB), $dir.FullName.Substring($base.Length)) }
 }
+foreach ($dir in Get-ChildItem -Recurse -Depth 3 -Directory $app) {
+    $count = (Get-ChildItem -Recurse $dir.FullName -File).Count
+    if ($count -gt 50) { Write-Host ("{0,8} files  {1}" -f $count, $dir.FullName.Substring($base.Length)) }
+}
+Write-Host "Files: $((Get-ChildItem -Recurse $app -File).Count)"
 $total = (Get-ChildItem -Recurse $app -File | Measure-Object Length -Sum).Sum
 Write-Host ("Folder: {0:N1} MB" -f ($total / 1MB))
 $zip = Join-Path $Out "uti-$Version-windows-x64-portable.zip"

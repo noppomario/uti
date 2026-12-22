@@ -10,15 +10,20 @@ use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
 use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
+use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_MENU,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow,
     GetWindowLongPtrW, GetWindowThreadProcessId, IsWindow, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowPos, WindowFromPoint, GA_ROOT, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_APPWINDOW,
-    WS_EX_TOOLWINDOW,
+    SetWindowPos, WindowFromPoint, EVENT_SYSTEM_FOREGROUND, GA_ROOT, GWL_EXSTYLE, HWND_NOTOPMOST,
+    HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    WINEVENT_OUTOFCONTEXT, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
+use super::emit;
+use crate::desktop::DesktopEvent;
 use crate::state::place::{place, Rect};
 
 extern "C" {
@@ -125,7 +130,10 @@ pub fn set_topmost(hwnd: HWND, above: bool) {
 ///
 /// Windows only lets the process that received the last input do that, and
 /// a keyboard hook does not count. Attaching to the focused thread's input
-/// lifts the restriction; an empty mouse input is the last resort.
+/// lifts the restriction; an Alt press around the call is the last resort
+/// (synthetic input makes this process the last to receive input). A window
+/// shown without the foreground would never lose it, so a click elsewhere
+/// would not hide it.
 pub fn activate(hwnd: HWND) {
     // SAFETY: plain Win32 calls; the input attachment is undone right away.
     unsafe {
@@ -142,12 +150,9 @@ pub fn activate(hwnd: HWND) {
             AttachThreadInput(me, other, 0);
         }
         if GetForegroundWindow() != hwnd {
-            let input = INPUT {
-                r#type: INPUT_MOUSE,
-                ..std::mem::zeroed()
-            };
-            SendInput(1, &input, size_of::<INPUT>() as i32);
+            send_alt(0);
             SetForegroundWindow(hwnd);
+            send_alt(KEYEVENTF_KEYUP);
         }
     }
 }
@@ -186,4 +191,61 @@ pub fn pointer_on_desktop() -> bool {
     };
     let class = String::from_utf16_lossy(&name[..len.max(0) as usize]);
     matches!(class.as_str(), "Progman" | "WorkerW")
+}
+
+/// Sends a synthetic Alt press (`flags` 0) or release (`KEYEVENTF_KEYUP`).
+unsafe fn send_alt(flags: u32) {
+    let input = INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VK_MENU,
+                wScan: 0,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    // SAFETY: one fully initialized INPUT.
+    unsafe { SendInput(1, &input, size_of::<INPUT>() as i32) };
+}
+
+/// Reports windows of other processes taking the foreground as clicks
+/// outside (desktop thread). GTK sees focus loss only if the window had the
+/// focus; this also covers a click on the taskbar or the desktop.
+pub fn watch_foreground() {
+    // SAFETY: an out-of-context hook delivered through this thread's message
+    // loop; the callback is a valid `extern "system"` function.
+    let hook = unsafe {
+        SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            std::ptr::null_mut(),
+            Some(foreground_changed),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        )
+    };
+    if hook.is_null() {
+        eprintln!("Foreground watch failed");
+    }
+}
+
+unsafe extern "system" fn foreground_changed(
+    _hook: HWINEVENTHOOK,
+    _event: u32,
+    hwnd: HWND,
+    _object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    let mut pid = 0;
+    // SAFETY: writes the owner of `hwnd` to `pid`.
+    unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+    if pid != 0 && pid != std::process::id() {
+        emit(DesktopEvent::ShellPressed);
+    }
 }

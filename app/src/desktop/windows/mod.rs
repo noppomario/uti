@@ -38,6 +38,8 @@ const WINDOW_CLASS: &str = "io.github.noppomario.uti.Desktop";
 
 /// Sent by a second uti: show the window.
 const WM_APP_SHOW: u32 = WM_APP + 1;
+/// Sent by a second uti started with `--settings`.
+const WM_APP_SETTINGS: u32 = WM_APP + 4;
 /// Posted to the thread: re-read the mouse trigger flags.
 const WM_APP_MOUSE: u32 = WM_APP + 2;
 /// Tray icon notifications.
@@ -55,12 +57,23 @@ fn emit(event: DesktopEvent) {
     }
 }
 
-/// Asks an already running uti to show its window.
+/// What a second start asks of the running uti.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Request {
+    /// Show the window (a plain start).
+    Show,
+    /// Open Settings (`--settings`).
+    Settings,
+    /// Nothing (`--minimized`, e.g. autostart).
+    Nothing,
+}
+
+/// Passes `request` to an already running uti.
 ///
 /// # Returns
 ///
 /// `true` if another uti runs (this one should exit).
-pub fn signal_running_instance(show: bool) -> bool {
+pub fn signal_running_instance(request: Request) -> bool {
     let class = wide(WINDOW_CLASS);
     // SAFETY: `class` is a NUL-terminated string; the window may belong to
     // another process, which only receives a posted message.
@@ -69,14 +82,17 @@ pub fn signal_running_instance(show: bool) -> bool {
         if hwnd.is_null() {
             return false;
         }
-        if show {
-            // This process was started by the user, so it may hand the
-            // foreground to the running one.
-            let mut pid = 0;
-            GetWindowThreadProcessId(hwnd, &mut pid);
-            AllowSetForegroundWindow(pid);
-            PostMessageW(hwnd, WM_APP_SHOW, 0, 0);
-        }
+        let message = match request {
+            Request::Show => WM_APP_SHOW,
+            Request::Settings => WM_APP_SETTINGS,
+            Request::Nothing => return true,
+        };
+        // This process was started by the user, so it may hand the
+        // foreground to the running one.
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        AllowSetForegroundWindow(pid);
+        PostMessageW(hwnd, message, 0, 0);
     }
     true
 }
@@ -228,6 +244,7 @@ fn run(hotkey: Option<Hotkey>, labels: tray::Labels, id_tx: &std::sync::mpsc::Se
             None => hook::install_keyboard(),
         }
         tray::init(hwnd, labels);
+        window::watch_foreground();
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
             if msg.hwnd.is_null() && msg.message == WM_APP_MOUSE {
@@ -291,6 +308,10 @@ unsafe extern "system" fn window_proc(
         },
         WM_APP_SHOW => {
             emit(DesktopEvent::Show);
+            0
+        },
+        WM_APP_SETTINGS => {
+            emit(DesktopEvent::OpenSettings);
             0
         },
         WM_APP_TRAY => {
