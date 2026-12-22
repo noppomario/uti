@@ -56,8 +56,14 @@ pub fn is_uri(path: &str) -> bool {
 
 /// Last component of a path or URI, for a default name.
 pub fn base_name(path: &str) -> String {
-    let trimmed = path.trim_end_matches('/');
-    let last = trimmed.rsplit('/').next().unwrap_or(trimmed);
+    last_component(path, cfg!(windows))
+}
+
+/// [`base_name`]; with `backslashes`, paths may be split at `\` too.
+fn last_component(path: &str, backslashes: bool) -> String {
+    let separator = |c: char| c == '/' || (backslashes && c == '\\');
+    let trimmed = path.trim_end_matches(separator);
+    let last = trimmed.rsplit(separator).next().unwrap_or(trimmed);
     if last.is_empty() || trimmed.ends_with(':') {
         path.to_string()
     } else {
@@ -223,6 +229,14 @@ mod tests {
         assert_eq!(base_name("file:///tmp/a%20b"), "a b");
         assert_eq!(base_name("trash:///"), "trash:///");
         assert_eq!(base_name("/"), "/");
+    }
+
+    #[test]
+    fn base_name_of_windows_paths() {
+        assert_eq!(last_component(r"C:\Users\u\report.pdf", true), "report.pdf");
+        assert_eq!(last_component(r"C:/Users/u\Sub\", true), "Sub");
+        assert_eq!(last_component(r"C:\", true), r"C:\");
+        assert_eq!(last_component(r"/home/u/a\b", false), r"a\b");
     }
 
     #[test]

@@ -28,6 +28,14 @@ pub fn keep_popover_above(popover: &gtk::Popover) {
     wayland::return_keyboard(popover);
 }
 
+/// Sets the default size of `window` and, where that does not resize a shown
+/// one (Windows, while it is resizable), its size.
+pub fn set_size(window: &gtk::Window, width: i32, height: i32) {
+    gtk::prelude::GtkWindowExt::set_default_size(window, width, height);
+    #[cfg(windows)]
+    windows::resize(window, width, height);
+}
+
 /// Application id; on Linux also the bus name the extension and daemon trust.
 pub const APP_ID: &str = "io.github.noppomario.uti";
 

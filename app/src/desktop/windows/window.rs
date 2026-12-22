@@ -3,9 +3,12 @@
 //! GTK 4 has no API to move a toplevel, so these work on the native window
 //! GDK created.
 
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicIsize, Ordering};
+
 use gtk::glib::translate::ToGlibPtr;
 use gtk::prelude::*;
-use windows_sys::Win32::Foundation::{HWND, POINT};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
@@ -13,11 +16,14 @@ use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadI
 use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow,
-    GetWindowLongPtrW, GetWindowThreadProcessId, IsWindow, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowPos, WindowFromPoint, EVENT_SYSTEM_FOREGROUND, GA_ROOT, GWLP_HWNDPARENT, GWL_EXSTYLE,
-    HWND_NOTOPMOST, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, WINEVENT_OUTOFCONTEXT, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    BringWindowToTop, CallWindowProcW, GetAncestor, GetClassNameW, GetCursorPos,
+    GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
+    IsWindow, SendMessageW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, WindowFromPoint,
+    EVENT_SYSTEM_FOREGROUND, GA_ROOT, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, GW_OWNER,
+    HWND_NOTOPMOST, HWND_TOPMOST, MA_NOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, WINEVENT_OUTOFCONTEXT, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION,
+    WM_IME_NOTIFY, WM_IME_STARTCOMPOSITION, WM_MOUSEACTIVATE, WNDPROC, WS_EX_APPWINDOW,
+    WS_EX_TOOLWINDOW,
 };
 
 use super::emit;
@@ -125,6 +131,129 @@ pub fn set_owner(popup: HWND, owner: HWND) {
     unsafe {
         SetWindowLongPtrW(popup, GWLP_HWNDPARENT, owner as isize);
         SetWindowPos(popup, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+}
+
+/// GDK's window procedure, the same for every window it creates.
+static GDK_PROC: AtomicIsize = AtomicIsize::new(0);
+
+thread_local! {
+    /// The window whose input method messages go to its popovers.
+    static IME_WINDOW: RefCell<Option<gtk::glib::WeakRef<gtk::Window>>> = const { RefCell::new(None) };
+}
+
+type Proc = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;
+
+/// Puts `proc` before GDK's window procedure of `hwnd` (once).
+fn subclass(hwnd: HWND, proc: Proc) {
+    // SAFETY: a window of this thread; `proc` hands on to GDK's procedure.
+    unsafe {
+        let current = GetWindowLongPtrW(hwnd, GWLP_WNDPROC);
+        if current != proc as *const () as isize {
+            GDK_PROC.store(current, Ordering::Release);
+            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, proc as *const () as isize);
+        }
+    }
+}
+
+/// GDK's own handling of a message.
+unsafe fn gdk_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    // SAFETY: stored by `subclass` before any window uses our procedures.
+    unsafe {
+        let proc: WNDPROC = std::mem::transmute(GDK_PROC.load(Ordering::Acquire));
+        CallWindowProcW(proc, hwnd, msg, wparam, lparam)
+    }
+}
+
+/// Clicks in `popup` leave the focus with its owner. Otherwise the first
+/// click activated the popup's window: the owner lost the focus, which hid
+/// it or closed its levels, and the click was lost.
+pub fn keep_focus_on_click(popup: HWND) {
+    subclass(popup, popup_proc);
+}
+
+unsafe extern "system" fn popup_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    // SAFETY: a message for our own window.
+    unsafe {
+        if msg == WM_MOUSEACTIVATE {
+            // Another app had the focus: this click takes it, for the owner.
+            let owner = GetWindow(hwnd, GW_OWNER);
+            if !owner.is_null() && GetForegroundWindow() != owner {
+                SetForegroundWindow(owner);
+            }
+            return MA_NOACTIVATE as LRESULT;
+        }
+        gdk_proc(hwnd, msg, wparam, lparam)
+    }
+}
+
+/// Hands the input method's messages for `window` to the popover with the
+/// focused text field: Windows sends them to the active window, while GTK
+/// expects them at the field's own.
+pub fn forward_ime(hwnd: HWND, window: &gtk::Window) {
+    IME_WINDOW.with_borrow_mut(|w| *w = Some(window.downgrade()));
+    subclass(hwnd, window_proc);
+}
+
+/// The popover window of the focused field, if it is not in `hwnd` itself.
+fn focused_popup(hwnd: HWND) -> Option<HWND> {
+    let window = IME_WINDOW.with_borrow(|w| w.as_ref().and_then(gtk::glib::WeakRef::upgrade))?;
+    let native = GtkWindowExt::focus(&window)?.native()?;
+    self::hwnd(&native).filter(|&popup| popup != hwnd)
+}
+
+unsafe extern "system" fn window_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    // SAFETY: a message for our own window, sent on to another of ours.
+    unsafe {
+        if matches!(
+            msg,
+            WM_IME_STARTCOMPOSITION | WM_IME_COMPOSITION | WM_IME_ENDCOMPOSITION | WM_IME_NOTIFY
+        ) {
+            if let Some(popup) = focused_popup(hwnd) {
+                return SendMessageW(popup, msg, wparam, lparam);
+            }
+        }
+        gdk_proc(hwnd, msg, wparam, lparam)
+    }
+}
+
+/// Resizes the shown `window` to `width` x `height`: for a resizable window
+/// GDK keeps the native size over a new default size.
+pub fn resize(hwnd: HWND, window: &gtk::Window, width: i32, height: i32) {
+    let Some(surface) = window.surface() else {
+        return;
+    };
+    let physical = |v: i32| (f64::from(v) * surface.scale()).round() as i32;
+    let mut now = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    // SAFETY: a query and a size change of our own window.
+    unsafe {
+        if GetWindowRect(hwnd, &mut now) == 0 {
+            return;
+        }
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            now.right - now.left + physical(width - window.width()),
+            now.bottom - now.top + physical(height - window.height()),
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
     }
 }
 

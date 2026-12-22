@@ -7,6 +7,7 @@
 //! main thread through its HWND.
 
 mod clipboard;
+mod drop;
 mod hook;
 mod tray;
 mod window;
@@ -133,6 +134,7 @@ pub struct Win32 {
 impl Win32 {
     /// Starts the hidden window's thread.
     pub fn connect(config: &AppConfig, events: impl Fn(DesktopEvent) + 'static) -> Self {
+        drop::register();
         let (tx, rx) = async_channel::unbounded();
         let _ = EVENTS.set(tx);
         glib::spawn_future_local(async move {
@@ -189,6 +191,7 @@ impl Desktop for Win32 {
         let hwnd = window::hwnd(window);
         if let Some(hwnd) = hwnd {
             window::hide_from_taskbar(hwnd);
+            window::forward_ime(hwnd, window);
         }
         self.place(window);
         window::claim_input();
@@ -383,6 +386,17 @@ pub fn keep_popover_above(popover: &gtk::Popover) {
         if let (Some(popup), Some(owner)) = (window::hwnd(p), owner.as_ref().and_then(window::hwnd))
         {
             window::set_owner(popup, owner);
+            window::keep_focus_on_click(popup);
         }
     });
+}
+
+/// Resizes `window` to its new default size, if it is shown and resizable.
+pub fn resize(window: &gtk::Window, width: i32, height: i32) {
+    use gtk::prelude::*;
+    if let Some(hwnd) =
+        window::hwnd(window).filter(|_| window.is_visible() && window.is_resizable())
+    {
+        window::resize(hwnd, window, width, height);
+    }
 }

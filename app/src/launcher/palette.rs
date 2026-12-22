@@ -78,7 +78,7 @@ fn directory(path: &str, name: Option<&str>) -> NodeKind {
 }
 
 /// Home, the user directories, bookmarks (not already listed), the trash
-/// and recent files; paths under home saved with `~`.
+/// (not on Windows, whose recycle bin is no folder) and recent files; paths under home saved with `~`.
 fn places_items(p: &Places) -> Vec<PaletteItem> {
     let (home_name, trash) = (t("main.palette.home"), t("main.palette.trash"));
     let home = Path::new(&p.home);
@@ -95,7 +95,9 @@ fn places_items(p: &Places) -> Vec<PaletteItem> {
         let saved = places::contract(&b.path, home);
         out.push(item(&name, &["folder"], directory(&saved, b.label.as_deref())));
     }
-    out.push(item(trash, &["user-trash"], directory("trash:///", Some(trash))));
+    if cfg!(not(windows)) {
+        out.push(item(trash, &["user-trash"], directory("trash:///", Some(trash))));
+    }
     out.push(item(
         t("main.rows.recentFiles"),
         &["document-open-recent-symbolic"],
@@ -350,6 +352,10 @@ mod tests {
             ],
         };
         let items = items(PaletteCategory::Places, &[], &[], &places);
+        if cfg!(windows) {
+            assert_eq!(names(&items), ["Home", "Documents", "Data", "Recent Files"]);
+            return;
+        }
         assert_eq!(names(&items), ["Home", "Documents", "Data", "Trash", "Recent Files"]);
         assert_eq!(items[0].kind, directory("~", Some("Home")));
         assert_eq!(items[1].kind, directory("~/Documents", None));

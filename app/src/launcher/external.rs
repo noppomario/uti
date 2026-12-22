@@ -47,6 +47,41 @@ pub fn host(url: &str) -> String {
         .to_string()
 }
 
+/// The Windows path of what follows `file://`: a drive (`/C:/x`) or a
+/// network share (`server/share`).
+fn windows_path(path: &str) -> String {
+    match path.strip_prefix('/') {
+        Some(drive) => drive.to_string(),
+        None => format!("//{path}"),
+    }
+}
+
+/// Paths of a `CF_HDROP` (`DROPFILES`): the offset of the paths (u32), 12
+/// bytes, whether they are UTF-16 (u32), then each path with its NUL up to
+/// an empty one. `None` for the old kind that is not UTF-16.
+#[cfg(any(windows, test))]
+pub fn hdrop_paths(data: &[u8]) -> Option<Vec<String>> {
+    let number = |at: usize| Some(u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?));
+    let offset = usize::try_from(number(0)?).ok()?;
+    if number(16)? == 0 {
+        return None;
+    }
+    let units: Vec<u16> = data
+        .get(offset..)?
+        .as_chunks()
+        .0
+        .iter()
+        .map(|&b| u16::from_le_bytes(b))
+        .collect();
+    Some(
+        units
+            .split(|&u| u == 0)
+            .take_while(|path| !path.is_empty())
+            .map(String::from_utf16_lossy)
+            .collect(),
+    )
+}
+
 /// The node for a dropped URI: a folder as `directory`, the desktop file
 /// of an installed app (`installed` says by desktop id) as `app`, another
 /// file as `file`, anything not local as `url`. `local` says what a
@@ -66,6 +101,11 @@ pub fn node_for(
         });
     };
     let path = percent_encoding::percent_decode_str(path).decode_utf8().ok()?.into_owned();
+    let path = if cfg!(windows) {
+        windows_path(&path)
+    } else {
+        path
+    };
     let saved = places::contract(&path, home);
     match local(&path) {
         Local::Missing => None,
@@ -178,5 +218,23 @@ mod tests {
         assert_eq!(host("https://user@example.com:8080/x?y"), "example.com:8080");
         assert_eq!(host("https://example.com"), "example.com");
         assert_eq!(host("mailto:a@b.org"), "mailto:a@b.org");
+    }
+
+    #[test]
+    fn windows_paths_of_file_uris() {
+        assert_eq!(windows_path("/C:/Users/u/a b.pdf"), "C:/Users/u/a b.pdf");
+        assert_eq!(windows_path("server/share/x"), "//server/share/x");
+    }
+
+    #[test]
+    fn paths_of_files_dragged_from_explorer() {
+        let mut data = vec![20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+        for unit in "C:\\a.txt\0D:\\\u{65e5}\u{672c}\0\0junk".encode_utf16() {
+            data.extend(unit.to_le_bytes());
+        }
+        assert_eq!(hdrop_paths(&data).unwrap(), ["C:\\a.txt", "D:\\\u{65e5}\u{672c}"]);
+        data[16] = 0;
+        assert_eq!(hdrop_paths(&data), None, "not UTF-16");
+        assert_eq!(hdrop_paths(&data[..10]), None, "cut short");
     }
 }

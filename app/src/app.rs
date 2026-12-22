@@ -594,7 +594,7 @@ impl App {
                     glib::idle_add_local_once(move || {
                         if let Some(size) = fit_to_rows(&root, &lists, tab) {
                             applied.set(size);
-                            root.set_default_size(size.0, size.1);
+                            crate::desktop::set_size(root.upcast_ref(), size.0, size.1);
                         }
                     });
                 }
@@ -1959,6 +1959,9 @@ impl App {
     /// Closes the item editor without saving; keys go back to the popup.
     fn close_editor(&mut self) {
         if let Some(e) = self.editor.take() {
+            // While its field still has a window: on Windows the input
+            // method otherwise keeps using the field after it is gone.
+            gtk::prelude::GtkWindowExt::set_focus(&self.ui.root, None::<&gtk::Widget>);
             e.ui.popover.popdown();
             e.ui.popover.unparent();
             self.sync_focus();
@@ -2390,7 +2393,7 @@ impl App {
         }
         let files: Vec<gio::File> = file.into_iter().map(gio::File::for_path).collect();
         if debug_keys() {
-            eprintln!("DEBUG launch {:?} {file:?}", app.id());
+            eprintln!("DEBUG launch {:?} {file:?}", Some(crate::sys::apps::id(app)));
         }
         if let Err(e) = crate::sys::apps::launch(app, &files, context.upcast_ref()) {
             eprintln!("Failed to launch {}: {e}", app.name());
@@ -2586,7 +2589,7 @@ impl App {
         self.ui.root.add_css_class(size.css_class());
         let (width, height) = self.config.theme.window_size();
         self.applied_size.set((width, height));
-        self.ui.root.set_default_size(width, height);
+        crate::desktop::set_size(self.ui.root.upcast_ref(), width, height);
         self.ui.toolbar.set_reveal_bottom_bars(size.show_footer());
         self.sync_search_bar();
         // Trim again on the next show, with the new row height.
