@@ -103,8 +103,9 @@ gdbus call --session -d io.github.noppomario.uti -o /io/github/noppomario/uti \
 `just e2e` drives the app in a headless desktop (private bus, fixtures from
 `tools/e2e/fixtures`): scenarios in `tools/e2e/*.js` move the pointer and type through the
 compositor and assert on the app's `debug-state` (Launcher levels and row positions).
-`basics.js` covers what uti is for against another app (`text-app.js`): opening at the pointer,
-recording copies, pasting picks, hiding on outside clicks, listing apps. Each scenario gets a
+`text-app.js` is another app to copy from and paste into. `tools/e2e/spec.toml` lists the features
+and says what "works" means: a new one gets a line there and a `feature()` in a scenario, or a
+reason why it cannot be checked. Each scenario gets a
 desktop and app of its own and `fixtures/<scenario>.launcher.json` if present; double Ctrl is
 the daemon's signal, sent by the scenario; power actions and opened files and links only log
 (`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from other apps come from `drag-source.js`.
@@ -182,8 +183,8 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | Job | Runs |
 | --- | --- |
 | Rust lint and test | `fedora:44`, `just lint-rust test` |
-| Desktop (gnome, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:44`, Hyprland in Arch (each in two halves; only `gnome` on extension changes) |
-| Results by desktop | table of the desktop, Ubuntu and Windows checks: run summary and one PR comment |
+| Desktop (gnome, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:44`, Hyprland in Arch (each split over jobs; only `gnome` on extension changes) |
+| Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works in each environment; table in the run summary and one PR comment |
 | Dependency audit | `just deny` (cargo-deny; also weekly) |
 | Docs, workflow and shell lint | `just lint-md lint-gha lint-sh` |
 | Extension lint | `just lint-ext` (on `gnome-extension/` changes) |

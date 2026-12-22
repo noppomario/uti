@@ -3,13 +3,14 @@
 // pick can be pasted, clicks outside hide it, and the apps are listed.
 // Runs on every desktop of run.sh (E2E_DESKTOP).
 
-import GLib from 'gi://GLib';
 import {
     AT_POINTER,
     action,
     Triggers,
     check,
+    feature,
     finish,
+    history,
     Input,
     Keys,
     popupOrigin,
@@ -24,23 +25,14 @@ import {
 const POINTER = [300, 120];
 /** On the text app, far from the popup. */
 const OUTSIDE = [1300, 500];
-const work = GLib.getenv('E2E_WORK');
 const input = new Input();
-
-function history() {
-    try {
-        const [, bytes] = GLib.file_get_contents(`${work}/data/uti/clipboard.json`);
-        return new TextDecoder().decode(bytes);
-    } catch {
-        return '';
-    }
-}
 
 const visible = () => state().visible;
 const shown = () => waitFor(visible, 3000);
 const hidden = () => waitFor(() => !visible(), 3000);
 const ctrl = letter => input.chord(Keys.Control, letter.codePointAt(0));
 
+feature('start');
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
 const triggers = new Triggers();
 const other = startTextApp();
@@ -50,6 +42,7 @@ input.moveTo(...OUTSIDE);
 input.type('first');
 check(waitFor(() => other.text() === 'first'), `typing reaches the other app: ${other.text()}`);
 
+feature('record');
 // Copies are recorded while uti is hidden.
 ctrl('a');
 ctrl('c');
@@ -60,6 +53,7 @@ ctrl('a');
 ctrl('c');
 check(waitFor(() => history().includes('second')), 'and the next one');
 
+feature('open');
 // Double Ctrl shows it at the pointer, with the keyboard.
 input.moveTo(...POINTER);
 triggers.doubleCtrl();
@@ -69,6 +63,7 @@ screenshot('basics-clipboard');
 const origin = popupOrigin(POINTER);
 if (AT_POINTER) check(origin.join() === POINTER.join(), `at the pointer: ${origin}`);
 
+feature('pick-key');
 // Pick the older copy with the keyboard and paste it.
 input.key(Keys.Down);
 input.key(Keys.Enter);
@@ -78,6 +73,7 @@ ctrl('a');
 ctrl('v');
 check(waitFor(() => other.text() === 'first'), `the pick is pasted in the other app: ${other.text()}`);
 
+feature('pick-click');
 // Pick a snippet with the mouse.
 input.moveTo(...POINTER);
 triggers.doubleCtrl();
@@ -98,6 +94,7 @@ ctrl('a');
 ctrl('v');
 check(waitFor(() => other.text() === 'Beta'), `the snippet is pasted: ${other.text()}`);
 
+feature('hide');
 // Every way to hide.
 for (const [how, hide] of [
     ['a click on another app', () => {
@@ -119,6 +116,7 @@ for (const [how, hide] of [
     sleep(300);
 }
 
+feature('apps');
 // Installed apps.
 action('hide');
 hidden();
@@ -145,6 +143,7 @@ sleep(400);
 screenshot('basics-apps');
 input.key(Keys.Escape);
 
+feature('type-to-search');
 // Typing filters the apps, with the search entry shown or not.
 for (let i = 0; i < 3 && state().levels.length > 1; i++) input.key(Keys.Escape);
 if (!visible()) triggers.doubleCtrl();

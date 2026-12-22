@@ -1,0 +1,162 @@
+// The Settings window: every row does what it says at once, and is kept.
+
+import GLib from 'gi://GLib';
+import {
+    action,
+    check,
+    config,
+    feature,
+    finish,
+    Input,
+    Keys,
+    log,
+    popupOrigin,
+    readFile,
+    restart,
+    screenshot,
+    setting,
+    sleep,
+    state,
+    waitFor,
+    work,
+} from './lib.js';
+
+const POINTER = [100, 60];
+const CONFIG = `${work}/config/uti`;
+const input = new Input();
+const settings = () => state().settings;
+const exists = path => GLib.file_test(path, GLib.FileTest.EXISTS);
+
+function open() {
+    action('settings');
+    waitFor(() => settings()?.active);
+    sleep(400);
+}
+
+/** Shows the popup at POINTER, over the Settings window. */
+function showPopup() {
+    action('hide');
+    waitFor(() => !state().visible);
+    input.moveTo(...POINTER);
+    action('show');
+    waitFor(() => state().visible);
+    sleep(600);
+}
+
+feature('open');
+check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
+open();
+check(settings()?.active, 'Settings opens in front');
+const rows = Object.keys(settings().rows);
+for (const row of [
+    'Launch at Login', 'Display Language', 'Double-Click Desktop to Show', 'Right-Click While Holding Left to Show',
+    'History Limit', 'Open Config Folder', 'Reload Configuration', 'Window Size', 'Custom Size', 'Scrollbar',
+    'Edit snippets.json', 'Add Items', 'Edit launcher.json', 'Reset to Default', 'Version', 'Check for Updates', 'GitHub',
+])
+    check(rows.includes(row), `has "${row}"`);
+screenshot('settings-general');
+
+feature('autostart');
+const autostart = `${work}/config/autostart/uti.desktop`;
+check(settings().rows['Launch at Login'] === false && !exists(autostart), 'off at first');
+check(setting('Launch at Login', 'true') && exists(autostart), 'on: the session starts uti');
+check(readFile(autostart).includes('Exec=uti --minimized'), 'hidden');
+check(setting('Launch at Login', 'false') && !exists(autostart), 'off again');
+
+feature('size');
+for (const [label, id, width] of [['Minimal', 'minimal', 300], ['Wide', 'wide', 500], ['Normal', 'normal', 320]]) {
+    check(setting('Window Size', label), `${label} chosen`);
+    showPopup();
+    check(waitFor(() => state().size[0] === width), `${label}: ${state().size}`);
+    check(config('config.json').theme.size === id, 'saved');
+    check(state().searchShown === (id !== 'minimal'), `search entry ${id === 'minimal' ? 'hidden' : 'shown'}`);
+    // Tabs, search and a snippet's row work in each.
+    input.key(Keys.Right);
+    check(waitFor(() => state().tab === 'snippets'), 'the arrow keys change tabs');
+    input.type('gam');
+    check(waitFor(() => state().snippets.texts.join() === 'Gamma'), `typing searches: ${state().snippets.texts}`);
+    screenshot(`settings-size-${id}`);
+    input.key(Keys.Escape);
+    waitFor(() => state().snippets.texts.length === 4);
+    const [x, y, w, h] = state().snippets.rows[2];
+    const at = popupOrigin(POINTER);
+    input.glide(at[0] + x + w / 2, at[1] + y + h / 2, 60);
+    input.click();
+    check(waitFor(() => !state().visible), 'a click picks');
+}
+
+feature('scrollbar');
+for (const [label, id] of [['Always', 'always'], ['Hidden', 'hidden'], ['Overlay', 'overlay']])
+    check(setting('Scrollbar', label) && state().scrollbar === id && config('config.json').theme.scrollbar === id, `${label}: ${state().scrollbar}`);
+
+feature('language');
+open();
+check(setting('Display Language', 'Japanese'), 'Japanese chosen');
+check(waitFor(() => settings().title === 'uti 設定' && 'ウィンドウサイズ' in settings().rows), `Settings is in Japanese: ${settings().title}`);
+check(state().tabTips.join() === 'クリップボード,スニペット,ランチャー', `and the popup: ${state().tabTips}`);
+screenshot('settings-japanese');
+restart('uti');
+check(state().tabTips[0] === 'クリップボード', 'also after a restart');
+open();
+check(setting('表示言語', 'English') && waitFor(() => settings().title === 'uti Settings'), 'and back');
+
+feature('open-files');
+for (const [row, opened] of [
+    ['Edit snippets.json', `${CONFIG}/snippets.json`],
+    ['Edit launcher.json', `${CONFIG}/launcher.json`],
+    ['Open Config Folder', CONFIG],
+    ['GitHub', 'https://github.com/noppomario/uti'],
+])
+    check(setting(row) && log().includes(`open: ${opened}\n`), `${row} opens ${opened.replace(work, '')}`);
+
+feature('reload');
+const changed = config('config.json');
+changed.theme.size = 'wide';
+GLib.file_set_contents(`${CONFIG}/config.json`, JSON.stringify(changed));
+GLib.file_set_contents(`${CONFIG}/snippets.json`, '{"items": [{"id": "x", "label": "By hand", "value": "edited"}]}');
+check(setting('Reload Configuration'), 'pressed after editing the files');
+check(waitFor(() => state().snippets.texts.join() === 'edited'), `snippets.json is read: ${state().snippets.texts}`);
+check(settings().rows['Window Size'] === 'Wide', `config.json is read: ${settings().rows['Window Size']}`);
+showPopup();
+check(waitFor(() => state().size[0] === 500), `and applied: ${state().size}`);
+action('hide');
+
+feature('reset-launcher');
+const items = () => config('launcher.json').items;
+const before = JSON.stringify(items());
+open();
+setting('Reset to Default');
+sleep(600);
+screenshot('settings-reset');
+check(JSON.stringify(items()) === before, 'asks first');
+input.key(Keys.Escape);
+sleep(600);
+check(JSON.stringify(items()) === before && settings() !== null, 'Escape keeps the items');
+
+// Files broken by hand: uti works, and nothing written there is lost.
+feature('broken-files');
+for (const name of ['config.json', 'snippets.json', 'launcher.json'])
+    GLib.file_set_contents(`${CONFIG}/${name}`, `{ "broken ${name}`);
+GLib.file_set_contents(`${work}/data/uti/clipboard.json`, '{ "broken history');
+restart('uti');
+showPopup();
+check(state().visible && state().size[0] === 320, `starts with the defaults: ${state().size}`);
+check(state().clipboard.texts.length === 0 && state().snippets.texts.length === 0, 'without the broken contents');
+action('hide');
+open();
+check(setting('Window Size', 'Wide') && config('config.json').theme.size === 'wide', 'settings can be changed');
+check(readFile(`${CONFIG}/config.json.broken`) === '{ "broken config.json', 'the broken config.json is kept beside');
+check(readFile(`${CONFIG}/snippets.json.broken`) === '{ "broken snippets.json', 'and snippets.json');
+check(readFile(`${CONFIG}/launcher.json`) === '{ "broken launcher.json', 'launcher.json is left alone');
+check('launcher.json has errors, so items cannot be edited' in settings().rows, 'and Settings says so');
+
+feature('first-start');
+for (const path of [`${CONFIG}/config.json`, `${CONFIG}/snippets.json`, `${CONFIG}/launcher.json`, `${work}/data/uti/clipboard.json`])
+    GLib.unlink(path);
+restart('uti');
+showPopup();
+check(state().visible && state().size[0] === 320, 'starts without any files');
+check(state().levels[0].texts.length > 3, `the Launcher has its default items: ${state().levels[0].texts}`);
+screenshot('settings-first-start');
+
+finish();

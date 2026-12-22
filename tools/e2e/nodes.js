@@ -6,6 +6,7 @@ import GLib from 'gi://GLib';
 import {
     centerOf,
     check,
+    feature,
     finish,
     Input,
     Keys,
@@ -63,6 +64,7 @@ function menuAt(depth, index) {
 const pick = action => pickAt(input, ORIGIN, action);
 const editor = () => state().editor;
 
+feature('names');
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
 showLauncher(input, ORIGIN);
 check(
@@ -70,6 +72,7 @@ check(
     `names default to the file name and host: ${texts()}`,
 );
 
+feature('directory');
 // A directory lists "open this folder", then folders, then files.
 open(0, 0);
 check(
@@ -84,15 +87,18 @@ check(opens(2, 2, `file://${DATA}/tree/Docs/Sub/c.txt`), 'a listed file opens wi
 open(0, 0);
 check(opens(1, 0, `file://${DATA}/tree/Docs`), '"Open This Folder" opens it');
 
+feature('big-directory');
 // Past the cap: the last row says how many are left out.
 open(0, 1);
 const big = texts(1);
 check(big.length === 203 && big.at(-1) === '5 More…', `Big lists 200 and "5 More…": ${big.length} ${big.at(-1)}`);
 snapshot('nodes-more');
 
+feature('open');
 check(opens(0, 2, `file://${DATA}/tree/Docs/b.txt`), 'a file node opens with its app');
 check(opens(0, 3, 'https://example.com/page'), 'a link opens with the browser');
 
+feature('recent');
 // Recent files of every app, from the system history.
 open(0, 4);
 check(texts(1).includes('draft.txt'), `Recent Files lists the history: ${texts(1)}`);
@@ -102,6 +108,7 @@ input.key(Keys.Escape);
 input.key(Keys.Escape);
 input.key(Keys.Escape);
 
+feature('listed-file');
 // A listed file: open its folder, copy its path, or add it.
 showLauncher(input, ORIGIN);
 open(0, 0);
@@ -114,6 +121,7 @@ check(
 );
 check(texts()[0] === 'a.pdf', 'and shown');
 
+feature('search');
 // Search finds files and links by name.
 input.key(Keys.Escape);
 input.type('exam');
@@ -122,6 +130,7 @@ check(texts()[0] === 'example.com', `search finds the link: ${texts()}`);
 input.key(Keys.Escape);
 sleep(200);
 
+feature('editors');
 // Editors per kind, beside the popup.
 hover(0, 4);
 input.key(Keys.F2);
@@ -138,6 +147,7 @@ pick('add-directory');
 check(waitFor(() => editor()?.name === 'new-directory'), `Add Folder Link… opens its editor: ${editor()?.name}`);
 check(editor().browse !== null, 'with a file chooser button');
 
+feature('chooser');
 // The file chooser does not hide the unpinned popup or the editor.
 check(!state().pinned, 'unpinned');
 input.glide(...centerOf(ORIGIN, editor().browse), 60);

@@ -13,8 +13,10 @@ const DAEMON = 'io.github.noppomario.uti.Daemon';
 const APP_PATH = '/io/github/noppomario/uti';
 const BTN_LEFT = 0x110;
 const BTN_RIGHT = 0x111;
-/** Size of the virtual monitor (`run.sh`). */
-const MONITOR = [1400, 900];
+/** Size of a virtual monitor (`run.sh`). */
+export const MONITOR = [1400, 900];
+/** Size of all of them, side by side. */
+const SCREEN = GLib.getenv('E2E_SCREEN').split('x').map(Number);
 
 /** The compositor under test: gnome, kwin, sway or hyprland (`run.sh`). */
 export const DESKTOP = GLib.getenv('E2E_DESKTOP') ?? 'gnome';
@@ -36,7 +38,10 @@ export const Keys = {
     Control: 0xffe3,
 };
 
-const work = GLib.getenv('E2E_WORK');
+/** evdev codes of the Ctrl keys, for `Triggers`. */
+export const Ctrl = {Left: 29, Right: 97};
+
+export const work = GLib.getenv('E2E_WORK');
 const failures = [];
 
 function call(name, path, iface, method, params = null, type = null) {
@@ -58,14 +63,14 @@ export function sleep(ms) {
 }
 
 /** Waits until `fn` returns true (polling), or gives up after `ms`. */
-export function waitFor(fn, ms = 5000) {
-    for (let t = 0; t < ms; t += 100) {
+export function waitFor(fn, ms = 5000, every = 100) {
+    for (let t = 0; t < ms; t += every) {
         try {
             if (fn()) return true;
         } catch {
             // Not ready yet.
         }
-        sleep(100);
+        sleep(every);
     }
     return false;
 }
@@ -150,7 +155,7 @@ class Helper {
 /** Input through `wayland-input.py`. */
 class WaylandBackend {
     constructor() {
-        this.helper = new Helper('wayland-input.py', GLib.getenv('E2E_PROTOCOLS'), ...MONITOR.map(String));
+        this.helper = new Helper('wayland-input.py', GLib.getenv('E2E_PROTOCOLS'), ...SCREEN.map(String));
     }
 
     _send(...words) {
@@ -214,7 +219,7 @@ function here() {
 export class Input {
     constructor() {
         this.backend = new {gnome: MutterBackend, kwin: WaylandBackend, sway: WlrootsBackend, hyprland: WlrootsBackend}[DESKTOP]();
-        [this.x, this.y] = [MONITOR[0] - 1, MONITOR[1] - 1];
+        [this.x, this.y] = [SCREEN[0] - 1, SCREEN[1] - 1];
         if (DESKTOP !== 'gnome') this.backend.move(this.x, this.y);
     }
 
@@ -311,37 +316,59 @@ export function state() {
         const [ok, bytes] = GLib.file_get_contents(path);
         if (ok) text = new TextDecoder().decode(bytes);
         return ok;
-    }, 2000);
+    }, 2000, 5);
     return JSON.parse(text);
 }
 
+/** A tap of evdev key `code`, for `Triggers.devices`. */
+const tap = code => `${code}:1 50 ${code}:0`;
+
 /**
- * Double Ctrl: tapped on a virtual keyboard for the real uti-daemon
- * (E2E_DAEMON), else the daemon's signal.
+ * What uti-daemon detects: made on virtual devices for the real one
+ * (E2E_DAEMON), else its signals.
  */
 export class Triggers {
     constructor() {
         if (GLib.getenv('E2E_DAEMON')) {
-            this.keyboard = new Helper('uinput-ctrl.py');
+            this.devices = new Helper('uinput-device.py');
         } else {
             Gio.bus_own_name_on_connection(Gio.DBus.session, DAEMON, Gio.BusNameOwnerFlags.NONE, null, null);
             sleep(300);
         }
     }
 
-    doubleCtrl() {
-        if (this.keyboard) {
-            this.keyboard.send('tap');
-        } else {
-            Gio.DBus.session.emit_signal(null, '/io/github/noppomario/uti/Daemon', `${DAEMON}1`, 'Triggered', null);
-            Gio.DBus.session.flush_sync(null);
-        }
+    _signal(name) {
+        Gio.DBus.session.emit_signal(null, '/io/github/noppomario/uti/Daemon', `${DAEMON}1`, name, null);
+        Gio.DBus.session.flush_sync(null);
         sleep(100);
+    }
+
+    /** Sends `sequence` (`uinput-device.py`) to the virtual devices. */
+    play(sequence) {
+        this.devices.send(sequence);
+        sleep(100);
+    }
+
+    doubleCtrl(first = Ctrl.Left, second = first) {
+        if (this.devices) this.play(`${tap(first)} 50 ${tap(second)}`);
+        else this._signal('Triggered');
+    }
+
+    /** Left double click where the pointer is; only the daemon sees it. */
+    doubleClick() {
+        if (this.devices) this.play(`${tap(BTN_LEFT)} 50 ${tap(BTN_LEFT)}`);
+        else this._signal('DoubleClicked');
+    }
+
+    /** Right click while the left button is held; only the daemon sees it. */
+    leftRightClick() {
+        if (this.devices) this.play(`${BTN_LEFT}:1 50 ${tap(BTN_RIGHT)} 50 ${BTN_LEFT}:0`);
+        else this._signal('LeftRightClicked');
     }
 }
 
 /** Runs `js` in the Shell (GNOME; `--unsafe-mode`); its JSON result. */
-function shellEval(js) {
+export function shellEval(js) {
     const [ok, result] = call(
         'org.gnome.Shell',
         '/org/gnome/Shell',
@@ -357,7 +384,7 @@ function shellEval(js) {
 /**
  * Top-left of the shown popup: asked from the Shell on GNOME; elsewhere (no
  * one lists layer surfaces) where uti should have put it, `pointer` or the
- * center. Clicks on rows then tell whether it is there.
+ * center of its monitor. Clicks on rows then tell whether it is there.
  */
 export function popupOrigin(pointer) {
     if (DESKTOP === 'gnome')
@@ -366,7 +393,9 @@ export function popupOrigin(pointer) {
             const r = w?.get_frame_rect(); return r ? [r.x, r.y] : []; })()`,
         );
     if (AT_POINTER) return pointer;
-    return MONITOR.map((size, i) => Math.round((size - state().size[i]) / 2));
+    const {size} = state();
+    const left = Math.floor(pointer[0] / MONITOR[0]) * MONITOR[0];
+    return [left + Math.round((MONITOR[0] - size[0]) / 2), Math.round((MONITOR[1] - size[1]) / 2)];
 }
 
 /** Saves the whole screen to <name>.png, where the compositor can. */
@@ -415,20 +444,78 @@ function kwinScreenshot(path) {
     file.delete(null);
 }
 
-/** Starts `text-app.js`: {text(): its field's text, stop()}. */
+/** The text of file `path`. */
+export function readFile(path) {
+    return new TextDecoder().decode(GLib.file_get_contents(path)[1]);
+}
+
+/** uti's config file `name`, parsed. */
+export function config(name) {
+    return JSON.parse(readFile(`${work}/config/uti/${name}`));
+}
+
+/** Texts of the saved clipboard history, newest first. */
+export function history() {
+    try {
+        return JSON.parse(readFile(`${work}/data/uti/clipboard.json`)).items.map(i => i.text);
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Starts `text-app.js`: {text(): its area's text, ask(what): see there,
+ * stop()}.
+ */
 export function startTextApp() {
     const out = `${work}/text-app.json`;
     GLib.unlink(out);
     const app = spawnApp('text-app.js', [out], `${work}/text-app.log`);
     return {
-        text: () => JSON.parse(new TextDecoder().decode(GLib.file_get_contents(out)[1])),
+        text: () => JSON.parse(readFile(out)),
+        ask: what => {
+            GLib.file_set_contents(`${out}.tmp`, JSON.stringify(what));
+            Gio.File.new_for_path(`${out}.tmp`).move(Gio.File.new_for_path(`${out}.do`), Gio.FileCopyFlags.OVERWRITE, null, null);
+            waitFor(() => !GLib.file_test(`${out}.do`, GLib.FileTest.EXISTS));
+        },
         stop: app.stop,
     };
 }
 
+/** Changes the settings row titled `title` as if used (`settings.rs`). */
+export function setting(title, value = '') {
+    action('debug-setting', `${title}=${value}`);
+    sleep(300);
+    return log().includes(`DEBUG setting ${title}=${value}: true`);
+}
+
+/** Runs uti once more with `args`, as a key binding would; its output. */
+export function runUti(...args) {
+    return run('sh', '-c', `${GLib.getenv('E2E_UTI')} "$@"`, 'uti', ...args);
+}
+
+/** Restarts `name`, uti (by default as at login, hidden) or the daemon (`run.sh`). */
+export function restart(name, args = name === 'uti' ? '--minimized' : '') {
+    const pid = () => readFile(`${work}/${name}.pid`).trim();
+    const old = pid();
+    GLib.file_set_contents(`${work}/restart-${name}`, `${args}\n`);
+    if (name === 'uti') action('quit');
+    else run('kill', old);
+    waitFor(() => pid() !== old);
+    if (name === 'uti') waitFor(() => state() !== null, 15000);
+    else sleep(2000);
+}
+
+/** Starts `desktop-app.js`, a desktop background: {stop()}. */
+export function startDesktop() {
+    const app = spawnApp('desktop-app.js', [], `${work}/desktop-app.log`, ['LD_PRELOAD=libgtk4-layer-shell.so.0']);
+    sleep(2000);
+    return app;
+}
+
 /** Starts another GTK app of this folder, its output in `log`. */
-function spawnApp(script, args, log) {
-    const env = GLib.get_environ().concat([`WAYLAND_DISPLAY=${GLib.getenv('E2E_DISPLAY')}`, 'GDK_BACKEND=wayland', 'GTK_A11Y=none']);
+function spawnApp(script, args, log, more = []) {
+    const env = GLib.get_environ().concat(more, [`WAYLAND_DISPLAY=${GLib.getenv('E2E_DISPLAY')}`, 'GDK_BACKEND=wayland', 'GTK_A11Y=none']);
     const path = GLib.build_filenamev([here(), script]);
     const argv = ['sh', '-c', 'log=$1; shift; exec gjs -m "$0" "$@" >"$log" 2>&1', path, log, ...args];
     const [, pid] = GLib.spawn_async(null, argv, env, GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.DO_NOT_REAP_CHILD, null);
@@ -500,8 +587,20 @@ export function startDragSource(input, items) {
     };
 }
 
+/** Id of the feature the checks are about (`feature`). */
+let current = null;
+
+/**
+ * Starts the checks of feature `id` of this scenario, listed as
+ * `<scenario>.<id>` in spec.toml: it works when each of them passes.
+ */
+export function feature(id) {
+    current = `${GLib.getenv('E2E_SCENARIO')}.${id}`;
+}
+
 export function check(ok, what) {
-    print(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+    if (!current) throw new Error(`no feature() before the check: ${what}`);
+    print(`${ok ? 'ok  ' : 'FAIL'} [${current}] ${what}`);
     if (!ok) failures.push(what);
 }
 
@@ -541,6 +640,7 @@ export function snapshot(name) {
     );
 }
 
+/** Ends the scenario; without it the checks do not count as complete. */
 export function finish() {
     if (failures.length) {
         print(`${failures.length} failed`);

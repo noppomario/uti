@@ -1,21 +1,43 @@
 // Another app to copy from and paste into in e2e checks: a maximized window
-// with one text field that has the focus. Writes the field's text to argv[0]
-// on every change.
+// with one text area that has the focus. Writes the area's text to argv[0] on
+// every change, and does what JSON in `<argv[0]>.do` asks: {text}: put it in
+// the area; {secret}: copy it like a password manager; {clear: true}: take
+// back what it copied; {fullscreen: bool}.
 
+import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import System from 'system';
 
 const [out] = ARGV;
+const encode = text => new GLib.Bytes(new TextEncoder().encode(text));
 const app = new Gtk.Application({application_id: 'io.github.noppomario.uti.e2e.TextApp'});
 app.connect('activate', () => {
-    const entry = new Gtk.Entry({valign: Gtk.Align.END, margin_start: 40, margin_end: 40, margin_bottom: 40});
-    const save = () => GLib.file_set_contents(out, JSON.stringify(entry.text));
-    entry.connect('changed', save);
-    const window = new Gtk.ApplicationWindow({application: app, title: 'text app', child: entry});
+    const area = new Gtk.TextView({top_margin: 700, left_margin: 40});
+    const save = () => GLib.file_set_contents(out, JSON.stringify(area.buffer.text));
+    area.buffer.connect('changed', save);
+    const window = new Gtk.ApplicationWindow({application: app, title: 'text app', child: area});
     window.maximize();
     window.present();
-    entry.grab_focus();
+    area.grab_focus();
     save();
+
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+        const path = `${out}.do`;
+        if (!GLib.file_test(path, GLib.FileTest.EXISTS)) return GLib.SOURCE_CONTINUE;
+        const {text, secret, clear, fullscreen} = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(path)[1]));
+        if (text !== undefined) area.buffer.text = text;
+        if (secret !== undefined)
+            window.get_clipboard().set_content(
+                Gdk.ContentProvider.new_union([
+                    Gdk.ContentProvider.new_for_bytes('text/plain;charset=utf-8', encode(secret)),
+                    Gdk.ContentProvider.new_for_bytes('x-kde-passwordManagerHint', encode('secret')),
+                ]),
+            );
+        if (clear) window.get_clipboard().set_content(null);
+        if (fullscreen !== undefined) fullscreen ? window.fullscreen() : window.unfullscreen();
+        GLib.unlink(path);
+        return GLib.SOURCE_CONTINUE;
+    });
 });
 app.run([System.programInvocationName]);

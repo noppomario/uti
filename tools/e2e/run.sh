@@ -7,7 +7,8 @@
 # fails is run again alone, as a busy machine misses hover delays.
 # Usage: tools/e2e/run.sh [scenario.js..] (default: all)
 # Env: E2E_DESKTOP (gnome, kwin, sway, hyprland; default gnome), E2E_JOBS
-# (scenarios at once, default 1), E2E_SHARD (I/N: only every Nth scenario,
+# (scenarios at once, default 1), E2E_ONCE (1: do not run failed ones again),
+# E2E_SHARD (I/N: only every Nth scenario,
 # from the Ith), E2E_OUT (output folder, default target/e2e), E2E_SIZE
 # (theme.size, default normal), E2E_LANG (language, default en; scenarios
 # check English texts), E2E_BIN (an installed uti to check, default a debug
@@ -64,11 +65,13 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   wait
   for scenario in "${scenarios[@]}"; do
     name="$(basename "$scenario" .js)"
-    if grep -q '^FAIL' "$work/$name.txt"; then
-      mv "$work/$name.txt" "$work/$name/first-try.log"
-      sed 's/^/first try: /' "$work/$name/first-try.log"
-      run_one "$(realpath "$scenario")" || status=1
+    if [[ -z "${E2E_ONCE:-}" ]] && grep -q '^FAIL' "$work/$name.txt"; then
+      mv "$work/$name.txt" "$work/first-try-$name.log"
+      sed 's/^/first try: /' "$work/first-try-$name.log"
+      run_one "$(realpath "$scenario")" || true
+      sed -n 's/^FAIL/retry/p' "$work/first-try-$name.log" >>"$work/$name.txt"
     fi
+    ! grep -q '^FAIL' "$work/$name.txt" || status=1
     echo "== $name"
     cat "$work/$name.txt"
     if grep -q '^FAIL' "$work/$name.txt"; then
@@ -97,6 +100,12 @@ mkdir -p "$tree/Docs/Sub" "$tree/Big"
 touch "$tree/Docs/.hidden" "$tree/Docs/notes~" "$tree/Docs/b.txt" "$tree/Docs/a.pdf" "$tree/Docs/Sub/c.txt"
 for i in $(seq -w 1 205); do touch "$tree/Big/f$i.txt"; done
 
+# Monitors of 1400x900 (logical size), side by side, and their scale.
+outputs=1 scale=1
+[[ "$name" != screens ]] || outputs=2
+[[ "$name" != scaled ]] || scale=1.5
+size="$(python3 -c "print(f'{round(1400 * $scale)}x{round(900 * $scale)}')")"
+
 display=wayland-uti-e2e
 start_gnome() {
   # The Shell gets its own settings and only uti for GNOME, whatever the user has.
@@ -109,6 +118,8 @@ start_gnome() {
 [org/gnome/shell]
 enabled-extensions=['uti@noppomario.github.io']
 welcome-dialog-last-shown-version='999'
+[org/gnome/mutter]
+experimental-features=['scale-monitor-framebuffer']
 [org/gnome/desktop/notifications]
 show-banners=false
 EOF
@@ -119,8 +130,10 @@ EOF
       < <(dbus-daemon --session --fork --print-address=1 --print-pid=1)
     export DBUS_SYSTEM_BUS_ADDRESS
   fi
+  local monitors=()
+  for _ in $(seq "$outputs"); do monitors+=(--virtual-monitor "$size"); done
   XDG_CONFIG_HOME="$shell_home/config" XDG_DATA_HOME="$shell_home/data" GSETTINGS_BACKEND=keyfile \
-    gnome-shell --headless --wayland --unsafe-mode --virtual-monitor 1400x900 --wayland-display="$display" \
+    gnome-shell --headless --wayland --unsafe-mode "${monitors[@]}" --wayland-display="$display" \
     >"$work/shell.log" 2>&1 &
   shell=$!
   wait_for_display
@@ -128,6 +141,7 @@ EOF
   # The Shell starts in the overview.
   gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell -m org.freedesktop.DBus.Properties.Set \
     org.gnome.Shell OverviewActive '<false>' >/dev/null
+  [[ $scale == 1 ]] || gjs -m "$here/gnome-scale.js" "$scale"
   sleep 1
 }
 
@@ -135,7 +149,8 @@ start_kwin() {
   protocols /usr/share/plasma-wayland-protocols/fake-input.xml
   XDG_CURRENT_DESKTOP=KDE KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 \
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 XDG_CONFIG_HOME="$work/shell" \
-    kwin_wayland --virtual --width 1400 --height 900 --no-lockscreen --socket "$display" >"$work/shell.log" 2>&1 &
+    kwin_wayland --virtual --width "${size%x*}" --height "${size#*x}" --scale "$scale" \
+    --output-count "$outputs" --no-lockscreen --socket "$display" >"$work/shell.log" 2>&1 &
   shell=$!
   wait_for_display
   sleep 2
@@ -145,12 +160,13 @@ start_sway() {
   protocols "$here/protocols/wlr-virtual-pointer-unstable-v1.xml"
   # A virtual keyboard that stays: wtype's own come and go with each call.
   cat >"$work/sway.conf" <<EOF
-output HEADLESS-1 resolution 1400x900
+output HEADLESS-1 resolution $size position 0 0 scale $scale
+output HEADLESS-2 resolution $size position 1400 0 scale $scale
 default_border none
 exec wtype -s 100000000
 EOF
   export SWAYSOCK="$work/sway.sock"
-  WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman XDG_CURRENT_DESKTOP=sway \
+  WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS="$outputs" WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman XDG_CURRENT_DESKTOP=sway \
     sway -c "$work/sway.conf" >"$work/shell.log" 2>&1 &
   shell=$!
   find_display
@@ -160,8 +176,9 @@ EOF
 # Needs a DRM device (GitHub's runners have Hyper-V's), drawn by the CPU.
 start_hyprland() {
   protocols "$here/protocols/wlr-virtual-pointer-unstable-v1.xml"
-  cat >"$work/hyprland.lua" <<'EOF'
-hl.monitor({ output = "", mode = "1400x900@60", position = "0x0", scale = 1 })
+  cat >"$work/hyprland.lua" <<EOF
+hl.monitor({ output = "", mode = "$size@60", position = "0x0", scale = $scale })
+hl.monitor({ output = "HEADLESS-2", mode = "$size@60", position = "1400x0", scale = $scale })
 hl.config({
     general = { gaps_in = 0, gaps_out = 0, border_size = 0 },
     animations = { enabled = false },
@@ -182,6 +199,7 @@ EOF
   # A virtual keyboard that stays: wtype's own come and go with each call.
   WAYLAND_DISPLAY="$display" wtype -s 100000000 &
   hyprctl configerrors >&2
+  [[ $outputs == 1 ]] || hyprctl output create headless HEADLESS-2 >&2
 }
 
 # Compositors that name their own socket.
@@ -221,16 +239,40 @@ case "$desktop" in
 esac
 export WAYLAND_DISPLAY="$display"
 
+# Runs "$@" with its output in $work/$1.log, again whenever it ends after a
+# scenario created $work/restart-$1, with the arguments there added.
+keep() {
+  local name="$1"
+  shift
+  local more=()
+  [[ $name != uti ]] || more=(--minimized)
+  trap 'kill "$child" 2>/dev/null || true' EXIT
+  while :; do
+    "$@" "${more[@]}" >>"$work/$name.log" 2>&1 &
+    child=$!
+    echo "$child" >"$work/$name.pid"
+    wait "$child" || true
+    [[ -e "$work/restart-$name" ]] || break
+    read -ra more <"$work/restart-$name" || true
+    rm "$work/restart-$name"
+  done
+}
+
 if [[ -n "${E2E_DAEMON:-}" ]]; then
-  RUST_LOG=debug "$E2E_DAEMON" >"$work/daemon.log" 2>&1 &
+  RUST_LOG=debug keep daemon "$E2E_DAEMON" &
   daemon=$!
 fi
 fixture="$here/fixtures/$name.launcher.json"
 [[ -f "$fixture" ]] || fixture="$here/fixtures/launcher.json"
 sed "s|@DATA@|$work/data|g" "$fixture" >"$work/config/uti/launcher.json"
 cp "$here/fixtures/snippets.json" "$work/config/uti/"
-XDG_CURRENT_DESKTOP=$current GDK_BACKEND=wayland GTK_A11Y=none UTI_DEV_SANDBOX=1 UTI_DEBUG_KEYS=1 \
-  WAYLAND_DEBUG="$([[ $desktop != hyprland ]] || echo client)" UTI_DRY_POWER=1 UTI_DRY_OPEN=1 UTI_DEBUG_SNAPSHOT="$work/last.png" XDG_CONFIG_HOME="$work/config" \
-  XDG_DATA_HOME="$work/data" "${E2E_BIN:-$root/target/debug/uti}" --minimized >"$work/uti.log" 2>&1 &
+# Also what uti gets when a scenario starts it once more.
+uti_env=(XDG_CURRENT_DESKTOP="$current" GDK_BACKEND=wayland GTK_A11Y=none UTI_DEV_SANDBOX=1
+  UTI_DEBUG_KEYS=1 UTI_DRY_POWER=1 UTI_DRY_OPEN=1 UTI_DEBUG_SNAPSHOT="$work/last.png"
+  WAYLAND_DEBUG="$([[ $desktop != hyprland ]] || echo client)"
+  XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data")
+uti=("${E2E_BIN:-$root/target/debug/uti}")
+keep uti env "${uti_env[@]}" "${uti[@]}" &
 app=$!
-E2E_DESKTOP=$desktop E2E_WORK="$work" E2E_DISPLAY=$display E2E_LOG="$work/uti.log" gjs -m "$scenario"
+E2E_DESKTOP=$desktop E2E_SCREEN="$((1400 * outputs))x900" E2E_SCENARIO=$name E2E_WORK="$work" E2E_DISPLAY=$display E2E_LOG="$work/uti.log" \
+  E2E_UTI="env $(printf '%q ' "${uti_env[@]}" "${uti[@]}")" gjs -m "$scenario"

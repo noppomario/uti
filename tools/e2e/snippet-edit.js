@@ -5,6 +5,7 @@ import GLib from 'gi://GLib';
 import {
     centerOf,
     check,
+    feature,
     finish,
     Input,
     Keys,
@@ -31,6 +32,7 @@ const editor = () => state().editor;
 const pick = action => pickAt(input, ORIGIN, action);
 const row = index => centerOf(ORIGIN, state().snippets.rows[index]);
 
+feature('menu');
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
 showLauncher(input, ORIGIN);
 input.key(Keys.Left);
@@ -44,6 +46,7 @@ check(
     menuActions().join() === 'edit,new,move-up,move-down,delete',
     `a snippet's menu: ${menuActions()}`,
 );
+feature('new');
 pick('new');
 check(waitFor(() => editor()?.name === 'new-snippet'), 'New Snippet… opens the editor');
 check(editor().fields.value.focus && !editor().valid, 'the text has the focus; empty cannot be saved');
@@ -56,6 +59,7 @@ input.chord(Keys.Control, Keys.Enter);
 check(waitFor(() => values().join() === 'Alpha,Beta,One\nTwo,Gamma,Delta'), `saved before Gamma: ${values()}`);
 check(editor() === null && state().snippets.selected === 2, 'the editor closes, the new snippet is selected');
 
+feature('edit');
 // F2 edits the selected snippet; Esc cancels, Save saves.
 input.key(Keys.Down);
 input.key(Keys.F2);
@@ -77,6 +81,7 @@ const gamma = JSON.parse(new TextDecoder().decode(bytes)).items[3];
 check(gamma.value === 'Gamma' && gamma.label === 'Greek', `the label is saved: ${JSON.stringify(gamma)}`);
 check(state().visible && editor() === null, 'the popup stays');
 
+feature('switch-tab');
 // Switching tabs closes the editor (a click on the Launcher tab).
 input.key(Keys.F2);
 waitFor(() => editor() !== null);

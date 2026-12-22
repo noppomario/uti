@@ -40,8 +40,12 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          # Two jobs per desktop share the scenarios.
-          matrix() { jq -cn '[$ARGS.positional[] as $d | "1", "2" | {desktop: $d, shard: .}]' --args "$@"; }
+          # Jobs that share the scenarios of a desktop. Only one Hyprland at a
+          # time can have the runner's display device: more jobs.
+          matrix() {
+            jq -cn '[$ARGS.positional[] as $d | (if $d == "hyprland" then 4 else 2 end) as $of |
+              range($of) | {desktop: $d, shard: "\(. + 1)/\($of)", part: (. + 1)}]' --args "$@"
+          }
           all=$(matrix gnome kwin sway hyprland)
           # Pushes to main and manual runs check everything.
           if [ "$EVENT" != pull_request ]; then
@@ -103,7 +107,7 @@ jobs:
 
   # uti in a headless desktop, used like a person would: tools/e2e/run.sh.
   desktop:
-    name: Desktop (${{ matrix.desktop }}${{ matrix.shard && format(' {0}', matrix.shard) }})
+    name: Desktop (${{ matrix.desktop }} ${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.desktops != '[]' && github.event_name != 'schedule'
     strategy:
@@ -141,13 +145,13 @@ jobs:
         run: E2E_DAEMON="$PWD/target/debug/uti-daemon" tools/e2e/run.sh
         env:
           E2E_DESKTOP: ${{ matrix.desktop }}
-          E2E_JOBS: 3
-          E2E_SHARD: ${{ matrix.shard && format('{0}/2', matrix.shard) }}
+          E2E_JOBS: ${{ matrix.desktop == 'hyprland' && 1 || 3 }}
+          E2E_SHARD: ${{ matrix.shard }}
       - name: Upload results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: results-${{ matrix.desktop }}${{ matrix.shard && format('-{0}', matrix.shard) }}
+          name: results-${{ matrix.desktop }}-${{ matrix.part }}
           path: |
             target/e2e/*.txt
             target/e2e/*/*.png
@@ -157,7 +161,7 @@ jobs:
   # What worked where, on the run's page and as one comment on the PR.
   results:
     name: Results by desktop
-    needs: [desktop, deb, windows]
+    needs: [changes, desktop, deb, windows]
     if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), needs.desktop.result) }}
     runs-on: ubuntu-latest
     permissions:
@@ -171,9 +175,13 @@ jobs:
       - name: Download the results
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download ${{ github.run_id }} -p 'results-*'
-      - name: Table
+        run: gh run download ${{ github.run_id }} -p 'results-*' || true
+      - name: Compare with tools/e2e/spec.toml
+        id: compare
         env:
+          DESKTOPS: ${{ needs.changes.outputs.desktops }}
+          DEB: ${{ needs.deb.result }}
+          WINDOWS: ${{ needs.windows.result }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           # results-<desktop>[-<shard>] into <desktop>
@@ -182,11 +190,19 @@ jobs:
             mkdir -p "results/${name%-[0-9]}"
             cp -r "$d/." "results/${name%-[0-9]}/"
           done
+          # Every environment with a job has to have results.
+          expected=$(jq -r 'map(.desktop) | unique | join(" ")' <<< "$DESKTOPS")
+          [ "$DEB" = skipped ] || expected="$expected ubuntu"
+          [ "$WINDOWS" = skipped ] || expected="$expected windows"
+          status=0
+          # shellcheck disable=SC2086
+          python3 tools/e2e/summary.py results $expected > table.md || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
           {
             echo "<!-- desktop-results -->"
             echo "### Desktop checks of ${{ github.event.pull_request.head.sha || github.sha }}"
             echo
-            python3 tools/e2e/summary.py results
+            cat table.md
             echo
             echo "Screenshots and logs: \`results-*\` under Artifacts of [the run]($RUN)."
           } | tee summary.md >> "$GITHUB_STEP_SUMMARY"
@@ -206,6 +222,10 @@ jobs:
           else
             gh api "$COMMENTS" -F body=@summary.md --silent
           fi
+      - name: Everything in spec.toml works
+        env:
+          STATUS: ${{ steps.compare.outputs.status }}
+        run: exit "$STATUS"
 
   deny:
     name: Dependency audit

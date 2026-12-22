@@ -1,7 +1,7 @@
 // Generated nodes: installed apps by category, one category, one app, the
 // power menu and single power actions (ADR-037). Power actions only log their D-Bus call (UTI_DRY_POWER).
 
-import {check, finish, Input, Keys, log, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {check, feature, finish, Input, Keys, log, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
 
 const ORIGIN = [200, 150];
 const input = new Input();
@@ -18,6 +18,7 @@ function clickRow(depth, text) {
     return true;
 }
 
+feature('rows');
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
 let s = show();
 const root = s.levels[0].texts;
@@ -27,6 +28,7 @@ check(
     'category and action nodes are rows of their own',
 );
 
+feature('browse');
 // Applications > Programming > E2E Editor > its recent file.
 check(clickRow(0, 'Applications'), 'Applications is clickable');
 s = state();
@@ -46,11 +48,13 @@ sleep(300);
 check(log().includes('DEBUG launch Some("uti-e2e-editor.desktop") Some("/tmp/e2e/draft.txt")'), 'a recent file opens with the app');
 check(!state().visible, 'launching hides the popup');
 
+feature('category');
 // A category node lists its apps; the power node lists every action.
 show();
 check(clickRow(0, 'Programming'), 'the category node is clickable');
 check(state().levels[1]?.texts.includes('E2E Editor'), 'the category node lists its apps');
 show();
+feature('power-list');
 check(clickRow(0, 'Power'), 'the power node is clickable');
 check(
     state().levels[1]?.texts.join(',') === 'Lock,Suspend,Log Out,Restart,Power Off',
@@ -59,11 +63,13 @@ check(
 check(clickRow(1, 'Restart'), 'Restart is clickable');
 check(log().includes('power: Reboot via org.gnome.SessionManager'), 'Restart calls org.gnome.SessionManager');
 
+feature('app');
 // The app node launches the app.
 show();
 check(clickRow(0, 'E2E Editor'), 'the app node is clickable');
 check(log().includes('DEBUG launch Some("uti-e2e-editor.desktop") None'), 'a click on the app node launches it');
 
+feature('power');
 // Power actions call D-Bus (dry run).
 for (const [label, line] of [
     ['Lock', 'power: Lock via org.gnome.ScreenSaver'],
@@ -76,6 +82,7 @@ for (const [label, line] of [
     check(!state().visible, `${label} hides the popup`);
 }
 
+feature('search-once');
 // Search finds the app once although it is both in the tree and installed.
 s = show();
 input.type('e2e editor');

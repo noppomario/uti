@@ -4,7 +4,7 @@
 // 6 Applications, ...).
 
 import GLib from 'gi://GLib';
-import {check, finish, Input, Keys, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {check, feature, finish, Input, Keys, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
 
 const ORIGIN = [200, 150];
 const work = GLib.getenv('E2E_WORK');
@@ -35,6 +35,7 @@ function drag(fromDepth, from, to, opts) {
     input.drag(...to, opts);
 }
 
+feature('unpinned');
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
 showLauncher(input, ORIGIN);
 const before = JSON.stringify(items());
@@ -43,6 +44,7 @@ drag(0, 4, at(0, 0, 0.2));
 let s = state();
 check(s.visible && JSON.stringify(items()) === before, 'unpinned: no drag, the popup stays');
 
+feature('reorder');
 input.key(Keys.Up); // the search entry
 input.key(Keys.Right); // the pin button
 input.key(Keys.Enter);
@@ -62,6 +64,7 @@ check(names(items()).slice(0, 2).join() === 'Settings,Files', `Settings moved fi
 check(texts().slice(0, 2).join() === 'Settings,Files', 'and is shown first');
 check(!state().drag && !state().drop, 'nothing shown after the drop');
 
+feature('into-folder');
 // Into a folder: Files to the end of Office.
 drag(0, 1, at(0, find(0, 'Office')), {
     during: () => {
@@ -74,6 +77,7 @@ let office = items().find(i => i.name === 'Office');
 check(names(office.children).join() === 'Writer,Files', `Files went to the end of Office: ${names(office.children)}`);
 check(!texts().includes('Files'), 'and left the root');
 
+feature('spring');
 // Spring-loading: hold over Dev, then drop inside its level (across
 // levels).
 input.glide(...at(0, find(0, 'Settings')), 60);
@@ -93,6 +97,7 @@ const dev = () => items().find(i => i.name === 'Dev');
 check(names(dev().children)[0] === 'Settings', `Settings dropped first in Dev: ${names(dev().children)}`);
 check(state().levels.length === 2, 'Dev stays open after the drop');
 
+feature('out-of-folder');
 // Back out of a closing level: Terminal before Office at the root. The
 // level it came from closes while the pointer rests on the root.
 const terminal = find(1, 'Terminal');
@@ -100,6 +105,7 @@ drag(1, terminal, at(0, find(0, 'Office'), 0.1), {hold: 600});
 check(names(items()).indexOf('Terminal') === names(items()).indexOf('Office') - 1, `Terminal before Office: ${names(items()).join()}`);
 check(!names(dev().children).includes('Terminal'), 'and out of Dev');
 
+feature('own-child');
 // Into its own descendant: refused, nothing changes.
 input.glide(...at(0, find(0, 'Dev')), 60);
 input.click();
@@ -114,6 +120,7 @@ drag(0, find(0, 'Dev'), at(1, find(1, 'Tools')), {
 check(mid.drop === null && mid.levels.length === 2, `no spot inside Dev itself: ${JSON.stringify(mid.drop)}`);
 check(JSON.stringify(items()) === kept, 'launcher.json unchanged');
 
+feature('copy-generated');
 // A generated row is copied: Restart from the Power folder to the top.
 input.glide(...at(0, find(0, 'Power')), 60);
 input.click();
@@ -122,6 +129,7 @@ drag(1, find(1, 'Restart'), at(0, 0, 0.1));
 check(items()[0].type === 'power' && items()[0].action === 'restart', `Restart added first: ${JSON.stringify(items()[0])}`);
 check(texts()[0] === 'Restart' && texts().includes('Power'), 'shown first, Power still there');
 
+feature('snippets');
 // Snippets: Delta to the top.
 input.key(Keys.Escape);
 input.key(Keys.Left);

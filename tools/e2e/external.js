@@ -4,7 +4,7 @@
 // 3 example.com, 4 Recent Files, 5 ---, 6 Drop/ (empty folder), 7 Settings.
 
 import GLib from 'gi://GLib';
-import {check, finish, Input, Keys, rowCenter, showLauncher, sleep, snapshot, startDragSource, state, waitFor} from './lib.js';
+import {check, feature, finish, Input, Keys, rowCenter, showLauncher, sleep, snapshot, startDragSource, state, waitFor} from './lib.js';
 
 const work = GLib.getenv('E2E_WORK');
 const DATA = `${work}/data`;
@@ -20,6 +20,7 @@ const texts = (depth = 0) => state().levels[depth]?.texts ?? [];
 const uriList = (...uris) => ({'text/uri-list': uris.map(u => `${u}\r\n`).join('')});
 const file = path => `file://${DATA}/${path}`;
 
+feature('unpinned');
 const source = startDragSource(input, [
     {label: 'file', formats: uriList(file('tree/Docs/a.pdf'))},
     {label: 'folder', formats: uriList(file('tree/Docs/Sub'))},
@@ -67,6 +68,7 @@ input.key(Keys.Enter);
 input.key(Keys.Left);
 check(state().pinned, 'pinned');
 
+feature('file');
 // A file between rows, shown with the insertion line while dragging.
 let mid = null;
 dragFrom(0, at(0, 0, 0.2), {
@@ -83,6 +85,7 @@ check(
 check(!state().drag, 'the drag is over');
 check(source.log().includes('drag-end delete=false') && !source.log().includes('delete=true'), 'it is copied, never moved');
 
+feature('folder');
 // A folder into a folder (its middle).
 const drop = () => texts().indexOf('Drop');
 dragFrom(1, at(0, drop(), 0.5));
@@ -92,6 +95,7 @@ check(
     `a folder becomes a directory node in Drop: ${JSON.stringify(folder.children)}`,
 );
 
+feature('app');
 // A desktop file of an installed app, before Settings.
 dragFrom(2, at(0, texts().indexOf('Settings'), 0.2));
 let i = items().findIndex(n => n.name === 'Settings');
@@ -100,6 +104,7 @@ check(
     `a desktop file becomes an app node: ${JSON.stringify(items()[i - 1])}`,
 );
 
+feature('link');
 // A link at the end (below the rows).
 const [, lastY, , lastH] = state().levels[0].rows.at(-1);
 dragFrom(3, [ORIGIN[0] + 150, ORIGIN[1] + lastY + lastH + 20]);
@@ -108,6 +113,7 @@ check(
     `a link becomes a url node at the end: ${JSON.stringify(items().at(-1))}`,
 );
 
+feature('several');
 // Two files at once, in order; into an open level by spring-loading.
 const count = items().length;
 dragFrom(4, at(0, drop(), 0.5), {
@@ -126,6 +132,7 @@ check(
 );
 check(items().length === count, 'nothing else changes');
 
+feature('text');
 // Plain text that is not a link is not taken.
 const now = JSON.stringify(items());
 dragFrom(5, at(0, 0, 0.2));

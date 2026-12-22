@@ -1,0 +1,187 @@
+# What "uti works" means: every feature below, on every environment. The
+# "Results by desktop" job fails, and with it the merge gate, unless all
+# checks of each one passed (summary.py). [scenario] is tools/e2e/<scenario>.js,
+# its keys the feature() calls there.
+
+# Environments, by the name of their results.
+[environments]
+gnome = "GNOME"
+kwin = "KDE Plasma"
+sway = "Sway"
+hyprland = "Hyprland"
+ubuntu = "Ubuntu (.deb)"
+windows = "Windows"
+
+# Environments that run some scenarios only, and why.
+[only.ubuntu]
+scenarios = ["basics"]
+why = "same code and Shell as GNOME: checks the packages and Ubuntu's versions"
+
+# Features that cannot be checked or do not exist somewhere, and why.
+[unchecked.sway]
+"mouse.desktop-double-click" = "not offered: Sway does not tell whether the pointer is on a window"
+
+[basics]
+start = "starts hidden and answers"
+record = "copies in another app are recorded while it is hidden"
+open = "double Ctrl opens it at the pointer (centered where the desktop does not tell the pointer)"
+pick-key = "arrow keys and Enter pick a copy, which pastes into the other app"
+pick-click = "a click picks a snippet, which pastes into the other app"
+hide = "a click on another app or double Ctrl hides it; the pointer leaving it does not"
+apps = "installed apps are listed by category"
+type-to-search = "typing on the Launcher searches the apps"
+
+[launcher]
+tab = "the arrow keys reach the Launcher tab"
+hover = "resting on a folder opens it after a delay, its first row level with the folder's"
+diagonal = "moving diagonally into an open folder keeps it open"
+hover-sibling = "resting on another row closes the open folder"
+keys = "digits and arrow keys open, enter and leave folders"
+recent = "a command lists its recent files, and Enter opens one"
+click = "a click opens a folder and starts a command"
+click-level = "clicks inside an open folder keep the popup, pinned or not"
+search = "search covers the whole tree and the apps"
+
+[apps-power]
+rows = "apps, categories and power actions can be rows"
+browse = "Applications opens categories, apps and an app's recent files"
+category = "a category row lists its apps"
+power-list = "the power row lists every action, and Restart asks the session manager"
+app = "a click on an app row starts the app"
+power = "single power actions (lock, suspend, shut down) call their service and hide the popup"
+search-once = "search lists an app once, although it is in the tree and installed"
+
+[dnd]
+unpinned = "rows cannot be dragged while unpinned"
+reorder = "a row dropped between others moves there, with a line showing where"
+into-folder = "a row dropped on a folder goes into it"
+spring = "holding a dragged row over a folder opens it"
+out-of-folder = "a row can be dragged out of a folder"
+own-child = "a folder cannot be dropped into itself"
+copy-generated = "dragging a generated row copies it"
+snippets = "snippets are reordered by dragging"
+
+[edit]
+more = "pinned rows show their more buttons, unpinned ones do not"
+add-separator = "the row menu adds a separator before the row"
+move-delete = "Move Up and Delete change the rows and the file"
+in-folder = "edits inside an open folder keep it open"
+add-app = "an installed app can be added to the Launcher"
+delete-folder = "deleting a folder with items asks first"
+rename = "F2 edits a command in the editor beside the popup"
+invalid-link = "a link without a scheme cannot be saved, and Esc cancels"
+add-command = "a new command is added by mouse, unpinned, without losing the popup"
+add-folder = "the empty space below the rows adds a folder at the end"
+broken-file = "a broken launcher.json is offered for fixing and left as it is"
+
+[external]
+unpinned = "a drag from another app adds nothing while unpinned"
+file = "a dropped file becomes a row and is not moved"
+folder = "a dropped folder becomes a folder link"
+app = "a dropped desktop file becomes an app row"
+link = "a dropped link becomes a link row"
+several = "several files are dropped at once into a folder opened by holding over it"
+text = "plain text is not taken"
+
+[nodes]
+names = "files, folders and links are named after what they point to"
+directory = "a folder link lists its folders and files, hidden ones left out"
+big-directory = "a folder with more than 200 files says how many are left out"
+open = "files and links open with their apps"
+recent = "Recent Files lists the system's history"
+listed-file = "a listed file offers its folder, its path and to be added"
+search = "search finds files and links by name"
+editors = "links and folder links have editors of their own"
+chooser = "the file chooser keeps the unpinned popup and the editor"
+
+[palette]
+open = "All Items... opens the palette left of the popup and pins it"
+categories = "the arrow keys switch categories; the width stays"
+add-key = "Enter adds the selected item before the row it was opened on"
+panels = "GNOME Settings panels are added as commands; without GNOME Settings there is no tab for them"
+click = "a click only selects"
+drag = "items are dragged onto rows and into folders"
+close = "closing restores the pin as it was"
+from-settings = "Settings opens the palette, which adds at the end"
+
+[resize]
+pin = "pinning keeps the size"
+grow = "dragging the corner makes it larger, and the size is saved"
+no-maximize = "a double click on the header does not maximize"
+kept = "the size stays after unpinning and showing it again"
+shrink = "and makes it smaller"
+reset = "resetting goes back to the default size"
+unpinned = "it cannot be resized while unpinned"
+
+[snippet-edit]
+menu = "a snippet's menu edits, adds, moves and deletes"
+new = "a new snippet can have several lines and is saved with Ctrl+Enter"
+edit = "F2 edits a snippet: Esc keeps it, Save saves its label"
+switch-tab = "switching tabs closes the editor"
+
+[clipboard]
+order = "copies are listed newest first, the newest selected"
+duplicate = "a text copied again moves to the top instead of being listed twice"
+exact = "Japanese, emoji, several lines, spaces, markup and links are pasted exactly as copied"
+long = "a text of 60,000 characters is pasted whole"
+digit = "a digit picks that row"
+click = "a click picks the row under the pointer"
+search = "typing or Ctrl+F searches, Enter picks the hit, Escape clears; opened again nothing is filtered"
+delete = "Delete removes a copy for good, until it is copied again"
+menu = "right click and the Menu key open a copy's menu, Escape closes only that"
+add-snippet = "S adds a copy to the snippets"
+secret = "a password manager's copy is never recorded"
+restart = "the history survives a restart of uti"
+limit = "the history keeps as many copies as set"
+
+[open]
+double-ctrl = "left, right or one of each Ctrl tapped twice opens and closes it"
+not-double-ctrl = "one tap, slow taps, a held Ctrl, Ctrl+C Ctrl+V and both Ctrls do not open it"
+triple-ctrl = "three quick taps open it once"
+command-line = "uti, --toggle, --settings, --minimized and --version with uti running"
+cold-start = "uti, --toggle, --settings and --minimized without uti running"
+screen-edges = "opened at each corner of the screen all of it is visible and works"
+repeatedly = "toggled ten times in a row it ends up right, with the keyboard, on the Clipboard tab"
+fast = "it is open within a second of the first tap"
+fullscreen = "it opens over a fullscreen app, and a pick pastes there"
+daemon-restart = "double Ctrl works after uti-daemon restarted"
+uti-restart = "double Ctrl works after uti restarted"
+
+[pin]
+pin = "a click on the pin pins it"
+stays = "a pinned popup stays on clicks elsewhere and double Ctrl, and other apps get the keys"
+above = "a pinned popup stays in front of other apps"
+pick = "a pick hides the pinned popup, and double Ctrl shows it again"
+unpin = "unpinned, a click elsewhere hides it again"
+
+[settings]
+open = "Settings opens in front with all its rows"
+autostart = "Launch at Login starts uti hidden with the session, or not"
+size = "each window size applies at once; keys, search and clicks work in it"
+scrollbar = "each scrollbar style applies at once"
+language = "Japanese and English apply at once, also after a restart"
+open-files = "the rows for files, folder and project page open them"
+reload = "files edited by hand are read again"
+reset-launcher = "resetting the Launcher asks first"
+broken-files = "with broken files uti starts, and nothing written in them is lost"
+first-start = "uti starts without any files, with default Launcher items"
+
+[mouse]
+left-right = "right click while holding left opens the Launcher, only when turned on"
+desktop-double-click = "a double click on the desktop, not on apps, opens the Launcher, only when turned on"
+
+[tray]
+icon = "uti is in the panel or tray"
+toggle = "it shows and hides the popup"
+menu = "its menu shows the popup and Settings, in front"
+quit = "its menu ends uti"
+
+[screens]
+at-pointer = "with two monitors it opens on the one with the pointer"
+edges = "at the edge between monitors all of it is on one"
+
+[scaled]
+open = "at 150% scale it opens at the pointer, in its size"
+click = "at 150% scale clicks hit what is shown"
+levels = "at 150% scale Launcher folders open"
+drag = "at 150% scale rows drop where they are dragged"

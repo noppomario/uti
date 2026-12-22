@@ -2,7 +2,7 @@
 // reset (ADR-044).
 
 import GLib from 'gi://GLib';
-import {action, check, DESKTOP, finish, Input, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {action, check, DESKTOP, feature, finish, Input, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
 
 // Below the Shell's notifications, with room to grow.
 const ORIGIN = [20, 100];
@@ -36,18 +36,21 @@ function setPinned(pinned) {
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 4);
 const same = (a, b) => a.every((v, i) => v === b[i]);
 
+feature('pin');
 const initial = showLauncher(input, ORIGIN).size;
 setPinned(true);
 check(state().pinned && same(state().size, initial), `pinning keeps the size: ${state().size}`);
 sleep(600);
 check(saved() === undefined, 'and saves nothing');
 
+feature('grow');
 const larger = dragCorner(150, 40);
 check(near(larger, [initial[0] + 150, initial[1] + 40]), `grows both ways: ${initial} -> ${larger}`);
 sleep(600);
 check(same(Object.values(saved() ?? {})[0] ?? [0, 0], larger), `saved: ${JSON.stringify(saved())}`);
 snapshot('resize-larger');
 
+feature('no-maximize');
 // A double click on the header does not maximize.
 input.moveTo(ORIGIN[0] + 250, ORIGIN[1] + 16);
 input.click();
@@ -55,21 +58,25 @@ input.click();
 sleep(1000);
 check(same(state().size, larger), `not maximized: ${state().size}`);
 
+feature('kept');
 setPinned(false);
 check(!state().pinned && same(state().size, larger), `unpinning keeps the size: ${state().size}`);
 showLauncher(input, ORIGIN);
 check(same(state().size, larger), `so does showing it again: ${state().size}`);
 
+feature('shrink');
 setPinned(true);
 const smaller = dragCorner(-200, -250);
 check(smaller[0] < larger[0] && smaller[1] < larger[1], `shrinks: ${smaller}`);
 snapshot('resize-smaller');
 
+feature('reset');
 action('debug-key', 'reset-size');
 sleep(1000);
 check(same(state().size, initial), `reset: ${state().size}`);
 check(saved() === undefined, 'and forgotten');
 
+feature('unpinned');
 setPinned(false);
 check(same(dragCorner(100, 100), initial), 'not resizable while unpinned');
 

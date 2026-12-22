@@ -4,7 +4,7 @@
 // 2 Office/, 3 ---, 4 Settings, ...).
 
 import GLib from 'gi://GLib';
-import {action, check, finish, Input, Keys, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {action, check, DESKTOP, feature, finish, Input, Keys, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
 
 // Room on the left for the palette.
 const ORIGIN = [600, 150];
@@ -62,6 +62,7 @@ function clickTab(category) {
     sleep(200);
 }
 
+feature('open');
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
 let s = showLauncher(input, ORIGIN);
 check(!s.pinned && s.palette === null, 'unpinned, no palette');
@@ -76,6 +77,7 @@ check(p.rows[0][0] + p.rows[0][2] <= 2, `left of the popup: ${JSON.stringify(p.r
 const width = paletteWidth();
 snapshot('palette-open');
 
+feature('categories');
 // Places: home, the trash and recent files.
 input.key(Keys.Right);
 input.key(Keys.Right);
@@ -87,6 +89,7 @@ check(
 check(paletteWidth() === width, `the width stays across categories: ${width} -> ${paletteWidth()}`);
 snapshot('palette-places');
 
+feature('add-key');
 // Keys: Right to Power and Session, Enter adds before Settings, in order.
 input.key(Keys.Right);
 p = palette();
@@ -105,19 +108,25 @@ check(
 check(texts().slice(4, 7).join() === 'Lock,Suspend,Settings', `shown: ${texts().slice(3, 8)}`);
 check(state().palette?.visible && state().focus === 'Palette', 'the palette stays open');
 
+feature('panels');
 // GNOME Settings panels are commands.
-input.key(Keys.Right);
-p = palette();
-check(p.category === 4 && p.texts.length > 0, `GNOME Settings lists panels: ${p.texts.length}`);
-input.key(Keys.Enter);
-sleep(300);
-const panel = items()[6];
-check(
-    panel.type === 'command' && panel.command === 'gnome-control-center' && panel.args.length >= 1,
-    `a panel is added as a command: ${JSON.stringify(panel)}`,
-);
-snapshot('palette-settings');
+const panels = DESKTOP === 'gnome' || GLib.find_program_in_path('gnome-control-center') !== null;
+check(p.tabs.length === (panels ? 5 : 4), `a tab for them only where they are: ${p.tabs.length} tabs`);
+if (panels) {
+    input.key(Keys.Right);
+    p = palette();
+    check(p.category === 4 && p.texts.length > 0, `GNOME Settings lists panels: ${p.texts.length}`);
+    input.key(Keys.Enter);
+    sleep(300);
+    const panel = items()[6];
+    check(
+        panel.type === 'command' && panel.command === 'gnome-control-center' && panel.args.length >= 1,
+        `a panel is added as a command: ${JSON.stringify(panel)}`,
+    );
+    snapshot('palette-settings');
+}
 
+feature('click');
 // A click or a double-click only selects. First rest on a leaf row: a
 // level opened under the resting pointer may flip left over the palette
 // (wide).
@@ -138,8 +147,9 @@ sleep(400);
 check(items().length === count, 'a double-click adds nothing either');
 input.key(Keys.Enter);
 sleep(400);
-check(separators() === before + 1 && items()[7].type === 'separator', 'Enter adds the selected separator');
+check(separators() === before + 1 && items()[panels ? 7 : 6].type === 'separator', 'Enter adds the selected separator');
 
+feature('drag');
 // Drag: New Folder before Files, Power Off into Office.
 let mid = null;
 input.glide(...center(palette().rows[0]), 60);
@@ -164,6 +174,7 @@ check(
 );
 check(state().palette?.visible, 'the palette stays open after dragging');
 
+feature('close');
 // Esc closes it and unpins (it was unpinned before).
 input.key(Keys.Escape);
 s = state();
@@ -181,6 +192,7 @@ check(s.palette === null && s.pinned, 'the close button keeps a pin set before')
 togglePin();
 check(!state().pinned, 'unpinned');
 
+feature('from-settings');
 // Settings > Launcher's button: shows the palette, adds at the root end.
 action('hide');
 waitFor(() => !state().visible);
