@@ -135,7 +135,22 @@ Run "uti-default" "" {
     }
     Start-Sleep 2
     Shot "uti-default-launcher"
-    Write-Host "     launcher: shown"
+    # Never Enter here: a selected power action would act on the runner.
+    function Key([byte] $vk) {
+        [Keys]::keybd_event($vk, 0, 0, [UIntPtr]::Zero); [Keys]::keybd_event($vk, 0, 2, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 300
+    }
+    foreach ($i in 1..6) { Key 0x26 }  # Up to "Applications"
+    Key 0x27                            # Right opens it
+    Start-Sleep 2
+    Shot "uti-default-launcher-apps"
+    Key 0x27                            # into the first category
+    Start-Sleep 2
+    Shot "uti-default-launcher-apps-2"
+    Key 0x1B; Key 0x1B; Key 0x1B
+    [System.Windows.Forms.SendKeys]::SendWait("note")
+    Start-Sleep 2
+    Shot "uti-default-launcher-search"
 }
 
 # Japanese, dark; the configured hotkey (Ctrl+Alt+U) shows it.
