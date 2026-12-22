@@ -319,10 +319,7 @@ struct App {
 
 /// Installed apps that should appear in launchers.
 fn load_apps() -> Vec<gio::AppInfo> {
-    for a in gio::AppInfo::all() {
-        eprintln!("APP show={} name={} id={:?} cmd={:?} icon={:?}", a.should_show(), a.name(), a.id(), a.commandline(), a.icon().and_then(|i| IconExt::to_string(&i)));
-    }
-    gio::AppInfo::all().into_iter().filter(|a| a.should_show()).collect()
+    crate::sys::apps::load()
 }
 
 /// Each app's command line without `%` field codes.
@@ -345,7 +342,7 @@ fn app_meta(apps: &[gio::AppInfo], argv: &[Vec<String>]) -> Vec<AppMeta> {
     apps.iter()
         .zip(argv)
         .map(|(a, argv)| AppMeta {
-            id: a.id().map(|i| i.to_string()).unwrap_or_default(),
+            id: crate::sys::apps::id(a),
             name: a.name().to_string(),
             description: a.description().map(|d| d.to_string()).unwrap_or_default(),
             exec: argv.first().cloned(),
@@ -2321,7 +2318,7 @@ impl App {
         if debug_keys() {
             eprintln!("DEBUG launch {:?} {file:?}", app.id());
         }
-        if let Err(e) = app.launch(&files, Some(&context)) {
+        if let Err(e) = crate::sys::apps::launch(app, &files, context.upcast_ref()) {
             eprintln!("Failed to launch {}: {e}", app.name());
         }
     }
@@ -2744,7 +2741,7 @@ impl App {
         let themed = |names: &[&str]| gio::ThemedIcon::from_names(names).upcast::<gio::Icon>();
         let generic = || themed(&["application-x-executable"]);
         let app_icon =
-            |a: usize| self.apps.get(a).and_then(|app| app.icon()).unwrap_or_else(generic);
+            |a: usize| self.apps.get(a).and_then(crate::sys::apps::icon).unwrap_or_else(generic);
         match entry {
             Entry::Node(path) => {
                 match entry::node_at(&self.launcher.nodes, path).map(|n| &n.kind) {
@@ -2788,7 +2785,7 @@ impl App {
                             return named_icon(icon);
                         }
                         match_command(&c.command, &c.args, &self.app_argv)
-                            .and_then(|i| self.apps.get(i)?.icon())
+                            .and_then(|i| crate::sys::apps::icon(self.apps.get(i)?))
                             .unwrap_or_else(generic)
                     },
                     _ => generic(),
