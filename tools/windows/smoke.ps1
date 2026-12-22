@@ -88,7 +88,7 @@ function Run([string] $name, [string] $config, [scriptblock] $show, [scriptblock
     $started = [DateTime]::Now
     $uti = Start-Uti $name @("--minimized")
     # Ready once its hidden window (clipboard listener, hotkey) exists.
-    while (-not $uti.HasExited -and [Keys]::FindWindow("io.github.noppomario.uti.Desktop", $null) -eq [IntPtr]::Zero -and ([DateTime]::Now - $started).TotalSeconds -lt 60) {
+    while (-not $uti.HasExited -and [Keys]::FindWindow("io.github.noppomario.uti.Desktop", "uti") -eq [IntPtr]::Zero -and ([DateTime]::Now - $started).TotalSeconds -lt 60) {
         Start-Sleep -Milliseconds 100
     }
     Write-Host ("     ready after {0:N1} s" -f ([DateTime]::Now - $started).TotalSeconds)
