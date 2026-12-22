@@ -124,8 +124,8 @@ session with Plasma 6.5 or later, uti shows the popup as a layer-shell overlay a
 (found through a short KWin script), watches the clipboard over the data-control protocol, and
 puts a tray icon with Show, Settings and Quit in the system tray (left click toggles).
 Hyprland (Omarchy) gets the same, with the pointer position from Hyprland's IPC. Sway and
-COSMIC open the popup at the center of the screen; there the unpinned popup keeps the keyboard
-until Escape, a pick or double Ctrl (a click elsewhere does not hide it). Not yet checked on a
+COSMIC open the popup at the center of the screen; a pick, a click elsewhere
+or double Ctrl hides it. Not yet checked on a
 real Plasma or Hyprland desktop: please report what you see.
 
 ### Hyprland and Omarchy

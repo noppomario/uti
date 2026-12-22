@@ -226,6 +226,19 @@ impl Desktop for Wayland {
         });
     }
 
+    /// Sway takes the focus from an exclusive surface and gives it back on
+    /// every click, also on one in the popup's own Launcher levels: only a
+    /// click elsewhere leaves uti.
+    fn left(&self, window: &gtk::Window) -> bool {
+        if keyboard_when_shown(self.kwin, self.pinned.get()) != KeyboardMode::Exclusive {
+            return true;
+        }
+        let pointer = gtk::prelude::WidgetExt::display(window)
+            .default_seat()
+            .and_then(|seat| seat.pointer());
+        pointer.is_none_or(|p| p.surface_at_position().0.is_none())
+    }
+
     fn pointer_on_desktop(&self, reply: Box<dyn FnOnce(bool)>) {
         match &self.locator {
             Some(locator) => {

@@ -524,6 +524,7 @@ impl App {
             Msg::Toggle => self.window.toggle(Instant::now()),
             Msg::Show => self.window.show(Instant::now()),
             Msg::Hide => self.window.hide(),
+            Msg::FocusChanged(false) if !self.desktop.left(self.ui.root.upcast_ref()) => None,
             Msg::FocusChanged(false) => {
                 // Pinned: a click on another window closes the open levels
                 // (not a menu or dialog opened over them: ADR-036).
@@ -3283,7 +3284,8 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let t = tx.clone();
     let (search_k, root_k, menu_k) = (search.clone(), root.clone(), menu.clone());
-    keys.connect_key_pressed(move |_, key, _, state| {
+    let (search_bar_k, stack_k) = (search_bar.clone(), stack.clone());
+    keys.connect_key_pressed(move |controller, key, _, state| {
         if menu_k.is_visible() {
             return glib::Propagation::Proceed;
         }
@@ -3292,6 +3294,17 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
             return glib::Propagation::Stop;
         }
         let Some(k) = ui::map_key(key, state) else {
+            // A GtkSearchBar only takes typed text while it is hidden.
+            let on_list =
+                gtk::prelude::GtkWindowExt::focus(&root_k).is_some_and(|w| w.is_ancestor(&stack_k));
+            if on_list && search_bar_k.is_search_mode() && key != gdk::Key::space {
+                if let Some(text) = search_k.delegate().and_downcast::<gtk::Text>() {
+                    if controller.forward(&text) {
+                        text.grab_focus_without_selecting();
+                        return glib::Propagation::Stop;
+                    }
+                }
+            }
             return glib::Propagation::Proceed;
         };
         let typing = gtk::prelude::GtkWindowExt::focus(&root_k)

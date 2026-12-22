@@ -64,6 +64,11 @@ pub trait Desktop {
         gtk::prelude::GtkWindowExt::present(window);
     }
 
+    /// Whether `window` losing the focus means the user went elsewhere.
+    fn left(&self, _window: &gtk::Window) -> bool {
+        true
+    }
+
     /// `window` was hidden.
     fn hidden(&self, _window: &gtk::Window) {}
 
