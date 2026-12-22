@@ -173,6 +173,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.windows == 'true' && github.event_name != 'schedule'
     runs-on: windows-latest
+    timeout-minutes: 45
     env:
       GVSBUILD: "2026.10.0"
       GTK: C:\gtk
