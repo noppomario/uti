@@ -50,6 +50,8 @@ static CLIPBOARD_RETRIES_LEFT: AtomicU32 = AtomicU32::new(0);
 const WM_APP_SHOW: u32 = WM_APP + 1;
 /// Sent by a second uti started with `--settings`.
 const WM_APP_SETTINGS: u32 = WM_APP + 4;
+/// Sent by a second uti started with `--toggle`.
+const WM_APP_TOGGLE: u32 = WM_APP + 5;
 /// Posted to the thread: re-read the mouse trigger flags.
 const WM_APP_MOUSE: u32 = WM_APP + 2;
 /// Tray icon notifications.
@@ -72,6 +74,8 @@ fn emit(event: DesktopEvent) {
 pub enum Request {
     /// Show the window (a plain start).
     Show,
+    /// Show or hide the window (`--toggle`).
+    Toggle,
     /// Open Settings (`--settings`).
     Settings,
     /// Nothing (`--minimized`, e.g. autostart).
@@ -94,6 +98,7 @@ pub fn signal_running_instance(request: Request) -> bool {
         }
         let message = match request {
             Request::Show => WM_APP_SHOW,
+            Request::Toggle => WM_APP_TOGGLE,
             Request::Settings => WM_APP_SETTINGS,
             Request::Nothing => return true,
         };
@@ -345,7 +350,7 @@ unsafe extern "system" fn window_proc(
             read_clipboard(hwnd);
             0
         },
-        WM_HOTKEY => {
+        WM_HOTKEY | WM_APP_TOGGLE => {
             emit(DesktopEvent::Toggle);
             0
         },

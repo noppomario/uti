@@ -39,7 +39,6 @@ fn main() -> gtk::glib::ExitCode {
     std::env::remove_var("GTK_THEME");
 
     // `--toggle` (for compositor key bindings) toggles a running uti.
-    // Windows has only "show" for a running instance, done below.
     #[cfg(not(windows))]
     if args.toggle && toggle_running_instance() {
         return gtk::glib::ExitCode::SUCCESS;
@@ -47,10 +46,14 @@ fn main() -> gtk::glib::ExitCode {
     #[cfg(windows)]
     {
         use desktop::windows::Request;
-        let request = match (open_settings, minimized) {
-            (true, _) => Request::Settings,
-            (false, true) => Request::Nothing,
-            (false, false) => Request::Show,
+        let request = if args.toggle {
+            Request::Toggle
+        } else if open_settings {
+            Request::Settings
+        } else if minimized {
+            Request::Nothing
+        } else {
+            Request::Show
         };
         if desktop::windows::signal_running_instance(request) {
             return gtk::glib::ExitCode::SUCCESS;

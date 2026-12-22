@@ -8,8 +8,6 @@ pub struct Args {
     /// Start without showing the popup (`--minimized`).
     pub minimized: bool,
     /// Toggle the popup of the running uti, or start shown (`--toggle`).
-    /// Windows treats it as a plain start, which shows the running uti.
-    #[cfg_attr(windows, allow(dead_code))]
     pub toggle: bool,
     /// Open the settings window, of the running uti if any (`--settings`).
     pub settings: bool,
