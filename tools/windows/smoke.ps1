@@ -124,6 +124,19 @@ Run "uti-default" "" {
     Start-Sleep 2
     Check ([Keys]::VisibleWindows($uti.Id) -eq 0) "uti-default: click outside hides the window"
     Settings "uti-default" $uti
+    # Launcher tab (two tabs right of Clipboard).
+    $again = Start-Uti "uti-default-third" @()
+    $again.WaitForExit(10000) | Out-Null
+    Start-Sleep 2
+    foreach ($i in 1, 2) {
+        [Keys]::keybd_event(0x27, 0, 0, [UIntPtr]::Zero); [Keys]::keybd_event(0x27, 0, 2, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 500
+    }
+    Start-Sleep 2
+    Shot "uti-default-launcher"
+    [Keys]::keybd_event(0x0D, 0, 0, [UIntPtr]::Zero); [Keys]::keybd_event(0x0D, 0, 2, [UIntPtr]::Zero)
+    Start-Sleep 2
+    Shot "uti-default-launcher-open"
 }
 
 # Japanese, dark; the configured hotkey (Ctrl+Alt+U) shows it.
@@ -138,6 +151,6 @@ Run "uti-ja-dark-hotkey" '{"language": "ja", "theme": {"color": "dark"}, "hotkey
 
 Get-ChildItem $Shots -Filter *.log | ForEach-Object {
     Write-Host "== $($_.Name)"
-    Get-Content $_.FullName | Select-Object -First 40
+    Get-Content $_.FullName | Select-Object -First 400
 }
 if ($failed) { exit 1 }

@@ -319,6 +319,9 @@ struct App {
 
 /// Installed apps that should appear in launchers.
 fn load_apps() -> Vec<gio::AppInfo> {
+    for a in gio::AppInfo::all() {
+        eprintln!("APP show={} name={} id={:?} cmd={:?} icon={:?}", a.should_show(), a.name(), a.id(), a.commandline(), a.icon().and_then(|i| IconExt::to_string(&i)));
+    }
     gio::AppInfo::all().into_iter().filter(|a| a.should_show()).collect()
 }
 
