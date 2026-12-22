@@ -83,10 +83,17 @@ check(smaller[0] < larger[0] && smaller[1] < larger[1], `shrinks: ${smaller}`);
 snapshot('resize-smaller');
 
 feature('reset');
+// From Settings, as its button does: while the popup has the focus, GTK keeps
+// it at the dragged size on Mutter 50.1, which does not report the drag's end.
+action('settings');
+waitFor(() => state().settings?.active);
 action('debug-key', 'reset-size');
 sleep(1000);
 check(same(state().size, initial), `reset: ${state().size}`);
 check(saved() === undefined, 'and forgotten');
+action('debug-key', 'close-settings');
+waitFor(() => !state().settings);
+sleep(400);
 
 feature('unpinned');
 setPinned(false);
