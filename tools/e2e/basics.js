@@ -100,7 +100,12 @@ check(waitFor(() => other.text() === 'Beta'), `the snippet is pasted: ${other.te
 
 // Every way to hide.
 for (const [how, hide] of [
-    ['a click on another app', () => { input.moveTo(...OUTSIDE); input.click(); }],
+    ['a click on another app', () => {
+        input.glide(...OUTSIDE);
+        sleep(500);
+        check(visible(), 'the pointer can leave it');
+        input.click();
+    }],
     ['double Ctrl', () => triggers.doubleCtrl()],
 ]) {
     action('hide');

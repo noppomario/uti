@@ -77,8 +77,9 @@ if [[ -z "${E2E_INNER:-}" ]]; then
       for log in stderr shell uti; do
         [[ -f "$work/$name/$log.log" ]] || continue
         echo "-- $name: $log.log"
-        grep -vE "msg=DebugState|^> |xkbcomp|xdg-desktop-portal|dbus-daemon|^$" "$work/$name/$log.log" | tail -150 || true
+        grep -vE "msg=DebugState|^> |xkbcomp|xdg-desktop-portal|dbus-daemon|^$" "$work/$name/$log.log" | grep -vE "^\[[ 0-9.]+\]" | tail -150 || true
       done
+      grep -E "wl_keyboard|xdg_popup|DEBUG (key|msg=Tree)" "$work/$name/uti.log" | tail -150 || true
     fi
   done
   exit $status
@@ -231,7 +232,7 @@ fixture="$here/fixtures/$name.launcher.json"
 sed "s|@DATA@|$work/data|g" "$fixture" >"$work/config/uti/launcher.json"
 cp "$here/fixtures/snippets.json" "$work/config/uti/"
 XDG_CURRENT_DESKTOP=$current GDK_BACKEND=wayland GTK_A11Y=none UTI_DEV_SANDBOX=1 UTI_DEBUG_KEYS=1 \
-  UTI_DRY_POWER=1 UTI_DRY_OPEN=1 UTI_DEBUG_SNAPSHOT="$work/last.png" XDG_CONFIG_HOME="$work/config" \
+  WAYLAND_DEBUG="$([[ $desktop != hyprland ]] || echo client)" UTI_DRY_POWER=1 UTI_DRY_OPEN=1 UTI_DEBUG_SNAPSHOT="$work/last.png" XDG_CONFIG_HOME="$work/config" \
   XDG_DATA_HOME="$work/data" "${E2E_BIN:-$root/target/debug/uti}" --minimized >"$work/uti.log" 2>&1 &
 app=$!
 E2E_DESKTOP=$desktop E2E_WORK="$work" E2E_DISPLAY=$display E2E_LOG="$work/uti.log" gjs -m "$scenario"
