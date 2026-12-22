@@ -11,6 +11,7 @@ const FONT: &str = "Segoe UI Variable Text,Segoe UI,Yu Gothic UI 10.5";
 
 /// Sets the UI font and text rendering.
 pub fn apply(settings: &gtk::Settings) {
-    settings.set_gtk_font_name(Some(FONT));
+    let font = std::env::var("UTI_FONT").unwrap_or_else(|_| FONT.to_string());
+    settings.set_gtk_font_name(Some(&font));
     settings.set_gtk_font_rendering(gtk::FontRendering::Automatic);
 }
