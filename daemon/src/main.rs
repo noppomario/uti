@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime};
 
 use evdev::uinput::VirtualDevice;
 use evdev::{Device, EventStream, EventType, InputEvent, KeyCode, SynchronizationCode};
@@ -50,6 +50,20 @@ fn classify(code: KeyCode, value: i32) -> Option<KeyEvent> {
         (false, 1) => Some(KeyEvent::OtherDown),
         _ => None,
     }
+}
+
+/// Longest delay taken for one; more is a changed system clock.
+const MAX_DELAY: Duration = Duration::from_secs(5);
+
+/// When the kernel saw an event of time `stamp` that is read at `now`
+/// (`wall` on the system clock): on a busy machine events are read late, and
+/// slow taps would look quick.
+fn pressed_at(stamp: SystemTime, wall: SystemTime, now: Instant) -> Instant {
+    let delay = wall.duration_since(stamp).unwrap_or_default();
+    if delay > MAX_DELAY {
+        return now;
+    }
+    now.checked_sub(delay).unwrap_or(now)
 }
 
 /// Events the device readers forward to the main loop.
@@ -104,7 +118,8 @@ fn is_event_node(path: &Path) -> bool {
 #[derive(Clone)]
 struct Devices {
     active: Arc<Mutex<HashSet<PathBuf>>>,
-    tx: mpsc::UnboundedSender<Input>,
+    /// What was pressed, and when.
+    tx: mpsc::UnboundedSender<(Input, Instant)>,
     /// Whether grabbable mice should be grabbed (set by the app).
     grab: watch::Receiver<bool>,
 }
@@ -214,7 +229,7 @@ impl Devices {
                         if let Some(g) = grab.as_mut() {
                             match g.handle(ev) {
                                 Ok(true) => {
-                                    if this.tx.send(Input::LeftRight).is_err() {
+                                    if this.tx.send((Input::LeftRight, Instant::now())).is_err() {
                                         break;
                                     }
                                 },
@@ -229,7 +244,8 @@ impl Devices {
                         }
                         if ev.event_type() == EventType::KEY {
                             if let Some(input) = kind.input(KeyCode::new(ev.code()), ev.value()) {
-                                if this.tx.send(input).is_err() {
+                                let at = pressed_at(ev.timestamp(), SystemTime::now(), Instant::now());
+                                if this.tx.send((input, at)).is_err() {
                                     break;
                                 }
                             }
@@ -433,14 +449,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut ctrl = DoubleTapDetector::new();
     let mut click = DoubleClickDetector::new();
-    while let Some(input) = rx.recv().await {
-        let now = Instant::now();
+    while let Some((input, at)) = rx.recv().await {
         match input {
-            Input::Key(event) if ctrl.feed(event, now) => {
+            Input::Key(event) if ctrl.feed(event, at) => {
                 info!("double Ctrl detected");
                 announce(&conn, Signal::Triggered).await;
             },
-            Input::LeftPress if click.press(now) => {
+            Input::LeftPress if click.press(at) => {
                 debug!("double click detected");
                 announce(&conn, Signal::DoubleClicked).await;
             },
@@ -462,6 +477,22 @@ mod tests {
     fn classify_ctrl_press_and_release() {
         assert_eq!(classify(KeyCode::KEY_LEFTCTRL, 1), Some(KeyEvent::CtrlDown));
         assert_eq!(classify(KeyCode::KEY_RIGHTCTRL, 0), Some(KeyEvent::CtrlUp));
+    }
+
+    #[test]
+    fn an_event_read_late_counts_from_when_it_happened() {
+        let (wall, now) = (SystemTime::now(), Instant::now());
+        let late = Duration::from_millis(200);
+        assert_eq!(pressed_at(wall - late, wall, now), now - late);
+        assert_eq!(pressed_at(wall, wall, now), now);
+    }
+
+    #[test]
+    fn a_changed_clock_does_not_move_an_event() {
+        let (wall, now) = (SystemTime::now(), Instant::now());
+        let hour = Duration::from_secs(3600);
+        assert_eq!(pressed_at(wall + hour, wall, now), now);
+        assert_eq!(pressed_at(wall - hour, wall, now), now);
     }
 
     #[test]
