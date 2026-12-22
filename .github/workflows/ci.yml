@@ -43,7 +43,7 @@ jobs:
           # Pushes to main and manual runs check everything.
           if [ "$EVENT" != pull_request ]; then
             printf '%s\n' rust=true extension=true package=true windows=true aur=true \
-              'desktops=["gnome","kwin","sway"]' >> "$GITHUB_OUTPUT"
+              'desktops=["gnome","kwin","sway","hyprland"]' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git diff --name-only "$BASE" HEAD)
@@ -51,7 +51,7 @@ jobs:
           match() { printf '%s\n' "$files" | grep -qE "$1|$shared" && echo true || echo false; }
           # Desktops to run uti in: the GNOME extension matters to GNOME only.
           if [ "$(match '^(app|core|tools/e2e)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')" = true ]; then
-            desktops='["gnome","kwin","sway"]'
+            desktops='["gnome","kwin","sway","hyprland"]'
           elif [ "$(match '^gnome-extension/')" = true ]; then
             desktops='["gnome"]'
           else
@@ -107,40 +107,35 @@ jobs:
       fail-fast: false
       matrix:
         desktop: ${{ fromJSON(needs.changes.outputs.desktops) }}
-        include:
-          - desktop: gnome
-            packages: gnome-shell gnome-control-center
-          - desktop: kwin
-            packages: kwin-wayland python3-pywayland plasma-wayland-protocols-devel
-          - desktop: sway
-            packages: sway wtype grim python3-pywayland
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    container: registry.fedoraproject.org/fedora:44
+    container:
+      # Hyprland is not in Fedora; Arch has the version Omarchy uses.
+      image: ${{ matrix.desktop == 'hyprland' && 'docker.io/library/archlinux:latest' || 'registry.fedoraproject.org/fedora:44' }}
+      # uti-daemon and the keyboard it watches: /dev/uinput and hotplug.
+      options: --privileged -v /dev/input:/dev/input
     steps:
-      - name: Restore dnf cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /var/cache/libdnf5
-          key: dnf-fedora44-${{ matrix.desktop }}-${{ hashFiles('.github/workflows/ci.yml') }}
-      - name: Install system packages
-        run: |
-          dnf install -y --setopt=install_weak_deps=False --setopt=keepcache=True \
-            git gcc rustup gtk4-devel libadwaita-devel gtk4-layer-shell-devel wayland-devel \
-            gjs dbus-daemon adwaita-icon-theme adwaita-sans-fonts google-noto-sans-cjk-vf-fonts \
-            ${{ matrix.packages }}
-          rustup-init -y --profile minimal --default-toolchain none
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Restore dnf cache
+        if: matrix.desktop != 'hyprland'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/libdnf5
+          key: dnf-fedora44-${{ matrix.desktop }}-${{ hashFiles('tools/e2e/setup.sh') }}
+      - name: Install system packages
+        run: |
+          tools/e2e/setup.sh ${{ matrix.desktop }}
+          command -v rustup > /dev/null || rustup-init -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: desktop
-          save-if: ${{ github.ref == 'refs/heads/main' && matrix.desktop == 'sway' }}
-      - run: cargo build -p uti --locked
+          shared-key: desktop-${{ matrix.desktop == 'hyprland' && 'arch' || 'fedora' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && contains(fromJSON('["sway","hyprland"]'), matrix.desktop) }}
+      - run: cargo build -p uti -p uti-daemon --locked
       - name: Run the scenarios
-        run: tools/e2e/run.sh
+        run: E2E_DAEMON="$PWD/target/debug/uti-daemon" tools/e2e/run.sh
         env:
           E2E_DESKTOP: ${{ matrix.desktop }}
           E2E_JOBS: 3
@@ -158,8 +153,8 @@ jobs:
   # What worked where, on the run's page and as one comment on the PR.
   results:
     name: Results by desktop
-    needs: [desktop, windows]
-    if: always() && (needs.desktop.result != 'skipped' || needs.windows.result != 'skipped')
+    needs: [desktop, deb, windows]
+    if: always() && contains(fromJSON('["success","failure"]'), needs.desktop.result)
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -291,7 +286,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.package == 'true' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    container: ubuntu:26.04
+    container:
+      image: ubuntu:26.04
+      options: --privileged -v /dev/input:/dev/input
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -305,8 +302,22 @@ jobs:
       - run: packaging/deb/build.sh 0.0.0 dist
       - name: Install the packages
         run: |
-          DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/uti_*.deb ./dist/uti-daemon_*.deb
+          DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb
           uti --version
+      - name: Use them on Ubuntu's GNOME
+        run: |
+          tools/e2e/setup.sh gnome
+          E2E_BIN=/usr/bin/uti E2E_DAEMON=/usr/bin/uti-daemon tools/e2e/run.sh tools/e2e/basics.js
+      - name: Upload results and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-ubuntu
+          path: |
+            target/e2e/*.txt
+            target/e2e/*/*.png
+            target/e2e/*/*.log
+          if-no-files-found: ignore
 
   # Windows: clippy and tests for the Windows target, the portable zip from
   # gvsbuild's prebuilt GTK, and screenshots of it running (artifacts).

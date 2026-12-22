@@ -11,6 +11,8 @@ NAMES = {
     "gnome": "GNOME",
     "kwin": "KDE Plasma",
     "sway": "Sway",
+    "hyprland": "Hyprland",
+    "ubuntu": "Ubuntu (.deb)",
     "windows": "Windows",
 }
 

@@ -6,10 +6,13 @@
 # `fixtures/<scenario>.launcher.json` (else `fixtures/launcher.json`); one that
 # fails is run again alone, as a busy machine misses hover delays.
 # Usage: tools/e2e/run.sh [scenario.js..] (default: all for the desktop)
-# Env: E2E_DESKTOP (gnome, kwin, sway; default gnome), E2E_JOBS (scenarios at
+# Env: E2E_DESKTOP (gnome, kwin, sway,
+# hyprland; default gnome), E2E_JOBS (scenarios at
 # once, default 1), E2E_OUT (output folder, default target/e2e), E2E_SIZE
 # (theme.size, default normal), E2E_LANG (language, default en; scenarios
-# check English texts).
+# check English texts), E2E_BIN (an installed uti to check, default a debug
+# build), E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default
+# its signal).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -20,6 +23,7 @@ case "$desktop" in
   gnome) needs=(gnome-shell) current=GNOME ;;
   kwin) needs=(kwin_wayland python3) current=KDE ;;
   sway) needs=(sway python3 wtype grim) current=sway ;;
+  hyprland) needs=(Hyprland hyprctl python3 wtype grim) current=Hyprland ;;
   *) echo "unknown E2E_DESKTOP: $desktop" >&2; exit 1 ;;
 esac
 
@@ -27,7 +31,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   for tool in gjs "${needs[@]}"; do
     command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 1; }
   done
-  cargo build -p uti --locked
+  [[ -n "${E2E_BIN:-}" ]] || cargo build -p uti --locked
   scenarios=("$@")
   if [[ ${#scenarios[@]} -eq 0 ]]; then
     # The others check uti's own widgets, the same everywhere.
@@ -62,7 +66,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     fi
     echo "== $name"
     cat "$work/$name.txt"
-    grep -E "JS ERROR|did not start" -A8 "$work/$name/stderr.log" || true
+    grep -q '^FAIL' "$work/$name.txt" && tail -40 "$work/$name/stderr.log"
   done
   exit $status
 fi
@@ -117,7 +121,8 @@ EOF
 
 start_kwin() {
   protocols /usr/share/plasma-wayland-protocols/fake-input.xml
-  XDG_CURRENT_DESKTOP=KDE KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 XDG_CONFIG_HOME="$work/shell" \
+  XDG_CURRENT_DESKTOP=KDE KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 \
+    KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 XDG_CONFIG_HOME="$work/shell" \
     kwin_wayland --virtual --width 1400 --height 900 --no-lockscreen --socket "$display" >"$work/shell.log" 2>&1 &
   shell=$!
   wait_for_display
@@ -136,13 +141,45 @@ EOF
   WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman XDG_CURRENT_DESKTOP=sway \
     sway -c "$work/sway.conf" >"$work/shell.log" 2>&1 &
   shell=$!
-  # Sway names its own socket.
+  find_display
+  sleep 2
+}
+
+# Needs a DRM device (GitHub's runners have Hyper-V's), drawn by the CPU.
+start_hyprland() {
+  protocols "$here/protocols/wlr-virtual-pointer-unstable-v1.xml"
+  cat >"$work/hyprland.lua" <<'EOF'
+hl.monitor({ output = "", mode = "1400x900@60", position = "0x0", scale = 1 })
+hl.config({
+    general = { gaps_in = 0, gaps_out = 0, border_size = 0 },
+    animations = { enabled = false },
+    misc = { disable_hyprland_logo = true, disable_splash_rendering = true },
+    ecosystem = { no_update_news = true, no_donation_nag = true },
+})
+EOF
+  # Hyprland's flag for running as root (containers).
+  local root_flag=()
+  [[ $EUID -ne 0 ]] || root_flag=(--i-am-really-stupid)
+  LIBSEAT_BACKEND=noop Hyprland "${root_flag[@]}" -c "$work/hyprland.lua" >"$work/shell.log" 2>&1 &
+  shell=$!
+  find_display
+  sleep 2
+  HYPRLAND_INSTANCE_SIGNATURE="$(find "$XDG_RUNTIME_DIR/hypr" -mindepth 1 -maxdepth 1 -printf "%f\n" -quit)"
+  export HYPRLAND_INSTANCE_SIGNATURE
+  # A virtual keyboard that stays: wtype's own come and go with each call.
+  WAYLAND_DISPLAY="$display" wtype -s 100000000 &
+  hyprctl configerrors >&2
+  cp "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.log" "$work/hyprland.log" || true
+}
+
+# Compositors that name their own socket.
+find_display() {
   for _ in $(seq 60); do
     display="$(cd "$XDG_RUNTIME_DIR" && find . -name 'wayland-*' ! -name '*.lock' -printf '%f')"
-    [[ -n "$display" ]] && break
+    [[ -n "$display" ]] && return
     sleep 0.5
   done
-  sleep 2
+  wait_for_display
 }
 
 # Python modules of protocol $1 for wayland-input.py.
@@ -161,21 +198,26 @@ wait_for_display() {
   exit 1
 }
 
-app='' shell='' system_bus=''
-trap 'kill $app $shell $system_bus 2>/dev/null || true' EXIT
+app='' shell='' system_bus='' daemon=''
+trap 'kill $app $daemon $shell $system_bus 2>/dev/null || true' EXIT
 case "$desktop" in
   gnome) start_gnome ;;
   kwin) start_kwin ;;
   sway) start_sway ;;
+  hyprland) start_hyprland ;;
 esac
 export WAYLAND_DISPLAY="$display"
 
+if [[ -n "${E2E_DAEMON:-}" ]]; then
+  RUST_LOG=debug "$E2E_DAEMON" >"$work/daemon.log" 2>&1 &
+  daemon=$!
+fi
 fixture="$here/fixtures/$name.launcher.json"
 [[ -f "$fixture" ]] || fixture="$here/fixtures/launcher.json"
 sed "s|@DATA@|$work/data|g" "$fixture" >"$work/config/uti/launcher.json"
 cp "$here/fixtures/snippets.json" "$work/config/uti/"
 XDG_CURRENT_DESKTOP=$current GDK_BACKEND=wayland GTK_A11Y=none UTI_DEV_SANDBOX=1 UTI_DEBUG_KEYS=1 \
   UTI_DRY_POWER=1 UTI_DRY_OPEN=1 UTI_DEBUG_SNAPSHOT="$work/last.png" XDG_CONFIG_HOME="$work/config" \
-  XDG_DATA_HOME="$work/data" "$root/target/debug/uti" --minimized >"$work/uti.log" 2>&1 &
+  XDG_DATA_HOME="$work/data" "${E2E_BIN:-$root/target/debug/uti}" --minimized >"$work/uti.log" 2>&1 &
 app=$!
 E2E_DESKTOP=$desktop E2E_WORK="$work" E2E_DISPLAY=$display E2E_LOG="$work/uti.log" gjs -m "$scenario"

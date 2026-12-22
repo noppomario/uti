@@ -2,6 +2,7 @@
 // RemoteDesktop API, or `wayland-input.py` and wtype), the app's
 // GActions, and assertions on its `debug-state` JSON.
 
+import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import System from 'system';
@@ -114,12 +115,12 @@ const EVDEV = {
 for (const [first, row] of [[2, '1234567890'], [16, 'qwertyuiop'], [30, 'asdfghjkl'], [44, 'zxcvbnm']])
     [...row].forEach((ch, i) => { EVDEV[ch.codePointAt(0)] = first + i; });
 
-/** Input through `wayland-input.py`. */
-class WaylandBackend {
-    constructor() {
-        const helper = GLib.build_filenamev([here(), 'wayland-input.py']);
+/** A Python helper of this folder that answers each line with "ok". */
+class Helper {
+    constructor(script, ...args) {
+        this.script = script;
         this.process = Gio.Subprocess.new(
-            ['python3', helper, GLib.getenv('E2E_PROTOCOLS'), ...MONITOR.map(String)],
+            ['python3', GLib.build_filenamev([here(), script]), ...args],
             Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE,
         );
         this.stdin = this.process.get_stdin_pipe();
@@ -129,12 +130,23 @@ class WaylandBackend {
 
     _answer() {
         const [line] = this.stdout.read_line_utf8(null);
-        if (line !== 'ok') throw new Error(`wayland-input.py: ${line}`);
+        if (line !== 'ok') throw new Error(`${this.script}: ${line}`);
+    }
+
+    send(...words) {
+        this.stdin.write_all(new TextEncoder().encode(`${words.join(' ')}\n`), null);
+        this._answer();
+    }
+}
+
+/** Input through `wayland-input.py`. */
+class WaylandBackend {
+    constructor() {
+        this.helper = new Helper('wayland-input.py', GLib.getenv('E2E_PROTOCOLS'), ...MONITOR.map(String));
     }
 
     _send(...words) {
-        this.stdin.write_all(new TextEncoder().encode(`${words.join(' ')}\n`), null);
-        this._answer();
+        this.helper.send(...words);
     }
 
     move(x, y) {
@@ -288,21 +300,28 @@ export function state() {
     return JSON.parse(text);
 }
 
-/** uti-daemon's side of the bus: scenarios announce its triggers. */
+/**
+ * Double Ctrl: tapped on a virtual keyboard for the real uti-daemon
+ * (E2E_DAEMON), else the daemon's signal.
+ */
 export class Triggers {
     constructor() {
-        Gio.bus_own_name_on_connection(Gio.DBus.session, DAEMON, Gio.BusNameOwnerFlags.NONE, null, null);
-        sleep(300);
-    }
-
-    _emit(signal) {
-        Gio.DBus.session.emit_signal(null, '/io/github/noppomario/uti/Daemon', `${DAEMON}1`, signal, null);
-        Gio.DBus.session.flush_sync(null);
-        sleep(100);
+        if (GLib.getenv('E2E_DAEMON')) {
+            this.keyboard = new Helper('uinput-ctrl.py');
+        } else {
+            Gio.bus_own_name_on_connection(Gio.DBus.session, DAEMON, Gio.BusNameOwnerFlags.NONE, null, null);
+            sleep(300);
+        }
     }
 
     doubleCtrl() {
-        this._emit('Triggered');
+        if (this.keyboard) {
+            this.keyboard.send('tap');
+        } else {
+            Gio.DBus.session.emit_signal(null, '/io/github/noppomario/uti/Daemon', `${DAEMON}1`, 'Triggered', null);
+            Gio.DBus.session.flush_sync(null);
+        }
+        sleep(100);
     }
 }
 
@@ -344,9 +363,41 @@ export function screenshot(name) {
     } else if (DESKTOP !== 'kwin') {
         run('grim', '-c', path);
     } else {
-        // KWin's virtual output renders nothing without a GPU: uti alone.
-        snapshot(name);
+        try {
+            kwinScreenshot(path);
+        } catch (e) {
+            // KWin's virtual output draws nothing without a GPU: uti alone.
+            print(`     no KWin screenshot: ${e.message}`);
+            snapshot(name);
+        }
     }
+}
+
+/** Saves the workspace through KWin's ScreenShot2, which writes raw pixels. */
+function kwinScreenshot(path) {
+    const [file] = Gio.File.new_tmp('uti-e2e-XXXXXX');
+    const raw = file.replace(null, false, Gio.FileCreateFlags.NONE, null);
+    const [result] = Gio.DBus.session.call_with_unix_fd_list_sync(
+        'org.kde.KWin.ScreenShot2',
+        '/org/kde/KWin/ScreenShot2',
+        'org.kde.KWin.ScreenShot2',
+        'CaptureWorkspace',
+        new GLib.Variant('(a{sv}h)', [{'include-cursor': new GLib.Variant('b', true)}, 0]),
+        new GLib.VariantType('(a{sv})'),
+        Gio.DBusCallFlags.NONE,
+        10000,
+        Gio.UnixFDList.new_from_array([raw.get_fd()]),
+        null,
+    );
+    const [{width, height, stride}] = result.recursiveUnpack();
+    let bytes = null;
+    waitFor(() => {
+        bytes = file.load_bytes(null)[0];
+        return bytes.get_size() >= stride * height;
+    });
+    // QImage's 32-bit formats: BGRA in memory.
+    Gdk.MemoryTexture.new(width, height, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, stride).save_to_png(path);
+    file.delete(null);
 }
 
 /** Starts `text-app.js`: {text(): its field's text, stop()}. */
