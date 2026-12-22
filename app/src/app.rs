@@ -49,6 +49,8 @@ use crate::ui;
 pub const MAIN_WINDOW_TITLE: &str = "uti";
 /// How long after a menu closed focus is back in the window (ADR-036).
 const MENU_SETTLE: std::time::Duration = std::time::Duration::from_millis(150);
+/// How long the focus may take to come back once a file chooser closed.
+const DIALOG_SETTLE: std::time::Duration = std::time::Duration::from_millis(1500);
 /// Writes the config at most this often while the window is resized.
 const RESIZE_SAVE_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
 const RELEASES_URL: &str = "https://github.com/noppomario/uti/releases";
@@ -1977,7 +1979,17 @@ impl App {
             EditorEvent::Dialog(true) => self.window.popover_opened(),
             EditorEvent::Dialog(false) => {
                 let t = self.tx.clone();
-                glib::timeout_add_local_once(MENU_SETTLE, move || send(&t, Msg::DialogSettled));
+                let root = self.ui.root.clone();
+                let mut waited = MENU_SETTLE;
+                // The desktop gives the focus back, a slow one later.
+                glib::timeout_add_local(MENU_SETTLE, move || {
+                    if !root.is_active() && waited < DIALOG_SETTLE {
+                        waited += MENU_SETTLE;
+                        return glib::ControlFlow::Continue;
+                    }
+                    send(&t, Msg::DialogSettled);
+                    glib::ControlFlow::Break
+                });
             },
         }
         None
