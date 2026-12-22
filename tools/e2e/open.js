@@ -21,6 +21,7 @@ import {
     state,
     Triggers,
     waitFor,
+    WINDOWS,
 } from './lib.js';
 
 const POINTER = [300, 120];
@@ -201,7 +202,7 @@ input.chord(Keys.Control, 'v'.codePointAt(0));
 check(waitFor(() => other.text() === 'Alpha'), `and pastes there: ${other.text()}`);
 other.ask({fullscreen: false});
 
-if (triggers.devices) {
+if (triggers.devices && !WINDOWS) {
     feature('daemon-restart');
     restart('daemon');
     triggers.doubleCtrl();

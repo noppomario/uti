@@ -3,22 +3,32 @@
 // external.launcher.json: 0 Docs/ (directory), 1 Big/, 2 b.txt,
 // 3 example.com, 4 Recent Files, 5 ---, 6 Drop/ (empty folder), 7 Settings.
 
-import GLib from 'gi://GLib';
-import {check, feature, finish, Input, Keys, rowCenter, showLauncher, sleep, snapshot, startDragSource, state, waitFor} from './lib.js';
+import {
+    check,
+    config,
+    data,
+    EDITOR,
+    feature,
+    fileUri,
+    finish,
+    Input,
+    Keys,
+    rowCenter,
+    showLauncher,
+    sleep,
+    snapshot,
+    startDragSource,
+    state,
+    waitFor,
+    WINDOWS,
+} from './lib.js';
 
-const work = GLib.getenv('E2E_WORK');
-const DATA = `${work}/data`;
 const input = new Input();
 
-function read(name) {
-    const [, bytes] = GLib.file_get_contents(`${work}/config/uti/${name}`);
-    return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-const items = () => read('launcher.json').items;
+const items = () => config('launcher.json').items;
 const texts = (depth = 0) => state().levels[depth]?.texts ?? [];
 const uriList = (...uris) => ({'text/uri-list': uris.map(u => `${u}\r\n`).join('')});
-const file = path => `file://${DATA}/${path}`;
+const file = path => fileUri(`${data}/${path}`);
 
 feature('unpinned');
 const source = startDragSource(input, [
@@ -95,14 +105,16 @@ check(
     `a folder becomes a directory node in Drop: ${JSON.stringify(folder.children)}`,
 );
 
-feature('app');
-// A desktop file of an installed app, before Settings.
-dragFrom(2, at(0, texts().indexOf('Settings'), 0.2));
-let i = items().findIndex(n => n.name === 'Settings');
-check(
-    items()[i - 1].type === 'app' && items()[i - 1].desktopId === 'uti-e2e-editor.desktop',
-    `a desktop file becomes an app node: ${JSON.stringify(items()[i - 1])}`,
-);
+if (!WINDOWS) {
+    feature('app');
+    // A desktop file of an installed app, before Settings.
+    dragFrom(2, at(0, texts().indexOf('Settings'), 0.2));
+    const i = items().findIndex(n => n.name === 'Settings');
+    check(
+        items()[i - 1].type === 'app' && items()[i - 1].desktopId === EDITOR,
+        `a desktop file becomes an app node: ${JSON.stringify(items()[i - 1])}`,
+    );
+}
 
 feature('link');
 // A link at the end (below the rows).

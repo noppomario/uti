@@ -2,11 +2,13 @@
 // nodes.launcher.json: 0 Docs/ (directory), 1 Big/ (205 files), 2 b.txt,
 // 3 example.com, 4 Recent Files, 5 ---, 6 Drop/, 7 Settings.
 
-import GLib from 'gi://GLib';
 import {
     centerOf,
     check,
+    config,
+    data,
     feature,
+    fileUri,
     finish,
     Input,
     Keys,
@@ -22,16 +24,9 @@ import {
 } from './lib.js';
 
 const ORIGIN = [200, 150];
-const work = GLib.getenv('E2E_WORK');
-const DATA = `${work}/data`;
 const input = new Input();
 
-function read(name) {
-    const [, bytes] = GLib.file_get_contents(`${work}/config/uti/${name}`);
-    return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-const items = () => read('launcher.json').items;
+const items = () => config('launcher.json').items;
 const texts = (depth = 0) => state().levels[depth]?.texts ?? [];
 
 function hover(depth, index) {
@@ -82,10 +77,10 @@ check(
 snapshot('nodes-directory');
 open(1, 2);
 check(texts(2).join() === 'Open This Folder,,c.txt', `Sub opens as a level: ${texts(2)}`);
-check(opens(2, 2, `file://${DATA}/tree/Docs/Sub/c.txt`), 'a listed file opens with its app');
+check(opens(2, 2, `${fileUri(data)}/tree/Docs/Sub/c.txt`), 'a listed file opens with its app');
 
 open(0, 0);
-check(opens(1, 0, `file://${DATA}/tree/Docs`), '"Open This Folder" opens it');
+check(opens(1, 0, `${fileUri(data)}/tree/Docs`), '"Open This Folder" opens it');
 
 feature('big-directory');
 // Past the cap: the last row says how many are left out.
@@ -95,7 +90,7 @@ check(big.length === 203 && big.at(-1) === '5 More…', `Big lists 200 and "5 Mo
 snapshot('nodes-more');
 
 feature('open');
-check(opens(0, 2, `file://${DATA}/tree/Docs/b.txt`), 'a file node opens with its app');
+check(opens(0, 2, `${fileUri(data)}/tree/Docs/b.txt`), 'a file node opens with its app');
 check(opens(0, 3, 'https://example.com/page'), 'a link opens with the browser');
 
 feature('recent');
@@ -159,7 +154,7 @@ input.key(Keys.Escape);
 sleep(1000);
 let s = state();
 check(s.visible && s.editor?.name === 'new-directory', 'and after the chooser closes');
-input.type(`${DATA}/tree/Docs`);
+input.type(`${data}/tree/Docs`);
 input.key(Keys.Enter);
 check(waitFor(() => items()[0].type === 'directory' && items()[0].path.endsWith('/tree/Docs')), 'the folder link is saved');
 snapshot('nodes-new-directory');

@@ -3,18 +3,29 @@
 // its width across categories, and pins the popup only while open. Fixture rows as in launcher.js (0 Files, 1 Dev/,
 // 2 Office/, 3 ---, 4 Settings, ...).
 
-import GLib from 'gi://GLib';
-import {action, check, DESKTOP, feature, finish, Input, Keys, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {
+    action,
+    check,
+    config,
+    DESKTOP,
+    feature,
+    finish,
+    inPath,
+    Input,
+    Keys,
+    rowCenter,
+    showLauncher,
+    sleep,
+    snapshot,
+    state,
+    waitFor,
+} from './lib.js';
 
 // Room on the left for the palette.
 const ORIGIN = [600, 150];
-const work = GLib.getenv('E2E_WORK');
 const input = new Input();
 
-function items() {
-    const [, bytes] = GLib.file_get_contents(`${work}/config/uti/launcher.json`);
-    return JSON.parse(new TextDecoder().decode(bytes)).items;
-}
+const items = () => config('launcher.json').items;
 
 const label = i => i.name ?? (i.action ? `${i.type}:${i.action}` : i.type);
 const labels = (list = items()) => list.map(label);
@@ -110,7 +121,7 @@ check(state().palette?.visible && state().focus === 'Palette', 'the palette stay
 
 feature('panels');
 // GNOME Settings panels are commands.
-const panels = DESKTOP === 'gnome' || GLib.find_program_in_path('gnome-control-center') !== null;
+const panels = DESKTOP === 'gnome' || inPath('gnome-control-center');
 check(p.tabs.length === (panels ? 5 : 4), `a tab for them only where they are: ${p.tabs.length} tabs`);
 if (panels) {
     input.key(Keys.Right);

@@ -62,8 +62,7 @@ check(!visible(), 'and off again');
 
 if (DESKTOP !== 'sway') {
     feature('desktop-double-click');
-    // Plasma draws the desktop itself; KWin alone has none.
-    const background = DESKTOP === 'kwin' ? startDesktop() : null;
+    const background = startDesktop();
     triggers.doubleClick();
     sleep(700);
     check(!visible(), 'off at first');
@@ -79,7 +78,7 @@ if (DESKTOP !== 'sway') {
     sleep(1000);
     check(!visible(), 'on an app it does not');
     other.stop();
-    background?.stop();
+    background.stop();
 }
 
 finish();

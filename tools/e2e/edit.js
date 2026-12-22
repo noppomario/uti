@@ -4,37 +4,36 @@
 // in launcher.js (0 Files, 1 Dev/, 2 Office/, 3 ---, 4 Settings, 5 ---,
 // 6 Applications, ...).
 
-import GLib from 'gi://GLib';
 import {
     centerOf,
     check,
+    config,
+    configDir,
+    EDITOR,
     feature,
     finish,
     Input,
     Keys,
     menuActions,
     pick as pickAt,
+    readFile,
     rowCenter,
     showLauncher,
     sleep,
     snapshot,
     state,
     waitFor,
+    WINDOWS,
+    writeFile,
 } from './lib.js';
 
 // Room on the left for the editor.
 const ORIGIN = [600, 150];
-const work = GLib.getenv('E2E_WORK');
-const CONFIG = `${work}/config/uti/launcher.json`;
+const CONFIG = `${configDir}/launcher.json`;
 const input = new Input();
 const ADD = ['add-folder', 'add-separator', 'add-command', 'add-file', 'add-directory', 'add-url', 'all-items'];
 
-function read(path) {
-    const [, bytes] = GLib.file_get_contents(path);
-    return new TextDecoder().decode(bytes);
-}
-
-const items = () => JSON.parse(read(CONFIG)).items;
+const items = () => config('launcher.json').items;
 const texts = (depth = 0) => state().levels[depth]?.texts ?? [];
 const editor = () => state().editor;
 const pick = action => pickAt(input, ORIGIN, action);
@@ -107,15 +106,18 @@ input.key(Keys.Escape);
 input.glide(...rowCenter(state(), ORIGIN, 0, 6), 60);
 input.click();
 sleep(300);
-const programming = texts(1).indexOf('Programming');
-input.glide(...rowCenter(state(), ORIGIN, 1, programming), 60);
-input.click();
-sleep(300);
-actions = menuAt(2, texts(2).indexOf('E2E Editor'));
+// The Start menu has no categories.
+const depth = WINDOWS ? 1 : 2;
+if (!WINDOWS) {
+    input.glide(...rowCenter(state(), ORIGIN, 1, texts(1).indexOf('Programming')), 60);
+    input.click();
+    sleep(300);
+}
+actions = menuAt(depth, texts(depth).indexOf('E2E Editor'));
 check(actions.join() === 'add-to-launcher', 'a generated app offers Add to Launcher');
 pick('add-to-launcher');
 check(
-    items()[6].type === 'app' && items()[6].desktopId === 'uti-e2e-editor.desktop' && items()[7].type === 'apps',
+    items()[6].type === 'app' && items()[6].desktopId === EDITOR && items()[7].type === 'apps',
     'the app is saved before Applications',
 );
 
@@ -203,10 +205,10 @@ check(waitFor(() => items().at(-1).name === 'Web'), 'the folder is saved at the 
 
 feature('broken-file');
 // A broken file is not edited.
-GLib.file_set_contents(CONFIG, '{ broken');
+writeFile(CONFIG, '{ broken');
 actions = menuAt(0, 0);
 check(actions.join() === 'fix-config', 'a broken file only offers to fix it');
 input.key(Keys.Escape);
-check(read(CONFIG) === '{ broken', 'and is left as it is');
+check(readFile(CONFIG) === '{ broken', 'and is left as it is');
 
 finish();

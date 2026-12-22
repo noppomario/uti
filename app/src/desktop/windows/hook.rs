@@ -2,11 +2,12 @@
 //! left-held + right click
 //!
 //! Both hooks run on the desktop thread, whose message loop delivers them.
-//! They only look at real input (injected events are skipped) and pass every
-//! event on, except the right click of a left-held + right click.
+//! They only look at real input (injected events are skipped, except in
+//! end-to-end checks, `UTI_DEBUG_KEYS`) and pass every event on, except the right click of a left-held + right click.
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use uti_core::click::DoubleClickDetector;
@@ -102,6 +103,12 @@ pub fn sync_mouse_hook() {
     });
 }
 
+/// Whether to act on an event that is injected or not.
+fn counts(injected: bool) -> bool {
+    static CHECKS: OnceLock<bool> = OnceLock::new();
+    !injected || *CHECKS.get_or_init(|| std::env::var_os("UTI_DEBUG_KEYS").is_some())
+}
+
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
         // SAFETY: for WH_KEYBOARD_LL with HC_ACTION, lparam points to a KBDLLHOOKSTRUCT.
@@ -111,7 +118,7 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
             WM_KEYUP | WM_SYSKEYUP => Some(false),
             _ => None,
         };
-        if let Some(down) = down.filter(|_| info.flags & LLKHF_INJECTED == 0) {
+        if let Some(down) = down.filter(|_| counts(info.flags & LLKHF_INJECTED != 0)) {
             let fired = KEYS.with_borrow_mut(|(filter, detector)| {
                 filter
                     .classify(info.vkCode, down)
@@ -130,7 +137,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
     if code == HC_ACTION as i32 {
         // SAFETY: for WH_MOUSE_LL with HC_ACTION, lparam points to an MSLLHOOKSTRUCT.
         let info = unsafe { &*(lparam as *const MSLLHOOKSTRUCT) };
-        if info.flags & LLMHF_INJECTED == 0 && mouse_event(wparam as u32) {
+        if counts(info.flags & LLMHF_INJECTED != 0) && mouse_event(wparam as u32) {
             return 1;
         }
     }

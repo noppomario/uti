@@ -109,6 +109,8 @@ reason why it cannot be checked. Each scenario gets a
 desktop and app of its own and `fixtures/<scenario>.launcher.json` if present; double Ctrl is
 the daemon's signal, sent by the scenario; power actions and opened files and links only log
 (`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from other apps come from `drag-source.js`.
+`lib.js` is the same everywhere; `linux.js` (gjs) and `windows.js` (Node) do what depends on the
+system. Windows has no D-Bus: scripts write actions to the file `UTI_DEBUG_COMMANDS` names.
 
 `E2E_DESKTOP` picks the desktop: `gnome` (default, with the extension from this
 tree), `kwin`, `sway` or `hyprland` (needs a DRM device).
@@ -190,7 +192,8 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | Extension lint | `just lint-ext` (on `gnome-extension/` changes) |
 | RPM build | SRPM + RPMs on each COPR Fedora release (packaging-related PRs, pushes to `main`) |
 | Windows lint and test | clippy and tests on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
-| Windows build | the portable zip (`packaging/windows/bundle.ps1`) and a check of uti used from it, with screenshots (`tools/windows/smoke.ps1`), as artifacts |
+| Windows build | the portable zip (`packaging/windows/bundle.ps1`) as an artifact |
+| Desktop (windows) | uti from the zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
 | AUR package | `packaging/aur/PKGBUILD` built in `archlinux:base-devel` (PRs that change `packaging/aur`) |
 | Debian packages | `ubuntu:26.04`: `packaging/deb/build.sh` builds the `.deb` files, apt installs `uti` and `uti-daemon` from them and `basics.js` runs in Ubuntu's GNOME (packaging-related PRs) |
 | Merge gate | the only required check: all of the above passed or were skipped |

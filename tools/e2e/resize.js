@@ -1,8 +1,21 @@
 // The pinned window is resized at its edges; the size is kept until it is
 // reset (ADR-044).
 
-import GLib from 'gi://GLib';
-import {action, check, DESKTOP, feature, finish, Input, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {
+    action,
+    check,
+    config,
+    DESKTOP,
+    feature,
+    finish,
+    Input,
+    showLauncher,
+    sleep,
+    snapshot,
+    state,
+    waitFor,
+    WINDOWS,
+} from './lib.js';
 
 // Below the Shell's notifications, with room to grow.
 const ORIGIN = [20, 100];
@@ -10,15 +23,14 @@ const input = new Input();
 
 /** `theme.windowSizes` of the saved config. */
 function saved() {
-    const [, bytes] = GLib.file_get_contents(`${GLib.getenv('E2E_WORK')}/config/uti/config.json`);
-    return JSON.parse(new TextDecoder().decode(bytes)).theme.windowSizes;
+    return config('config.json').theme.windowSizes;
 }
 
 /** Drags the bottom-right corner by (dx, dy); returns the new size. */
 function dragCorner(dx, dy) {
     const [w, h] = state().size;
     // GTK's own resize edges are outside the window, a layer surface's inside.
-    const edge = DESKTOP === 'gnome' ? 2 : -3;
+    const edge = DESKTOP === 'gnome' || WINDOWS ? 2 : -3;
     input.moveTo(ORIGIN[0] + w + edge, ORIGIN[1] + h + edge);
     input.drag(ORIGIN[0] + w + edge + dx, ORIGIN[1] + h + edge + dy);
     return state().size;
@@ -27,7 +39,7 @@ function dragCorner(dx, dy) {
 function setPinned(pinned) {
     if (state().pinned === pinned) return;
     // The pin is at the end of the header.
-    input.moveTo(ORIGIN[0] + state().size[0] - 22, ORIGIN[1] + (GLib.getenv('E2E_SIZE') === 'minimal' ? 16 : 24));
+    input.moveTo(ORIGIN[0] + state().size[0] - 22, ORIGIN[1] + (config('config.json').theme.size === 'minimal' ? 16 : 24));
     input.click();
     waitFor(() => state().pinned === pinned);
     sleep(400);

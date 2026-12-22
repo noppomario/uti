@@ -4,9 +4,8 @@
 // Runs on every desktop of run.sh (E2E_DESKTOP).
 
 import {
-    AT_POINTER,
     action,
-    Triggers,
+    AT_POINTER,
     check,
     feature,
     finish,
@@ -19,7 +18,9 @@ import {
     sleep,
     startTextApp,
     state,
+    Triggers,
     waitFor,
+    WINDOWS,
 } from './lib.js';
 
 const POINTER = [300, 120];
@@ -130,11 +131,14 @@ check(waitFor(() => state().tab === 'launcher'), 'Right goes to Launcher');
 let s = state();
 input.glide(...rowCenter(s, popupOrigin(POINTER), 0, s.levels[0].texts.indexOf('Applications')));
 input.click();
-check(waitFor(() => state().levels[1]?.texts.length > 0), 'Applications lists categories');
+check(waitFor(() => state().levels[1]?.texts.length > 0), 'Applications lists something');
 s = state();
-const programming = s.levels[1]?.texts.indexOf('Programming') ?? -1;
-check(programming >= 0, `with the test app's: ${s.levels[1]?.texts}`);
-if (programming >= 0) {
+if (WINDOWS) {
+    // The Start menu has no categories: all apps by name.
+    check(s.levels[1]?.texts.includes('E2E Editor'), `with the test app: ${s.levels[1]?.texts}`);
+} else {
+    const programming = s.levels[1].texts.indexOf('Programming');
+    check(programming >= 0, `with the test app's: ${s.levels[1].texts}`);
     input.glide(...rowCenter(s, popupOrigin(POINTER), 1, programming));
     input.click();
     check(waitFor(() => state().levels[2]?.texts.includes('E2E Editor')), 'and the app in it');

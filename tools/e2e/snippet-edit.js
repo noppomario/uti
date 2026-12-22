@@ -1,10 +1,10 @@
 // Editing snippets in the editor beside the popup (ADR-043). Fixture
 // snippets: Alpha, Beta, Gamma, Delta.
 
-import GLib from 'gi://GLib';
 import {
     centerOf,
     check,
+    config,
     feature,
     finish,
     Input,
@@ -20,12 +20,10 @@ import {
 
 // Room on the left for the editor.
 const ORIGIN = [600, 150];
-const work = GLib.getenv('E2E_WORK');
 const input = new Input();
 
 function values() {
-    const [, bytes] = GLib.file_get_contents(`${work}/config/uti/snippets.json`);
-    return JSON.parse(new TextDecoder().decode(bytes)).items.map(i => i.value);
+    return config('snippets.json').items.map(i => i.value);
 }
 
 const editor = () => state().editor;
@@ -76,8 +74,7 @@ input.type('Greek');
 input.glide(...centerOf(ORIGIN, editor().save), 60);
 input.click();
 sleep(400);
-const [, bytes] = GLib.file_get_contents(`${work}/config/uti/snippets.json`);
-const gamma = JSON.parse(new TextDecoder().decode(bytes)).items[3];
+const gamma = config('snippets.json').items[3];
 check(gamma.value === 'Gamma' && gamma.label === 'Greek', `the label is saved: ${JSON.stringify(gamma)}`);
 check(state().visible && editor() === null, 'the popup stays');
 

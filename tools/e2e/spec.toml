@@ -21,6 +21,18 @@ why = "same code and Shell as GNOME: checks the packages and Ubuntu's versions"
 [unchecked.sway]
 "mouse.desktop-double-click" = "not offered: Sway does not tell whether the pointer is on a window"
 
+[unchecked.windows]
+"apps-power.category" = "does not exist: the Start menu has no categories"
+"external.app" = "does not exist: Windows has no desktop files"
+"palette.panels" = "does not exist: GNOME Settings"
+"open.daemon-restart" = "does not exist: uti detects double Ctrl itself"
+
+# Scenarios for some environments only.
+[where]
+hotkey = ["windows"]
+screens = ["gnome", "kwin", "sway", "hyprland"] # the runner has one screen,
+scaled = ["gnome", "kwin", "sway", "hyprland"] # at 100%
+
 [basics]
 start = "starts hidden and answers"
 record = "copies in another app are recorded while it is hidden"
@@ -159,12 +171,18 @@ open = "Settings opens in front with all its rows"
 autostart = "Launch at Login starts uti hidden with the session, or not"
 size = "each window size applies at once; keys, search and clicks work in it"
 scrollbar = "each scrollbar style applies at once"
+color = "it turns dark and light with the system"
 language = "Japanese and English apply at once, also after a restart"
 open-files = "the rows for files, folder and project page open them"
 reload = "files edited by hand are read again"
 reset-launcher = "resetting the Launcher asks first"
 broken-files = "with broken files uti starts, and nothing written in them is lost"
 first-start = "uti starts without any files, with default Launcher items"
+
+[hotkey]
+shows = "the hotkey of config.json shows and hides it"
+instead = "double Ctrl then does nothing"
+invalid = "a hotkey that does not exist leaves double Ctrl"
 
 [mouse]
 left-right = "right click while holding left opens the Launcher, only when turned on"

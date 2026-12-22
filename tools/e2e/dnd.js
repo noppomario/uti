@@ -3,19 +3,12 @@
 // launcher.js (0 Files, 1 Dev/, 2 Office/, 3 ---, 4 Settings, 5 ---,
 // 6 Applications, ...).
 
-import GLib from 'gi://GLib';
-import {check, feature, finish, Input, Keys, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {check, config, feature, finish, Input, Keys, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
 
 const ORIGIN = [200, 150];
-const work = GLib.getenv('E2E_WORK');
 const input = new Input();
 
-function read(name) {
-    const [, bytes] = GLib.file_get_contents(`${work}/config/uti/${name}`);
-    return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-const items = () => read('launcher.json').items;
+const items = () => config('launcher.json').items;
 const names = list => list.map(i => i.name ?? i.type);
 const texts = (depth = 0) => state().levels[depth]?.texts ?? [];
 const find = (depth, text) => texts(depth).indexOf(text);
@@ -148,7 +141,7 @@ input.drag(sx, sy - 8, {
     },
 });
 check(mid.drop?.list === 'snippets' && mid.drop.line !== undefined, `a line in Snippets: ${JSON.stringify(mid.drop)}`);
-const values = read('snippets.json').items.map(i => i.value);
+const values = config('snippets.json').items.map(i => i.value);
 check(values.join() === 'Delta,Alpha,Beta,Gamma', `snippets.json order: ${values.join()}`);
 check(state().snippets.texts.join() === 'Delta,Alpha,Beta,Gamma', 'and the rows');
 check(state().snippets.selected === 0, 'the moved snippet stays selected');

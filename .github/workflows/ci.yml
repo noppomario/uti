@@ -68,7 +68,7 @@ jobs:
             echo "desktops=$desktops"
             echo "rust=$(match '^(app|core|daemon)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|rustfmt\.toml|deny\.toml)$')"
             echo "extension=$(match '^gnome-extension/')"
-            echo "windows=$(match '^(app|core)/|^(packaging/windows|tools/windows|\.github/actions/windows-gtk)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')"
+            echo "windows=$(match '^(app|core|tools/e2e)/|^(packaging/windows|\.github/actions/windows-gtk)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')"
             echo "aur=$(match '^packaging/aur/')"
             echo "package=$(match '^(packaging|\.copr|app/packaging|daemon/(systemd|udev)|gnome-extension/schemas)/|^(Cargo\.(toml|lock)|gnome-extension/metadata\.json)$')"
           } >> "$GITHUB_OUTPUT"
@@ -120,7 +120,7 @@ jobs:
       # Hyprland is not in Fedora; Arch has the version Omarchy uses.
       image: ${{ matrix.desktop == 'hyprland' && 'docker.io/library/archlinux:latest' || 'registry.fedoraproject.org/fedora:44' }}
       # uti-daemon and the keyboard it watches: /dev/uinput and hotplug.
-      options: --privileged -v /dev/input:/dev/input
+      options: --privileged -v /dev/input:/dev/input -v /lib/modules:/lib/modules:ro
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,6 +141,20 @@ jobs:
           shared-key: desktop-${{ matrix.desktop == 'hyprland' && 'arch' || 'fedora' }}
           save-if: ${{ github.ref == 'refs/heads/main' && contains(fromJSON('["sway","hyprland"]'), matrix.desktop) }}
       - run: cargo build -p uti -p uti-daemon --locked
+      # Only some runners have a display device; else the kernel's virtual one.
+      - name: Display device for Hyprland
+        if: matrix.desktop == 'hyprland'
+        run: |
+          if ! compgen -G '/dev/dri/card*'; then
+            find /lib/modules -name 'vkms*'
+            modprobe vkms
+            mkdir -p /dev/dri
+            for card in /sys/class/drm/card*/dev; do
+              name=$(basename "$(dirname "$card")")
+              [ -e "/dev/dri/$name" ] || mknod "/dev/dri/$name" c 226 "$(cut -d: -f2 "$card")"
+            done
+          fi
+          ls -l /dev/dri
       - name: Run the scenarios
         run: E2E_DAEMON="$PWD/target/debug/uti-daemon" tools/e2e/run.sh
         env:
@@ -161,7 +175,7 @@ jobs:
   # What worked where, on the run's page and as one comment on the PR.
   results:
     name: Results by desktop
-    needs: [changes, desktop, deb, windows]
+    needs: [changes, desktop, deb, windows-desktop]
     if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), needs.desktop.result) }}
     runs-on: ubuntu-latest
     permissions:
@@ -181,7 +195,7 @@ jobs:
         env:
           DESKTOPS: ${{ needs.changes.outputs.desktops }}
           DEB: ${{ needs.deb.result }}
-          WINDOWS: ${{ needs.windows.result }}
+          WINDOWS: ${{ needs.windows-desktop.result }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           # results-<desktop>[-<shard>] into <desktop>
@@ -371,8 +385,7 @@ jobs:
       - run: cargo clippy -p uti-core -p uti --all-targets --locked -- -D warnings
       - run: cargo test -p uti-core -p uti --locked
 
-  # The portable zip from gvsbuild's prebuilt GTK, and uti used from it on the
-  # runner's desktop: tools/windows/smoke.ps1.
+  # The portable zip from gvsbuild's prebuilt GTK.
   windows:
     name: Windows build
     needs: changes
@@ -400,27 +413,55 @@ jobs:
         run: |
           $version = (git describe --tags --match 'v[0-9]*') -replace '^v', ''
           packaging/windows/bundle.ps1 -Gtk ${{ steps.gtk.outputs.gtk }} -Exe target\release\uti.exe -Out dist -Version $version
-      - name: Smoke check and screenshots
-        timeout-minutes: 10
-        run: |
-          tools/windows/smoke.ps1 -App dist\uti -Shots dist\shots *>&1 | Tee-Object dist\smoke.log
-          $status = $LASTEXITCODE
-          New-Item -ItemType Directory -Force dist\shots | Out-Null
-          Select-String -Path dist\smoke.log -Pattern '^(ok|FAIL) ' | ForEach-Object Line | Set-Content -Encoding utf8 dist\shots\basics.txt
-          exit $status
       - name: Upload the portable zip
-        if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # Uploaded as is: the artifact is the zip itself, not a zip in a zip.
           path: dist/*-portable.zip
           archive: false
-      - name: Upload screenshots and logs
+      - name: Upload its contents for the checks
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-app
+          path: dist/uti
+          compression-level: 1
+          retention-days: 1
+
+  # uti as in the zip, used on the runner's own desktop: the same scenarios.
+  windows-desktop:
+    name: Desktop (windows ${{ matrix.part }}/3)
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download uti
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -n windows-app -D dist/uti
+      - name: Run the scenarios
+        run: node tools/e2e/run-windows.js --app dist/uti --out dist/e2e --shard ${{ matrix.part }}/3
+      - name: Upload results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: results-windows
-          path: dist/shots/
+          name: results-windows-${{ matrix.part }}
+          path: |
+            dist/e2e/*.txt
+            dist/e2e/*/*.png
+            dist/e2e/*/*.log
           if-no-files-found: ignore
 
   # AUR: builds packaging/aur/PKGBUILD against the latest release tarball.
@@ -447,7 +488,7 @@ jobs:
   # Required status check: passes when every job passed or was skipped.
   ci:
     name: Merge gate
-    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, windows-test, windows, aur]
+    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, windows-test, windows, windows-desktop, aur]
     if: always()
     runs-on: ubuntu-latest
     steps:

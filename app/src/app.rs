@@ -2969,6 +2969,8 @@ impl App {
         serde_json::json!({
             "visible": root.is_visible(),
             "size": [root.width(), root.height()],
+            // Where the window starts in its surface, inside the shadow.
+            "offset": [root.surface_transform().0, root.surface_transform().1],
             "pinned": self.ui.pin.is_active(),
             "tab": ui::page_name(self.nav.tab()),
             "active": tree.active(),
@@ -3672,6 +3674,30 @@ fn debug_snapshot(root: &adw::ApplicationWindow, popovers: &[gtk::Popover]) {
     });
 }
 
+/// Development aid: does what a script writes to file `path`, one action per
+/// line (`name` or `name<TAB>parameter`), and removes the file. For Windows,
+/// which has no D-Bus to call the actions through.
+fn watch_commands(app: &adw::Application, path: std::path::PathBuf) {
+    let app = app.clone();
+    glib::timeout_add_local(std::time::Duration::from_millis(10), move || {
+        // Not there, or still being written.
+        let Ok(commands) = std::fs::read_to_string(&path) else {
+            return glib::ControlFlow::Continue;
+        };
+        if std::fs::remove_file(&path).is_ok() {
+            for command in commands.lines() {
+                let (name, parameter) =
+                    command.split_once('\t').map_or((command, None), |(n, p)| (n, Some(p)));
+                app.activate_action(
+                    name,
+                    parameter.map(glib::prelude::ToVariant::to_variant).as_ref(),
+                );
+            }
+        }
+        glib::ControlFlow::Continue
+    });
+}
+
 /// An action name and the message it sends.
 type ActionSpec = (&'static str, fn() -> Msg);
 
@@ -3733,6 +3759,9 @@ fn register_actions(app: &adw::Application, tx: &Sender) {
             }
         });
         app.add_action(&action);
+    }
+    if let Some(path) = std::env::var_os("UTI_DEBUG_COMMANDS") {
+        watch_commands(app, path.into());
     }
     for (name, make) in actions {
         let action = gio::SimpleAction::new(name, None);

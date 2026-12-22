@@ -2,6 +2,8 @@
 """Compares end-to-end results with spec.toml: a Markdown report, and exit
 status 1 unless every feature was checked and works in each environment.
 
+Usage: summary.py --scenarios ENVIRONMENT
+  prints the scenarios to run there
 Usage: summary.py DIR [ENVIRONMENT..]
   DIR/<environment>/<scenario>.txt, as written by run.sh; the ENVIRONMENTs
   given must be there too
@@ -23,6 +25,7 @@ class Spec:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
         self.environments = raw.pop("environments")
         self.only = raw.pop("only", {})
+        self.where = raw.pop("where", {})
         self.unchecked = raw.pop("unchecked", {})
         self.features = {f"{s}.{k}": text for s, keys in raw.items() for k, text in keys.items()}
         for environment, reasons in self.unchecked.items():
@@ -30,15 +33,17 @@ class Spec:
             if environment not in self.environments or unknown:
                 sys.exit(f"{path}: [unchecked.{environment}] names nothing: {unknown}")
 
+    def scenarios(self, environment):
+        """Names of the scenarios that run in `environment`."""
+        only = self.only.get(environment, {}).get("scenarios")
+        names = dict.fromkeys(f.split(".")[0] for f in self.features)
+        return [n for n in names if (only is None or n in only) and environment in self.where.get(n, [environment])]
+
     def required(self, environment):
         """Ids of the features that have to work in `environment`."""
-        scenarios = self.only.get(environment, {}).get("scenarios")
-        return [
-            f
-            for f in self.features
-            if (scenarios is None or f.split(".")[0] in scenarios)
-            and f not in self.unchecked.get(environment, {})
-        ]
+        scenarios = self.scenarios(environment)
+        unchecked = self.unchecked.get(environment, {})
+        return [f for f in self.features if f.split(".")[0] in scenarios and f not in unchecked]
 
 
 def read(folder):
@@ -65,6 +70,9 @@ def problems(spec, environment, passed, failed):
 
 def main():
     spec = Spec(SPEC)
+    if sys.argv[1] == "--scenarios":
+        print("\n".join(spec.scenarios(sys.argv[2])))
+        return 0
     root = Path(sys.argv[1])
     found = {d.name for d in root.iterdir() if d.is_dir()} if root.is_dir() else set()
     unknown = found - set(spec.environments)

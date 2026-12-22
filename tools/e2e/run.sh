@@ -5,7 +5,7 @@
 # Each scenario gets its own desktop, app, output folder and
 # `fixtures/<scenario>.launcher.json` (else `fixtures/launcher.json`); one that
 # fails is run again alone, as a busy machine misses hover delays.
-# Usage: tools/e2e/run.sh [scenario.js..] (default: all)
+# Usage: tools/e2e/run.sh [scenario.js..] (default: those spec.toml has for the desktop)
 # Env: E2E_DESKTOP (gnome, kwin, sway, hyprland; default gnome), E2E_JOBS
 # (scenarios at once, default 1), E2E_ONCE (1: do not run failed ones again),
 # E2E_SHARD (I/N: only every Nth scenario,
@@ -22,20 +22,20 @@ work="${E2E_OUT:-$root/target/e2e}"
 desktop="${E2E_DESKTOP:-gnome}"
 case "$desktop" in
   gnome) needs=(gnome-shell) current=GNOME ;;
-  kwin) needs=(kwin_wayland python3) current=KDE ;;
-  sway) needs=(sway python3 wtype grim) current=sway ;;
-  hyprland) needs=(Hyprland hyprctl python3 wtype grim) current=Hyprland ;;
+  kwin) needs=(kwin_wayland) current=KDE ;;
+  sway) needs=(sway wtype grim) current=sway ;;
+  hyprland) needs=(Hyprland hyprctl wtype grim) current=Hyprland ;;
   *) echo "unknown E2E_DESKTOP: $desktop" >&2; exit 1 ;;
 esac
 
 if [[ -z "${E2E_INNER:-}" ]]; then
-  for tool in gjs "${needs[@]}"; do
+  for tool in gjs python3 "${needs[@]}"; do
     command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 1; }
   done
   [[ -n "${E2E_BIN:-}" ]] || cargo build -p uti --locked
   scenarios=("$@")
   if [[ ${#scenarios[@]} -eq 0 ]]; then
-    mapfile -t scenarios < <(grep -l "^finish();" "$here"/*.js)
+    mapfile -t scenarios < <(python3 "$here/summary.py" --scenarios "$desktop" | sed "s|.*|$here/&.js|")
   fi
   if [[ -n "${E2E_SHARD:-}" ]]; then
     mine=()
@@ -53,7 +53,8 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     out="$work/$name"
     rm -rf "$out"
     mkdir -p "$out"
-    XDG_RUNTIME_DIR="$(mktemp -d)" E2E_INNER=1 E2E_OUT="$out" dbus-run-session -- "$0" "$1" \
+    # The config folder also holds the settings of the desktop (dconf), not the user's.
+    XDG_RUNTIME_DIR="$(mktemp -d)" XDG_CONFIG_HOME="$out/config" E2E_INNER=1 E2E_OUT="$out" dbus-run-session -- "$0" "$1" \
       >"$work/$name.txt" 2>"$out/stderr.log" || echo "FAIL $name did not pass" >>"$work/$name.txt"
     ! grep -q '^FAIL' "$work/$name.txt"
   }
@@ -225,6 +226,8 @@ wait_for_display() {
   done
   echo "the compositor did not start:" >&2
   tail -20 "$work/shell.log" >&2
+  ls -l /dev/dri >&2 || true
+  tail -n 60 "$XDG_RUNTIME_DIR"/hypr/*/hyprland.log >&2 2>/dev/null || true
   exit 1
 }
 
@@ -266,13 +269,16 @@ fixture="$here/fixtures/$name.launcher.json"
 [[ -f "$fixture" ]] || fixture="$here/fixtures/launcher.json"
 sed "s|@DATA@|$work/data|g" "$fixture" >"$work/config/uti/launcher.json"
 cp "$here/fixtures/snippets.json" "$work/config/uti/"
-# Also what uti gets when a scenario starts it once more.
-uti_env=(XDG_CURRENT_DESKTOP="$current" GDK_BACKEND=wayland GTK_A11Y=none UTI_DEV_SANDBOX=1
+# Also what uti gets when a scenario starts it once more
+# (no portal: dark and light then come from dconf).
+uti_env=(XDG_CURRENT_DESKTOP="$current" GDK_BACKEND=wayland GTK_A11Y=none ADW_DISABLE_PORTAL=1 UTI_DEV_SANDBOX=1
   UTI_DEBUG_KEYS=1 UTI_DRY_POWER=1 UTI_DRY_OPEN=1 UTI_DEBUG_SNAPSHOT="$work/last.png"
   WAYLAND_DEBUG="$([[ $desktop != hyprland ]] || echo client)"
   XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data")
 uti=("${E2E_BIN:-$root/target/debug/uti}")
 keep uti env "${uti_env[@]}" "${uti[@]}" &
 app=$!
-E2E_DESKTOP=$desktop E2E_SCREEN="$((1400 * outputs))x900" E2E_SCENARIO=$name E2E_WORK="$work" E2E_DISPLAY=$display E2E_LOG="$work/uti.log" \
+E2E_DESKTOP=$desktop E2E_SCREEN="$((1400 * outputs))x900" E2E_SCENARIO=$name E2E_WORK="$work" \
+  E2E_CONFIG="$work/config/uti" E2E_HISTORY="$work/data/uti/clipboard.json" E2E_EDITOR=uti-e2e-editor.desktop \
+  E2E_DISPLAY=$display E2E_LOG="$work/uti.log" \
   E2E_UTI="env $(printf '%q ' "${uti_env[@]}" "${uti[@]}")" gjs -m "$scenario"
