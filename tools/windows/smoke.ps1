@@ -125,6 +125,7 @@ Run "uti-default" "" {
     Check ([Keys]::VisibleWindows($uti.Id) -eq 0) "uti-default: click outside hides the window"
     Settings "uti-default" $uti
     # Launcher tab (two tabs right of Clipboard).
+    Write-Host "     launcher: showing"
     $again = Start-Uti "uti-default-third" @()
     $again.WaitForExit(10000) | Out-Null
     Start-Sleep 2
@@ -134,6 +135,7 @@ Run "uti-default" "" {
     }
     Start-Sleep 2
     Shot "uti-default-launcher"
+    Write-Host "     launcher: Enter"
     [Keys]::keybd_event(0x0D, 0, 0, [UIntPtr]::Zero); [Keys]::keybd_event(0x0D, 0, 2, [UIntPtr]::Zero)
     Start-Sleep 2
     Shot "uti-default-launcher-open"
