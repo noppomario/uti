@@ -67,6 +67,9 @@ fn read_as(
     parse: impl Fn(&[u8]) -> Option<glib::Value> + Copy + 'static,
 ) {
     gdk::content_register_deserializer(format, type_, move |reader, _: &mut Option<()>| {
+        // GDK drops a reference of its own once this has returned a value or
+        // an error, but gdk4-rs takes that one over and drops it too.
+        std::mem::forget(reader.clone());
         let reader = reader.clone();
         glib::spawn_future_local(async move {
             match read_all(&reader.input_stream()).await {

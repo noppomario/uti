@@ -47,7 +47,8 @@ function Get-Data($formats) {
         $list = [Collections.Specialized.StringCollection]::new()
         $list.AddRange([string[]] $files)
         $data.SetFileDropList($list)
-        $data.SetData("Shell IDList Array", [Shell]::Items($files))
+        # The folder without: then its name (FileNameW) is all there is.
+        if (-not (Test-Path -PathType Container $files[0])) { $data.SetData("Shell IDList Array", [Shell]::Items($files)) }
     } elseif ($uris) {
         $bytes = [Text.Encoding]::Unicode.GetBytes("$($uris[0])`0")
         $data.SetData("UniformResourceLocatorW", [IO.MemoryStream]::new($bytes))
