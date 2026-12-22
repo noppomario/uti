@@ -27,6 +27,7 @@ jobs:
       rust: ${{ steps.diff.outputs.rust }}
       extension: ${{ steps.diff.outputs.extension }}
       package: ${{ steps.diff.outputs.package }}
+      deb: ${{ steps.diff.outputs.deb }}
       windows: ${{ steps.diff.outputs.windows }}
       aur: ${{ steps.diff.outputs.aur }}
       desktops: ${{ steps.diff.outputs.desktops }}
@@ -49,7 +50,7 @@ jobs:
           all=$(matrix gnome kwin sway hyprland)
           # Pushes to main and manual runs check everything.
           if [ "$EVENT" != pull_request ]; then
-            printf '%s\n' rust=true extension=true package=true windows=true aur=true \
+            printf '%s\n' rust=true extension=true package=true deb=true windows=true aur=true \
               "desktops=$all" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -64,13 +65,15 @@ jobs:
           else
             desktops='[]'
           fi
+          package='^(packaging|\.copr|app/packaging|daemon/(systemd|udev)|gnome-extension/schemas)/|^(Cargo\.(toml|lock)|gnome-extension/metadata\.json)$'
           {
             echo "desktops=$desktops"
             echo "rust=$(match '^(app|core|daemon)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|rustfmt\.toml|deny\.toml)$')"
             echo "extension=$(match '^gnome-extension/')"
             echo "windows=$(match '^(app|core|tools/e2e)/|^(packaging/windows|\.github/actions/windows-gtk)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')"
             echo "aur=$(match '^packaging/aur/')"
-            echo "package=$(match '^(packaging|\.copr|app/packaging|daemon/(systemd|udev)|gnome-extension/schemas)/|^(Cargo\.(toml|lock)|gnome-extension/metadata\.json)$')"
+            echo "package=$(match "$package")"
+            echo "deb=$(match "$package|^(app|core|daemon|gnome-extension|tools/e2e)/|^rust-toolchain\.toml$")"
           } >> "$GITHUB_OUTPUT"
 
   rust:
@@ -180,8 +183,10 @@ jobs:
   # What worked where, on the run's page and as one comment on the PR.
   results:
     name: Results by desktop
-    needs: [changes, desktop, deb, windows-desktop]
-    if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), needs.desktop.result) }}
+    needs: [changes, desktop, ubuntu-desktop, windows-desktop]
+    if: >-
+      ${{ !cancelled() && (contains(fromJSON('["success","failure"]'), needs.desktop.result) ||
+      contains(fromJSON('["success","failure"]'), needs.ubuntu-desktop.result)) }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -199,7 +204,7 @@ jobs:
         id: compare
         env:
           DESKTOPS: ${{ needs.changes.outputs.desktops }}
-          DEB: ${{ needs.deb.result }}
+          UBUNTU: ${{ needs.ubuntu-desktop.result }}
           WINDOWS: ${{ needs.windows-desktop.result }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -211,7 +216,7 @@ jobs:
           done
           # Every environment with a job has to have results.
           expected=$(jq -r 'map(.desktop) | unique | join(" ")' <<< "$DESKTOPS")
-          [ "$DEB" = skipped ] || expected="$expected ubuntu"
+          [ "$UBUNTU" = skipped ] || expected="$expected ubuntu"
           [ "$WINDOWS" = skipped ] || expected="$expected windows"
           status=0
           # shellcheck disable=SC2086
@@ -328,15 +333,13 @@ jobs:
       - run: ls -l dist/*/
 
   # Debian / Ubuntu: the .deb files release.yml attaches, built on the oldest
-  # target (Ubuntu 26.04) and installed there to check their dependencies.
+  # target (Ubuntu 26.04).
   deb:
     name: Debian packages
     needs: changes
-    if: needs.changes.outputs.package == 'true' && github.event_name != 'schedule'
+    if: needs.changes.outputs.deb == 'true' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    container:
-      image: ubuntu:26.04
-      options: --privileged -v /dev/input:/dev/input
+    container: ubuntu:26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -348,19 +351,57 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo build --release --locked -p uti -p uti-daemon
       - run: packaging/deb/build.sh 0.0.0 dist
+      - name: Upload them for the checks
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: debs
+          path: dist/*.deb
+          compression-level: 0
+          retention-days: 1
+
+  # The .deb files installed on Ubuntu, without what only the build needs, and
+  # used in its GNOME: the same scenarios.
+  ubuntu-desktop:
+    name: Desktop (ubuntu ${{ matrix.part }}/3)
+    needs: deb
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    container:
+      image: ubuntu:26.04
+      options: --privileged -v /dev/input:/dev/input
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install the packages
-        run: |
-          DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb
-          uti --version
-      - name: Use them on Ubuntu's GNOME
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           tools/e2e/setup.sh gnome
-          E2E_BIN=/usr/bin/uti E2E_DAEMON=/usr/bin/uti-daemon tools/e2e/run.sh tools/e2e/basics.js
+          apt-get install -y --no-install-recommends ca-certificates gh
+          gh run download ${{ github.run_id }} -n debs -D dist
+          DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb
+          uti --version
+      - name: Run the scenarios
+        run: tools/e2e/run.sh
+        env:
+          E2E_BIN: /usr/bin/uti
+          E2E_DAEMON: /usr/bin/uti-daemon
+          E2E_JOBS: 3
+          E2E_SHARD: ${{ matrix.part }}/3
       - name: Upload results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: results-ubuntu
+          name: results-ubuntu-${{ matrix.part }}
           path: |
             target/e2e/*.txt
             target/e2e/*/*.png
@@ -493,7 +534,7 @@ jobs:
   # Required status check: passes when every job passed or was skipped.
   ci:
     name: Merge gate
-    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, windows-test, windows, windows-desktop, aur]
+    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, ubuntu-desktop, windows-test, windows, windows-desktop, aur]
     if: always()
     runs-on: ubuntu-latest
     steps:

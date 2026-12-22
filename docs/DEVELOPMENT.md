@@ -195,7 +195,8 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | Windows build | the portable zip (`packaging/windows/bundle.ps1`) as an artifact |
 | Desktop (windows) | uti from the zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
 | AUR package | `packaging/aur/PKGBUILD` built in `archlinux:base-devel` (PRs that change `packaging/aur`) |
-| Debian packages | `ubuntu:26.04`: `packaging/deb/build.sh` builds the `.deb` files, apt installs `uti` and `uti-daemon` from them and `basics.js` runs in Ubuntu's GNOME (packaging-related PRs) |
+| Debian packages | `ubuntu:26.04`: `packaging/deb/build.sh` builds the `.deb` files |
+| Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` (app, daemon, extension and packaging changes) |
 | Merge gate | the only required check: all of the above passed or were skipped |
 
 `codeql.yml` (Code scanning / CodeQL) runs on pushes to `main` and weekly. Actions are pinned by commit SHA; Dependabot (cargo, github-actions) opens grouped PRs monthly after a 7-day cooldown and they are merged by hand.

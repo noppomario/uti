@@ -12,11 +12,6 @@ hyprland = "Hyprland"
 ubuntu = "Ubuntu (.deb)"
 windows = "Windows"
 
-# Environments that run some scenarios only, and why.
-[only.ubuntu]
-scenarios = ["basics"]
-why = "same code and Shell as GNOME: checks the packages and Ubuntu's versions"
-
 # Features that cannot be checked or do not exist somewhere, and why.
 [unchecked.sway]
 "mouse.desktop-double-click" = "not offered: Sway does not tell whether the pointer is on a window"
@@ -30,8 +25,8 @@ why = "same code and Shell as GNOME: checks the packages and Ubuntu's versions"
 # Scenarios for some environments only.
 [where]
 hotkey = ["windows"]
-screens = ["gnome", "kwin", "sway", "hyprland"] # the runner has one screen,
-scaled = ["gnome", "kwin", "sway", "hyprland"] # at 100%
+screens = ["gnome", "kwin", "sway", "hyprland", "ubuntu"] # the runner has one screen,
+scaled = ["gnome", "kwin", "sway", "hyprland", "ubuntu"] # at 100%
 
 [basics]
 start = "starts hidden and answers"

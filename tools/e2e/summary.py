@@ -24,7 +24,6 @@ class Spec:
     def __init__(self, path):
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
         self.environments = raw.pop("environments")
-        self.only = raw.pop("only", {})
         self.where = raw.pop("where", {})
         self.unchecked = raw.pop("unchecked", {})
         self.features = {f"{s}.{k}": text for s, keys in raw.items() for k, text in keys.items()}
@@ -35,9 +34,8 @@ class Spec:
 
     def scenarios(self, environment):
         """Names of the scenarios that run in `environment`."""
-        only = self.only.get(environment, {}).get("scenarios")
         names = dict.fromkeys(f.split(".")[0] for f in self.features)
-        return [n for n in names if (only is None or n in only) and environment in self.where.get(n, [environment])]
+        return [n for n in names if environment in self.where.get(n, [environment])]
 
     def required(self, environment):
         """Ids of the features that have to work in `environment`."""

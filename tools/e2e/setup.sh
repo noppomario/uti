@@ -28,8 +28,10 @@ case "$ID" in
     ;;
   ubuntu)
     [[ "$desktop" == gnome ]] || { echo "no packages for $desktop on Ubuntu" >&2; exit 1; }
+    apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      gnome-shell gjs dbus-daemon libglib2.0-bin python3 adwaita-icon-theme
+      gnome-shell gnome-control-center gjs dbus-daemon libglib2.0-bin python3 procps \
+      adwaita-icon-theme fonts-adwaita-sans fonts-noto-cjk
     ;;
   *) echo "unknown distribution: $ID" >&2; exit 1 ;;
 esac
