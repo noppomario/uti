@@ -168,6 +168,7 @@ for (const name of scenarios) {
     if (!ok) {
         const first = readFileSync(result, 'utf8');
         console.log(first.replace(/^/gm, 'first try: '));
+        report(name);
         renameSync(result, join(out, `first-try-${name}.log`));
         cpSync(join(out, name), join(out, `first-try-${name}`), {recursive: true});
         ok = await runScenario(name, editor, monitor);

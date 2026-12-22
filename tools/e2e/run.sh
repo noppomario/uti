@@ -58,6 +58,15 @@ if [[ -z "${E2E_INNER:-}" ]]; then
       >"$work/$name.txt" 2>"$out/stderr.log" || echo "FAIL $name did not pass" >>"$work/$name.txt"
     ! grep -q '^FAIL' "$work/$name.txt"
   }
+  # What a failed scenario ($1) logged.
+  report() {
+    for log in stderr shell uti; do
+      [[ -f "$work/$1/$log.log" ]] || continue
+      echo "-- $1: $log.log"
+      grep -vE "msg=DebugState|^> |xkbcomp|xdg-desktop-portal|dbus-daemon|^$" "$work/$1/$log.log" | grep -vE "^\[[ 0-9.]+\]" | tail -150 || true
+    done
+    grep -E "wl_keyboard|xdg_popup|^DEBUG" "$work/$1/uti.log" | grep -v "msg=DebugState" | tail -300 || true
+  }
   status=0
   for scenario in "${scenarios[@]}"; do
     while (($(jobs -rp | wc -l) >= ${E2E_JOBS:-1})); do wait -n || true; done
@@ -69,6 +78,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     if [[ -z "${E2E_ONCE:-}" ]] && grep -q '^FAIL' "$work/$name.txt"; then
       mv "$work/$name.txt" "$work/first-try-$name.log"
       sed 's/^/first try: /' "$work/first-try-$name.log"
+      report "$name"
       run_one "$(realpath "$scenario")" || true
       sed -n 's/^FAIL/retry/p' "$work/first-try-$name.log" >>"$work/$name.txt"
     fi
@@ -76,12 +86,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     echo "== $name"
     cat "$work/$name.txt"
     if grep -q '^FAIL' "$work/$name.txt"; then
-      for log in stderr shell uti; do
-        [[ -f "$work/$name/$log.log" ]] || continue
-        echo "-- $name: $log.log"
-        grep -vE "msg=DebugState|^> |xkbcomp|xdg-desktop-portal|dbus-daemon|^$" "$work/$name/$log.log" | grep -vE "^\[[ 0-9.]+\]" | tail -150 || true
-      done
-      grep -E "wl_keyboard|xdg_popup|^DEBUG" "$work/$name/uti.log" | grep -v "msg=DebugState" | tail -300 || true
+      report "$name"
     fi
   done
   exit $status
