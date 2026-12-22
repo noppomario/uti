@@ -265,10 +265,14 @@ impl Desktop for Wayland {
     }
 
     /// Sway and Hyprland take the focus from the popup for a click in its own
-    /// Launcher levels: only a click elsewhere leaves uti.
+    /// Launcher levels, Sway also gives it back at once when the pointer
+    /// leaves the popup: only a click elsewhere leaves uti.
     fn left(&self, window: &gtk::Window) -> bool {
         if self.catcher.is_none() || self.pinned.get() {
             return true;
+        }
+        if window.is_active() {
+            return false;
         }
         let pointer = gtk::prelude::WidgetExt::display(window)
             .default_seat()
