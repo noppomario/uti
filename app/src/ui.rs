@@ -260,6 +260,7 @@ pub fn cascade_popover(parent: &gtk::ListBox) -> (gtk::Popover, gtk::ListBox) {
         .build();
     popover.set_offset(CASCADE_OVERLAP, -CASCADE_PADDING);
     popover.set_parent(parent);
+    crate::desktop::keep_popover_above(&popover);
     (popover, list)
 }
 
@@ -367,6 +368,7 @@ pub fn palette_popover(
         .build();
     popover.set_offset(-CASCADE_OVERLAP, 0);
     popover.set_parent(parent);
+    crate::desktop::keep_popover_above(&popover);
     PaletteUi {
         popover,
         tabs,

@@ -3239,6 +3239,7 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
         .position(gtk::PositionType::Bottom)
         .build();
     menu.set_parent(&stack);
+    crate::desktop::keep_popover_above(menu.upcast_ref());
     let t = tx.clone();
     menu.connect_closed(move |_| send(&t, Msg::MenuClosed));
     // The popup keeps the size of the page it opened with; a larger

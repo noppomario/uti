@@ -15,9 +15,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MO
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow,
     GetWindowLongPtrW, GetWindowThreadProcessId, IsWindow, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowPos, WindowFromPoint, EVENT_SYSTEM_FOREGROUND, GA_ROOT, GWL_EXSTYLE, HWND_NOTOPMOST,
-    HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    WINEVENT_OUTOFCONTEXT, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    SetWindowPos, WindowFromPoint, EVENT_SYSTEM_FOREGROUND, GA_ROOT, GWLP_HWNDPARENT, GWL_EXSTYLE,
+    HWND_NOTOPMOST, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, WINEVENT_OUTOFCONTEXT, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
 use super::emit;
@@ -29,9 +29,9 @@ extern "C" {
     fn gdk_win32_surface_get_handle(surface: *mut gtk::gdk::ffi::GdkSurface) -> HWND;
 }
 
-/// The native window of `window`, once realized.
-pub fn hwnd(window: &gtk::Window) -> Option<HWND> {
-    let surface = window.surface()?;
+/// The native window of `window` (a window or popover), once realized.
+pub fn hwnd(window: &impl IsA<gtk::Native>) -> Option<HWND> {
+    let surface = window.as_ref().surface()?;
     if !surface.type_().name().starts_with("GdkWin32") {
         return None;
     }
@@ -114,6 +114,17 @@ pub fn hide_from_taskbar(hwnd: HWND) {
                 SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
         }
+    }
+}
+
+/// Makes `owner` own popup `popup`: Windows keeps an owned window above its
+/// owner, also when the owner is topmost (GDK's popups have no owner, so a
+/// topmost main window covered its popovers).
+pub fn set_owner(popup: HWND, owner: HWND) {
+    // SAFETY: both are this process's windows; GWLP_HWNDPARENT sets the owner.
+    unsafe {
+        SetWindowLongPtrW(popup, GWLP_HWNDPARENT, owner as isize);
+        SetWindowPos(popup, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 }
 

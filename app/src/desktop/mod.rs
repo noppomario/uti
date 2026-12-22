@@ -13,6 +13,15 @@ pub mod windows;
 
 use crate::config::AppConfig;
 
+/// Keeps `popover` above its window where popovers are separate native
+/// windows (Windows); elsewhere the compositor already does.
+pub fn keep_popover_above(popover: &gtk::Popover) {
+    #[cfg(windows)]
+    windows::keep_popover_above(popover);
+    #[cfg(not(windows))]
+    let _ = popover;
+}
+
 /// Application id; on Linux also the bus name the extension and daemon trust.
 pub const APP_ID: &str = "io.github.noppomario.uti";
 

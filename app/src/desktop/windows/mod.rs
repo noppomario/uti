@@ -369,3 +369,15 @@ unsafe extern "system" fn window_proc(
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
 }
+
+/// Keeps `popover` above its window: owned by it once mapped.
+pub fn keep_popover_above(popover: &gtk::Popover) {
+    use gtk::prelude::*;
+    popover.connect_map(|p| {
+        let owner = p.root().and_then(|r| r.downcast::<gtk::Window>().ok());
+        if let (Some(popup), Some(owner)) = (window::hwnd(p), owner.as_ref().and_then(window::hwnd))
+        {
+            window::set_owner(popup, owner);
+        }
+    });
+}
