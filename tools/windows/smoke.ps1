@@ -86,6 +86,7 @@ function Run([string] $name, [string] $config, [scriptblock] $show, [scriptblock
     Get-ChildItem -Path "$data\*" -Exclude README.txt | Remove-Item -Recurse -Force
     if ($config) { Set-Content -Encoding utf8 (Join-Path $data "config.json") $config }
     $started = [DateTime]::Now
+    $env:UTI_DEBUG_KEYS = if ($name -eq "uti-default") { "1" } else { $null }
     $uti = Start-Uti $name @("--minimized")
     # Ready once its hidden window (clipboard listener, hotkey) exists.
     while (-not $uti.HasExited -and [Keys]::FindWindow("io.github.noppomario.uti.Desktop", "uti") -eq [IntPtr]::Zero -and ([DateTime]::Now - $started).TotalSeconds -lt 60) {
@@ -145,8 +146,10 @@ Run "uti-default" "" {
     Start-Sleep 2
     Shot "uti-default-launcher-apps"
     Key 0x27                            # into the first category
-    Start-Sleep 2
-    Shot "uti-default-launcher-apps-2"
+    foreach ($i in 1..4) {
+        Start-Sleep -Milliseconds 400
+        Shot "uti-default-launcher-apps-2-$i"
+    }
     Key 0x1B; Key 0x1B; Key 0x1B
     [System.Windows.Forms.SendKeys]::SendWait("note")
     Start-Sleep 2
