@@ -17,7 +17,7 @@ Open the release PR with the user's `gh` (`X.Y.Z` = new version):
 git fetch origin
 git switch -c release/vX.Y.Z origin/main
 just bump X.Y.Z
-# write RELEASE_NOTES.md, see below
+# add the version to CHANGELOG.md, see below
 git commit -am "chore: bump version to X.Y.Z"
 git push -u origin release/vX.Y.Z
 gh pr create --base main --title "chore: bump version to X.Y.Z" --body "Release vX.Y.Z"
@@ -26,7 +26,7 @@ gh pr merge --auto --merge
 
 When CI passes and the PR merges, `release.yml` tags the merge commit (`vX.Y.Z`, with
 `GITHUB_TOKEN`), builds the Windows zips and `.deb` files, creates the GitHub Release with them
-and `RELEASE_NOTES.md`, and then triggers the COPR build via the `COPR_WEBHOOK_URL` secret. If no
+and the first section of `CHANGELOG.md`, and then triggers the COPR build via the `COPR_WEBHOOK_URL` secret. If no
 COPR build starts, look at the workflow run first: a failed build publishes nothing. COPR builds the packages from `packaging/uti.spec`.
 
 Then run `.claude/skills/release/wait-copr.sh X.Y.Z` in the background (exit 0: COPR
@@ -36,7 +36,7 @@ build link on failure.
 
 ## Release Notes
 
-Replace `RELEASE_NOTES.md` (rules: docs/DEVELOPMENT.md, "Creating a Release"). Start at the last
+Add a `## X.Y.Z` section at the top of `CHANGELOG.md` (rules: docs/DEVELOPMENT.md, "Creating a Release"). Start at the last
 *published* release (`gh api repos/noppomario/uti/releases/latest --jq .tag_name`), not at the last tag:
 
 1. Read every commit since then with its body (`git log --no-merges vA.B.C..origin/main`) and the

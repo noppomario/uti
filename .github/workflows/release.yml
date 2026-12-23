@@ -149,8 +149,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l dist
-          # Without the version heading, which `just lint-notes` checks.
-          tail -n +3 RELEASE_NOTES.md > "$RUNNER_TEMP/notes.md"
+          # The first section, without its heading (`just lint-notes` checks the version).
+          awk '/^## / { if (n++) exit; next } n' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           # gh keeps the release a draft until every file is uploaded.
           gh release create "$TAG" dist/* --verify-tag --title "$TAG" \
             --notes-file "$RUNNER_TEMP/notes.md"

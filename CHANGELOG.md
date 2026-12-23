@@ -1,10 +1,14 @@
-# 0.11.1
+# Changelog
+
+Notes for users, newest first. Older versions: [releases](https://github.com/noppomario/uti/releases).
+
+## 0.11.1
 
 uti now runs on **Windows 11**, **KDE Plasma**, **Hyprland (Omarchy)** and **Sway**, and installs on **Ubuntu 26.04+**. On GNOME it is mostly a bug fix release.
 
 This is the first release since 0.10.0; 0.11.0 was never published.
 
-## New
+### New
 
 - **Windows 11 (x64)**: the same popup, with double Ctrl, clipboard history, snippets, launcher, tray icon and paste. Take `uti-0.11.1-windows-x64-portable.zip`, extract it and run `uti\uti.exe`, or use [Scoop](https://github.com/noppomario/uti#-windows). If a security tool blocks the keyboard hook, a normal shortcut can replace double Ctrl (`hotkey`). The files are not code-signed, so Windows may warn at the first start.
 - **KDE Plasma 6.5+, Hyprland and Sway** on Wayland: the popup opens above other windows, at the pointer (on Sway in the center of the screen), with clipboard history and a tray icon. No GNOME extension needed.
@@ -13,7 +17,7 @@ This is the first release since 0.10.0; 0.11.0 was never published.
 - **Fedora KDE and other spins**: the installer and the packages add the GNOME extension only where GNOME Shell is installed.
 - **`uti --toggle`** opens and closes the popup from a key binding or a script, `uti --settings` opens the settings.
 
-## Fixed
+### Fixed
 
 Bugs that 0.10.0 has, too:
 
@@ -26,7 +30,7 @@ Bugs that 0.10.0 has, too:
 - A file removed from Recent Files stayed in the list.
 - On a busy computer the popup could open away from the pointer and without the keyboard, slow Ctrl presses could count as a double Ctrl, and the popup could hide after its file chooser closed.
 
-## Known issues
+### Known issues
 
 - Windows: a click right after a menu or "Add Items" opens is rarely lost; click again. Fixed in the next release.
 - Sway: uti cannot open at the pointer, because Sway does not tell where it is.
