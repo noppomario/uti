@@ -15,7 +15,8 @@ case "$ID" in
       sway) packages=(sway wtype grim python3-pywayland) ;;
       *) echo "no packages for $desktop on Fedora" >&2; exit 1 ;;
     esac
-    dnf install -y --setopt=install_weak_deps=False --setopt=keepcache=True \
+    # minrate and timeout: leave a slow mirror for another one; one has taken 10 minutes.
+    dnf install -y --setopt=install_weak_deps=False --setopt=keepcache=True --setopt=minrate=100k --setopt=timeout=10 \
       git gcc rustup gtk4-devel libadwaita-devel gtk4-layer-shell-devel wayland-devel \
       gjs dbus-daemon python3 procps-ng adwaita-icon-theme adwaita-sans-fonts \
       google-noto-sans-cjk-vf-fonts "${packages[@]}"

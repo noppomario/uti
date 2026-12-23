@@ -65,6 +65,7 @@ foreach ($item in (ConvertFrom-Json $ItemsJson)) {
         param($row, $event)
         [IO.File]::WriteAllText($Probe, "[$($event.X), $($row.Top + $event.Y)]")
         if ($event.Button -ne "Left") { return }
+        Write-Host "drag-begin"
         $effect = $row.DoDragDrop((Get-Data $row.Tag), "Copy, Move")
         Write-Host "drag-end delete=$(($effect -eq 'Move').ToString().ToLower())"
     })
