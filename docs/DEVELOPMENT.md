@@ -242,11 +242,11 @@ gh pr create --base main --fill
 gh pr merge --auto --merge
 ```
 
-When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN`, creates the GitHub Release with git-cliff notes and triggers the COPR build (no PAT needed), then publishes the [other channels](#other-channels). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
+When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN` (no PAT needed), builds the Windows zips and `.deb` files, publishes the GitHub Release with them and git-cliff notes, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is published: re-run the failed jobs. To update COPR, winget or the AUR again later, run the workflow by hand with the tag and the channel (it uses the packaging files of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
 
 ### Packages (COPR)
 
-GitHub Releases carry release notes only; packages are built by [COPR](https://copr.fedorainfracloud.org/coprs/noppomario/uti/) (`noppomario/uti`, chroot `fedora-44-x86_64`). `packaging/uti.spec` builds `uti`, `uti-daemon` and `gnome-shell-extension-uti` (noarch).
+The RPMs are built by [COPR](https://copr.fedorainfracloud.org/coprs/noppomario/uti/) (`noppomario/uti`, chroot `fedora-44-x86_64`). `packaging/uti.spec` builds `uti`, `uti-daemon` and `gnome-shell-extension-uti` (noarch).
 
 - COPR package: source type SCM, committish `main`, SRPM method `make_srpm`, spec `packaging/uti.spec`. Project setting "Generate AppStream metadata" is on, so GNOME Software lists uti as an app. Do not enable COPR's GitHub push integration.
 - `.copr/Makefile` builds the latest `vX.Y.Z` tag on `main`, not the branch tip, so a leaked webhook URL cannot publish unreleased code
@@ -257,7 +257,7 @@ GitHub Releases carry release notes only; packages are built by [COPR](https://c
 
 ### Other channels
 
-Jobs of `release.yml` after the release (ADR-046). Each warns and skips when its secret is unset.
+Jobs of `release.yml` (ADR-046, ADR-052). Each warns and skips when its secret is unset.
 Locally, `packaging/deb/install-build-deps.sh` (as root in an Ubuntu 26.04 container) and
 `packaging/deb/build.sh X.Y.Z dist` after a release build give the same `.deb` files.
 
