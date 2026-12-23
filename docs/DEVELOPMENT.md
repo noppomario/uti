@@ -8,7 +8,7 @@ Complete setup guide for developing **uti** on Fedora 44.
 
 - **OS**: Fedora 44 (GNOME 50/Wayland). Ubuntu cannot build the app (no libadwaita 1.9); CI builds in a `fedora:44` container.
 - **Rust**: Install [rustup](https://rustup.rs/); `rust-toolchain.toml` pins the version (Fedora 44's rust, used by COPR/RPM builds) with `rustfmt` and `clippy`
-- **mise**: Install [mise](https://mise.jdx.dev/); `mise.toml` + `mise.lock` pin just, lefthook, biome, cargo-deny, rumdl, git-cliff and actionlint
+- **mise**: Install [mise](https://mise.jdx.dev/); `mise.toml` + `mise.lock` pin just, lefthook, biome, cargo-deny, rumdl and actionlint
 
 ---
 
@@ -236,13 +236,16 @@ The `release` skill opens the release PR with your `gh`:
 ```bash
 git switch -c release/vX.Y.Z origin/main
 just bump X.Y.Z
+$EDITOR CHANGELOG.md
 git commit -am "chore: bump version to X.Y.Z"
 git push -u origin release/vX.Y.Z
 gh pr create --base main --fill
 gh pr merge --auto --merge
 ```
 
-When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN` (no PAT needed), builds the Windows zips and `.deb` files, publishes the GitHub Release with them and git-cliff notes, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is published: re-run the failed jobs. When the fix needs a commit, release the next patch version; its notes cover the unpublished one too. To update COPR, winget or the AUR again later, run the workflow by hand with the tag and the channel (it uses the packaging files of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
+The first section of `CHANGELOG.md` is the release notes, written for users of the last published version: what they can do now, which bugs they had are gone, known issues, and a link to all changes. No tests, CI or fixes of things never released. `just lint-notes` checks that it is about the version in `Cargo.toml`.
+
+When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN` (no PAT needed), builds the Windows zips and `.deb` files, publishes the GitHub Release with them and the first section of `CHANGELOG.md`, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is published: re-run the failed jobs. When the fix needs a commit, release the next patch version; write its notes from the last published one. To update COPR, winget or the AUR again later, run the workflow by hand with the tag and the channel (it uses the packaging files of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
 
 ### Packages (COPR)
 

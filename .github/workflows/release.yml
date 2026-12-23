@@ -138,20 +138,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
-          fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: 2026.11.8
-          install_args: aqua:orhun/git-cliff
-      - name: Generate release notes
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GH_TOKEN: ${{ github.token }}
-        # Since the last published release: a tag whose build failed has none.
-        run: |
-          last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          git-cliff "$last..$TAG" --strip header > "$RUNNER_TEMP/release-notes.md"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
@@ -162,9 +149,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l dist
+          # The first section, without its heading (`just lint-notes` checks the version).
+          awk '/^## / { if (n++) exit; next } n' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           # gh keeps the release a draft until every file is uploaded.
           gh release create "$TAG" dist/* --verify-tag --title "$TAG" \
-            --notes-file "$RUNNER_TEMP/release-notes.md"
+            --notes-file "$RUNNER_TEMP/notes.md"
 
   copr:
     name: COPR

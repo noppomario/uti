@@ -290,7 +290,7 @@ jobs:
         with:
           version: 2026.11.8
           install_args: aqua:casey/just aqua:rvben/rumdl aqua:rhysd/actionlint aqua:koalaman/shellcheck
-      - run: just lint-md lint-gha lint-sh
+      - run: just lint-md lint-gha lint-sh lint-notes
 
   extension:
     name: Extension lint
