@@ -180,7 +180,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 
 ## CI
 
-`ci.yml` runs the `just` recipes; `Select jobs` skips jobs by changed files (docs-only PRs run lint only). Pushes to `main` and a weekly run do everything, so an update of a desktop that breaks uti shows up without a change here.
+`ci.yml` runs the `just` recipes; `Select jobs` skips jobs by changed files (docs-only PRs run lint only). Pushes to `main` and a weekly run do everything, so an update of a desktop that breaks uti shows up without a change here. The weekly run and manual ones add GNOME on Fedora Rawhide, which tells early what the next GNOME breaks and never holds up a merge.
 
 | Job | Runs |
 | --- | --- |
