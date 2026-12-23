@@ -193,10 +193,10 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | Extension lint | `just lint-ext` (on `gnome-extension/` changes) |
 | RPM build | SRPM + RPMs on each COPR Fedora release (packaging-related PRs, pushes to `main`) |
 | Windows lint and test | clippy and tests on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
-| Windows build | the portable zip (`packaging/windows/bundle.ps1`) as an artifact; `install.ps1` installs and updates uti from the other one (`tools/e2e/install-windows.ps1`) |
+| Windows build | the portable zip (`packaging/windows/bundle.ps1`) as an artifact |
 | Desktop (windows) | uti from the zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
-| AUR package | `packaging/aur/PKGBUILD` built in `archlinux:base-devel` (PRs that change `packaging/aur`) |
-| Debian packages | `ubuntu:26.04`: `packaging/deb/build.sh` builds the `.deb` files |
+| Arch packages | `archlinux:base-devel`: `packaging/obs/publish.sh --check` builds the packages without network, `install.sh` installs them from a signed repository (`tools/e2e/install-arch.sh`; PRs that change these) |
+| Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files, `packaging/deb/ppa.sh` the unsigned source packages of the PPA |
 | Installation (ubuntu) | `install.sh` and `uti --setup` for a new user in `ubuntu:26.04` with systemd, up to a running daemon after the next login: `tools/e2e/first-setup.sh` |
 | Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` (app, daemon, extension and packaging changes) |
 | Merge gate | the only required check: all of the above passed or were skipped |
@@ -247,7 +247,7 @@ gh pr merge --auto --merge
 
 The first section of `CHANGELOG.md` is the release notes, written for users of the last published version: what they can do now, which bugs they had are gone, known issues, and a link to all changes. No tests, CI or fixes of things never released. `just lint-notes` checks that it is about the version in `Cargo.toml`.
 
-When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN` (no PAT needed), builds the Windows zips and `.deb` files, publishes the GitHub Release with them, `install.sh`, `install.ps1` and the first section of `CHANGELOG.md`, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is published: re-run the failed jobs. When the fix needs a commit, release the next patch version; write its notes from the last published one. To update COPR, winget or the AUR again later, run the workflow by hand with the tag and the channel (it uses the packaging files of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
+When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN` (no PAT needed), builds the Windows zips and `.deb` files, publishes the GitHub Release with them, `install.sh` and the first section of `CHANGELOG.md`, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is published: re-run the failed jobs. When the fix needs a commit, release the next patch version; write its notes from the last published one. To update COPR, winget, the AUR, the PPA or the Open Build Service again later, run the workflow by hand with the tag and the channel (the PPA gets the packaging files of the tag, the others those of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
 
 ### Packages (COPR)
 
@@ -264,19 +264,23 @@ The RPMs are built by [COPR](https://copr.fedorainfracloud.org/coprs/noppomario/
 
 Jobs of `release.yml` (ADR-046, ADR-052). Each warns and skips when its secret is unset.
 Locally, `packaging/deb/install-build-deps.sh` (as root in an Ubuntu 26.04 container) and
-`packaging/deb/build.sh X.Y.Z dist` after a release build give the same `.deb` files.
+`packaging/deb/build.sh X.Y.Z dist` give the same `.deb` files.
 
 | Job | Publishes | Needs |
 |-----|-----------|-------|
 | Windows zips | `uti-X.Y.Z-windows-x64-portable.zip`, `uti-X.Y.Z-windows-x64.zip` (no `data\`, for package managers), their `.sha256` and `uti.json` (Scoop manifest from `packaging/scoop/uti.json`, installed and updated by its `releases/latest` URL; ADR-053) on the release | - |
 | winget | Update PR for `noppomario.uti` in microsoft/winget-pkgs (`winget-releaser`, Komac) | `WINGET_TOKEN`: classic PAT with `public_repo` and `workflow`; a fork of winget-pkgs; a first version in winget-pkgs |
 | AUR | `packaging/aur` to `aur.archlinux.org/uti.git` (`packaging/aur/publish.sh`) | `AUR_SSH_PRIVATE_KEY`: the private key registered in the AUR account |
-| Debian packages | `uti_X.Y.Z_amd64.deb`, `uti-daemon_X.Y.Z_amd64.deb`, `gnome-shell-extension-uti_X.Y.Z_all.deb` on the release, built in `ubuntu:26.04` with rustup (`packaging/deb/build.sh`, dependencies from `dpkg-shlibdeps`; ADR-048) | - |
+| Debian packages | `uti_X.Y.Z_amd64.deb`, `uti-daemon_X.Y.Z_amd64.deb`, `gnome-shell-extension-uti_X.Y.Z_all.deb` on the release, built in `ubuntu:26.04` (`packaging/deb/build.sh`; ADR-048) | - |
+| Ubuntu PPA | One signed source package per supported Ubuntu release from 26.04 on to `ppa:noppomario/uti` (`packaging/deb/ppa.sh`), built by Launchpad from the same `packaging/deb/debian` (ADR-051) | `PPA_GPG_PRIVATE_KEY`; the repository variable `PPA` for another archive |
+| Open Build Service | Arch Linux packages in the pacman repository of `home:noppomario:uti`: `packaging/aur/PKGBUILD` with vendored crates (`packaging/obs/publish.sh`; ADR-055). Fails when the build there does, and extends the signing key | `OBS_USERNAME` and `OBS_PASSWORD`; the repository variable `OBS_PROJECT` for another project |
 
 One-time setup:
 
 - **winget**: submit the first version by hand, for example with [Komac](https://github.com/russellbanks/Komac): `komac new noppomario.uti --version X.Y.Z --urls <uti-X.Y.Z-windows-x64.zip URL>` (installer type zip, nested installer `uti\uti.exe` as portable, command alias `uti`). Once merged, set `WINGET_TOKEN` and add `winget install noppomario.uti` to the README.
-- **AUR**: claim the `uti` pkgbase with the account's SSH key, then set `AUR_SSH_PRIVATE_KEY`. CI's `AUR package` job builds `packaging/aur` against the latest release on PRs that change it.
+- **AUR**: claim the `uti` pkgbase with the account's SSH key, then set `AUR_SSH_PRIVATE_KEY`. New accounts are closed since June 2026; `packaging/aur/publish.sh X.Y.Z --check` in an `archlinux:base-devel` container builds what would be pushed.
+- **PPA**: create a [Launchpad](https://launchpad.net/) account and its PPA `uti`, and enable arm64 under "Change details" if wanted. Create a GPG key without passphrase for this alone (its name and email are published in the packages), send it to `keyserver.ubuntu.com`, register its fingerprint in the account, then set `PPA_GPG_PRIVATE_KEY` to `gpg --armor --export-secret-keys <fingerprint>`. The next uti release covers new Ubuntu releases by itself.
+- **Open Build Service**: create the account `noppomario` with "Sign Up" on [build.opensuse.org](https://build.opensuse.org/), with a password used nowhere else (OBS has no tokens for uploading, so CI signs in with it), and log in there once, then set `OBS_USERNAME` and `OBS_PASSWORD`. The job creates the project. The name of the account is in `install.sh` and the README (`home:noppomario:uti`). arm64 is not possible there: its Arch Linux is x86_64 only.
 
 ### Local RPM Build
 

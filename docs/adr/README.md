@@ -56,6 +56,8 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [048](records.md#adr-048) | Debian and Ubuntu: .deb files on the GitHub Release | 2026-12-21 | Accepted (extends ADR-046) |
 | [049](records.md#adr-049) | Omarchy: a toggle command and the theme's accent | 2026-12-21 | Accepted (extends ADR-047) |
 | [050](records.md#adr-050) | What "works" means is a list, checked on every desktop before a merge | 2026-12-22 | Accepted |
+| [051](records.md#adr-051) | Ubuntu: a PPA from the same packaging as the .deb files | 2026-12-23 | Accepted (updates ADR-048) |
 | [052](records.md#adr-052) | Releases appear complete, and channels can be updated again | 2026-12-23 | Accepted (updates ADR-046) |
 | [053](records.md#adr-053) | Scoop installs from the release, without a bucket | 2026-12-23 | Accepted (updates ADR-046) |
-| [054](records.md#adr-054) | Install scripts over packages, and `uti --setup` | 2026-12-23 | Accepted |
+| [054](records.md#adr-054) | An install script over packages, and `uti --setup` | 2026-12-23 | Accepted |
+| [055](records.md#adr-055) | Each system's usual package service, and the Open Build Service for Arch | 2026-12-24 | Accepted (extends ADR-046, ADR-051) |

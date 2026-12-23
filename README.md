@@ -37,7 +37,9 @@
 
 ## 📋 System Requirements
 
-- **OS**: Linux with systemd and libadwaita 1.9+ (Fedora 44+, Arch, Ubuntu 26.04+, Debian testing)
+- **OS**: Linux with libadwaita 1.9+ (Fedora 44+, Ubuntu 26.04+, Omarchy / Arch Linux, Debian testing)
+- **systemd**: runs the service that detects double Ctrl and pastes. Distributions without it
+  (Alpine, Artix, Void, ...) are not supported
 - **Desktop**: GNOME 50 or 51 on Wayland (recommended), KDE Plasma 6.5+, Hyprland
   (Omarchy) and Sway on Wayland; other Wayland/X11 environments (limited)
 - **Architecture**: x86_64
@@ -45,26 +47,27 @@
 
 ## 🚀 Quick Start
 
-**Fedora 44+ and Ubuntu 26.04+** (and Debian testing), in a terminal:
+### Linux
+
+In a terminal:
 
 ```bash
 curl -fsSL https://github.com/noppomario/uti/releases/latest/download/install.sh | bash
 ```
 
-Then **log out and back in** and start uti.
+Then **log out and back in**, start uti and press **Ctrl twice**.
 
-**Windows 11**, in PowerShell:
+[The script](install.sh) adds the repository for your system, installs uti from it and runs
+[`uti --setup`](#what-uti---setup-does-linux). Updates then come with your system's updates.
 
-```powershell
-irm https://github.com/noppomario/uti/releases/latest/download/install.ps1 | iex
-```
+| System | Repository |
+| ------ | ---------- |
+| Fedora 44+ | [COPR](https://copr.fedorainfracloud.org/coprs/noppomario/uti/) |
+| Ubuntu 26.04+ | [PPA](https://launchpad.net/~noppomario/+archive/ubuntu/uti) |
+| Omarchy, Arch Linux | [Open Build Service](https://build.opensuse.org/package/show/home:noppomario:uti/uti) |
+| Debian testing | None: `.deb` files of the latest release. Run the script again to update |
 
-Then press **Ctrl twice**. On both, run the same command again to update.
-
-**Omarchy and Arch Linux**: uti runs there, but there is no package yet.
-
-The scripts ([install.sh](install.sh), [install.ps1](install.ps1)) use the packages below. To
-install without them:
+Without the script:
 
 <details>
 <summary>Fedora</summary>
@@ -87,7 +90,36 @@ rpm-ostree install uti uti-daemon  # add gnome-shell-extension-uti on Silverblue
 </details>
 
 <details>
-<summary>Ubuntu and Debian testing</summary>
+<summary>Ubuntu</summary>
+
+```bash
+sudo add-apt-repository ppa:noppomario/uti
+sudo apt install uti uti-daemon gnome-shell-extension-uti  # leave out the extension outside GNOME
+uti --setup
+```
+
+</details>
+
+<details>
+<summary>Omarchy and Arch Linux</summary>
+
+```bash
+repo=https://download.opensuse.org/repositories/home:/noppomario:/uti/Arch/x86_64
+curl -fsSLO $repo/home_noppomario_uti_Arch.key
+sudo pacman-key --add home_noppomario_uti_Arch.key
+sudo pacman-key --lsign-key "$(gpg --show-keys --with-colons home_noppomario_uti_Arch.key | awk -F: '/^fpr/ { print $10; exit }')"
+printf '\n[home_noppomario_uti_Arch]\nSigLevel = Required\nServer = %s\n' $repo | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu uti uti-daemon  # add gnome-shell-extension-uti on GNOME
+uti --setup
+```
+
+If updates stop with a key error, or Omarchy reset `/etc/pacman.conf` (it does when you change
+its channel), run the script above.
+
+</details>
+
+<details>
+<summary>Debian testing</summary>
 
 Download the `.deb` files from the
 [latest release](https://github.com/noppomario/uti/releases/latest), then in the download folder:
@@ -100,22 +132,19 @@ uti --setup
 
 </details>
 
-<details>
-<summary>Windows: portable zip or Scoop</summary>
+### Windows 11
 
-Portable: download `uti-<version>-windows-x64-portable.zip` from the
+**Portable zip**: download `uti-<version>-windows-x64-portable.zip` from the
 [latest release](https://github.com/noppomario/uti/releases/latest), extract it anywhere and run
 `uti\uti.exe`. Nothing is installed: settings and history stay in `uti\data` (delete that folder
 to use `%APPDATA%\uti` instead).
 
-[Scoop](https://scoop.sh/):
+**[Scoop](https://scoop.sh/)**, which can also update uti:
 
 ```powershell
 scoop install https://github.com/noppomario/uti/releases/latest/download/uti.json
 scoop update uti   # later; quit uti first
 ```
-
-</details>
 
 ### What `uti --setup` does (Linux)
 
@@ -172,9 +201,6 @@ tray icon sits in the bar's tray, and Settings > Start at login works through th
 XDG autostart.
 
 ## 🪟 Windows
-
-`install.ps1` needs no admin rights: uti goes to `%LOCALAPPDATA%\Programs\uti` and into the Start
-menu, settings and history to `%APPDATA%\uti`.
 
 - Double Ctrl toggles the popup; the tray icon toggles it on click and has Show, Settings and Quit.
 - If security software blocks the keyboard hook, set `"hotkey": "Ctrl+Shift+V"` (any modifiers
@@ -248,10 +274,13 @@ Click the uti panel icon for options:
 
 ### Updating
 
-On Fedora, updates come from the COPR repository like any other package:
+On Linux, updates come with your system's updates, from the repository added at installation
+(not on Debian):
 
 - **GNOME Software** (Check for Updates in the panel menu or settings): it downloads updates and notifies you; Restart & Update installs them.
-- **Terminal**: `sudo dnf upgrade --refresh uti` (uti only; also in Settings > About) or `sudo dnf upgrade` (whole system), then log out and back in. The daemon restarts itself, but the running app and the extension keep the old version until the next login.
+- **Terminal**: Settings > About shows the command for your system, on Windows too if a package manager installed uti.
+
+On Linux, log out and back in afterwards. The daemon restarts itself, but the running app and the extension keep the old version until the next login.
 
 ## ⚙️ Configuration
 
@@ -356,19 +385,22 @@ Run `uti --setup`, then log out and back in: GNOME Shell only finds new extensio
 
 ```bash
 systemctl --user disable --now uti-daemon.service
-sudo dnf remove uti uti-daemon gnome-shell-extension-uti  # Ubuntu: sudo apt remove ...
+sudo dnf remove uti uti-daemon gnome-shell-extension-uti  # Ubuntu: apt remove; Arch: pacman -R
 ```
 
 Package removal cannot disable a per-user service, so disable it first.
 
-On Windows, turn off Settings > Start at login, quit uti, then delete
-`%LOCALAPPDATA%\Programs\uti` and the Start menu entry; `%APPDATA%\uti` has your settings.
+On Windows, turn off Settings > Start at login, quit uti, then delete the `uti` folder (or
+`scoop uninstall uti`). `%APPDATA%\uti` has the settings, if the zip was not the portable one.
 
-To remove the COPR repository (Fedora, optional):
+To remove the repository (optional):
 
 ```bash
-sudo dnf copr remove noppomario/uti
+sudo dnf copr remove noppomario/uti                 # Fedora
+sudo add-apt-repository --remove ppa:noppomario/uti  # Ubuntu
 ```
+
+On Arch Linux, delete the section `[home_noppomario_uti_Arch]` from `/etc/pacman.conf`.
 
 To remove yourself from the input group (optional):
 
@@ -406,7 +438,7 @@ When you install uti, the following changes are made to your system:
 | **Input group** | `/etc/group` | Your user is added to the `input` group |
 | **udev rule** | `/usr/lib/udev/rules.d/99-uti-uinput.rules` | Enables uinput access for auto-paste |
 | **uti for GNOME** | `/usr/share/gnome-shell/extensions/uti@noppomario.github.io/` | GNOME Shell extension, system-wide (`gnome-shell-extension-uti` package) |
-| **COPR repo** | `/etc/yum.repos.d/` | `noppomario/uti` repository for `dnf upgrade` |
+| **Repository** | `/etc/yum.repos.d/`, `/etc/apt/sources.list.d/` or `/etc/pacman.conf` | COPR, PPA or Open Build Service, for updates |
 
 ### About the Input Group
 

@@ -1,0 +1,3 @@
+target/release/uti-daemon usr/bin
+daemon/systemd/uti-daemon.service usr/lib/systemd/user
+daemon/udev/99-uti-uinput.rules usr/lib/udev/rules.d

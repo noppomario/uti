@@ -1,0 +1,3 @@
+gnome-extension/metadata.json usr/share/gnome-shell/extensions/uti@noppomario.github.io
+gnome-extension/extension.js usr/share/gnome-shell/extensions/uti@noppomario.github.io
+gnome-extension/schemas/*.gschema.xml usr/share/glib-2.0/schemas
