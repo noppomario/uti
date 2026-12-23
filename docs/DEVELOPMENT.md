@@ -195,7 +195,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | Windows build | the portable zip (`packaging/windows/bundle.ps1`) as an artifact |
 | Desktop (windows) | uti from the zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
 | AUR package | `packaging/aur/PKGBUILD` built in `archlinux:base-devel` (PRs that change `packaging/aur`) |
-| Debian packages | `ubuntu:26.04`: `packaging/deb/build.sh` builds the `.deb` files |
+| Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files, `packaging/deb/ppa.sh` the unsigned source packages of the PPA |
 | Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` (app, daemon, extension and packaging changes) |
 | Merge gate | the only required check: all of the above passed or were skipped |
 
@@ -259,20 +259,22 @@ GitHub Releases carry release notes only; packages are built by [COPR](https://c
 
 Jobs of `release.yml` after the release (ADR-046). Each warns and skips when its secret is unset.
 Locally, `packaging/deb/install-build-deps.sh` (as root in an Ubuntu 26.04 container) and
-`packaging/deb/build.sh X.Y.Z dist` after a release build give the same `.deb` files.
+`packaging/deb/build.sh X.Y.Z dist` give the same `.deb` files.
 
 | Job | Publishes | Needs |
 |-----|-----------|-------|
 | Windows zips | `uti-X.Y.Z-windows-x64-portable.zip`, `uti-X.Y.Z-windows-x64.zip` (no `data\`, for package managers), their `.sha256` and `uti.json` (Scoop manifest from `packaging/scoop/uti.json`) on the release | - |
 | winget | Update PR for `noppomario.uti` in microsoft/winget-pkgs (`winget-releaser`, Komac) | `WINGET_TOKEN`: classic PAT with `public_repo` and `workflow`; a fork of winget-pkgs; a first version in winget-pkgs |
 | AUR | `packaging/aur` to `aur.archlinux.org/uti.git` (`packaging/aur/publish.sh`) | `AUR_SSH_PRIVATE_KEY`: the private key registered in the AUR account |
-| Debian packages | `uti_X.Y.Z_amd64.deb`, `uti-daemon_X.Y.Z_amd64.deb`, `gnome-shell-extension-uti_X.Y.Z_all.deb` on the release, built in `ubuntu:26.04` with rustup (`packaging/deb/build.sh`, dependencies from `dpkg-shlibdeps`; ADR-048) | - |
+| Debian packages | `uti_X.Y.Z_amd64.deb`, `uti-daemon_X.Y.Z_amd64.deb`, `gnome-shell-extension-uti_X.Y.Z_all.deb` on the release, built in `ubuntu:26.04` (`packaging/deb/build.sh`; ADR-048) | - |
+| Ubuntu PPA | One signed source package per supported Ubuntu release from 26.04 on to `ppa:noppomario/uti` (`packaging/deb/ppa.sh`), built by Launchpad from the same `packaging/deb/debian` (ADR-051) | `PPA_GPG_PRIVATE_KEY`; the repository variable `PPA` for another archive |
 
 One-time setup:
 
 - **Scoop**: create the public repository `noppomario/scoop-bucket` from [ScoopInstaller/BucketTemplate](https://github.com/ScoopInstaller/BucketTemplate) and put the release's `uti.json` in its `bucket/`. Its Excavator workflow updates the manifest from `checkver` / `autoupdate` afterwards.
 - **winget**: submit the first version by hand, for example with [Komac](https://github.com/russellbanks/Komac): `komac new noppomario.uti --version X.Y.Z --urls <uti-X.Y.Z-windows-x64.zip URL>` (installer type zip, nested installer `uti\uti.exe` as portable, command alias `uti`). Once merged, set `WINGET_TOKEN`.
 - **AUR**: claim the `uti` pkgbase with the account's SSH key, then set `AUR_SSH_PRIVATE_KEY`. CI's `AUR package` job builds `packaging/aur` against the latest release on PRs that change it.
+- **PPA**: create a [Launchpad](https://launchpad.net/) account and its PPA `uti`, and enable arm64 under "Change details" if wanted. Create a GPG key without passphrase for this alone (its name and email are published in the packages), send it to `keyserver.ubuntu.com`, register its fingerprint in the account, then set `PPA_GPG_PRIVATE_KEY` to `gpg --armor --export-secret-keys <fingerprint>`. The next uti release covers new Ubuntu releases by itself.
 
 ### Local RPM Build
 

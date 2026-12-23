@@ -5,7 +5,7 @@
 #
 # After the release: COPR builds the RPMs (packaging/uti.spec), the Windows
 # job attaches the zips and the Scoop manifest, the deb job the .deb files,
-# then winget and the AUR are updated. Each publisher that needs a secret
+# then winget, the AUR and the Ubuntu PPA are updated. Each publisher that needs a secret
 # warns and skips when it is not set.
 name: Release
 
@@ -185,9 +185,40 @@ jobs:
           persist-credentials: false
       - name: Install build packages
         run: packaging/deb/install-build-deps.sh
-      - run: cargo build --release --locked -p uti -p uti-daemon
       - run: packaging/deb/build.sh "${TAG#v}" dist
       - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           tag_name: ${{ env.TAG }}
           files: dist/*.deb
+
+  # Ubuntu PPA: uploads signed source packages (packaging/deb/ppa.sh);
+  # Launchpad builds them. Needs PPA_GPG_PRIVATE_KEY (docs/DEVELOPMENT.md);
+  # the variable PPA names another archive than ppa:noppomario/uti.
+  ppa:
+    name: Ubuntu PPA
+    needs: [tag, release]
+    if: always() && needs.release.result == 'success'
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    env:
+      TAG: ${{ needs.tag.outputs.tag || github.ref_name }}
+      PPA: ${{ vars.PPA || 'ppa:noppomario/uti' }}
+      PPA_GPG_PRIVATE_KEY: ${{ secrets.PPA_GPG_PRIVATE_KEY }}
+    steps:
+      - if: env.PPA_GPG_PRIVATE_KEY == ''
+        run: echo "::warning::PPA_GPG_PRIVATE_KEY is not set; the PPA was not updated"
+      - if: env.PPA_GPG_PRIVATE_KEY != ''
+        name: Install git (checkout keeps the history with it)
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
+      - if: env.PPA_GPG_PRIVATE_KEY != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0 # the tag itself
+          persist-credentials: false
+      - if: env.PPA_GPG_PRIVATE_KEY != ''
+        name: Install build packages
+        run: packaging/deb/install-build-deps.sh
+      - if: env.PPA_GPG_PRIVATE_KEY != ''
+        name: Upload to the PPA
+        run: packaging/deb/ppa.sh "$TAG" "$RUNNER_TEMP/ppa" "$PPA"

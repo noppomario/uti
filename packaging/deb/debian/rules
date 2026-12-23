@@ -1,0 +1,31 @@
+#!/usr/bin/make -f
+
+# LTO objects of the bundled SQLite (cc crate) are unreadable for Rust's linker.
+export DEB_BUILD_MAINT_OPTIONS = optimize=-lto
+
+# Source packages carry the crates in vendor/ (source.sh): Launchpad builds
+# without network and without a home directory.
+ifneq ($(wildcard vendor),)
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+cargo_flags = --offline
+endif
+
+DEB_OUT ?= ..
+
+%:
+	dh $@
+
+override_dh_auto_configure override_dh_auto_test override_dh_auto_install override_dh_auto_clean:
+
+override_dh_auto_build:
+	cargo build --release --locked $(cargo_flags) -p uti -p uti-daemon
+
+# dh_clean deletes *.orig, which cargo's checksums of vendor/ cover.
+override_dh_clean:
+	dh_clean -Xvendor/
+
+# The user enables the daemon after joining the input group (postinst).
+override_dh_installsystemduser:
+
+override_dh_builddeb:
+	dh_builddeb --destdir=$(DEB_OUT)

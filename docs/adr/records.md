@@ -2750,9 +2750,7 @@ focus with real input, are only checked on a real Plasma session.
 ### Context
 
 uti needs GTK 4.22 and libadwaita 1.9 (GNOME 50). Ubuntu 26.04 and Debian
-testing have them; Debian 13 and Ubuntu 24.04 do not. Ubuntu 26.04 ships
-Rust 1.93, older than `rust-toolchain.toml`, so a PPA built with the
-distribution's Rust would not compile uti.
+testing have them; Debian 13 and Ubuntu 24.04 do not.
 
 ### Decision
 
@@ -2767,7 +2765,8 @@ distribution's Rust would not compile uti.
 
 ### Alternatives Considered
 
-1. A Launchpad PPA: builds with the distribution's Rust, too old.
+1. A Launchpad PPA: rejected as too old in Rust, which was wrong; added in
+   ADR-051.
 2. Flatpak: no library problem, but the daemon must be on the host and
    the launcher would start apps through `flatpak-spawn --host`.
 
@@ -2860,3 +2859,42 @@ needs a line and a check.
 
 **Negative**: CI takes minutes per change that affects the app; real GPUs,
 physical keyboards and COSMIC stay unchecked.
+
+## ADR-051
+
+### Ubuntu: a PPA from the same packaging as the .deb files
+
+**Date**: 2026-12-23
+**Status**: Accepted (updates ADR-048)
+**Decision Makers**: Project team
+
+### Context
+
+The `.deb` files on the release bring no updates. A Launchpad PPA does, as
+COPR does for Fedora. ADR-048 ruled it out because Ubuntu 26.04 ships Rust
+1.93 while `rust-toolchain.toml` pins a newer one, but that pin is for
+development: uti and its locked crates build with 1.93.
+
+### Decision
+
+- `packaging/deb/debian` (debhelper) describes the packages once; the
+  release's `.deb` files and the PPA are both built from it, with Ubuntu's
+  Rust, so the desktop checks run on what the PPA would build.
+- `packaging/deb/ppa.sh` makes a source package with vendored crates for
+  every supported Ubuntu release from 26.04 on (`distro-info`), and skips
+  what the PPA already has. `release.yml` signs and uploads them.
+- The `.deb` files stay on the release for Debian testing.
+
+### Alternatives Considered
+
+1. An own apt repository: signing, hosting and an index to maintain.
+2. A newer versioned Rust from Ubuntu's updates (as mise does): the way out
+   when a crate needs more than 1.93; not needed yet.
+
+### Consequences
+
+**Positive**: Ubuntu users get updates through apt; arm64 is a setting of
+the PPA.
+
+**Negative**: crates that need a newer Rust than Ubuntu's fail CI's
+`Debian packages` job; a key and a Launchpad account to keep.

@@ -73,14 +73,18 @@ sudo curl -fsSLo /etc/yum.repos.d/noppomario-uti.repo \
 rpm-ostree install uti uti-daemon  # add gnome-shell-extension-uti on Silverblue
 ```
 
-On Ubuntu 26.04 or later (Kubuntu, Ubuntu Studio, ...) and Debian testing, download the
-`.deb` files from the [latest release](https://github.com/noppomario/uti/releases/latest) and
-install them with apt (add `gnome-shell-extension-uti_*.deb` on GNOME), then add yourself to
-the `input` group and enable the daemon as above:
+On Ubuntu 26.04 or later (Kubuntu, Ubuntu Studio, ...), install from the
+[PPA](https://launchpad.net/~noppomario/+archive/ubuntu/uti) (add `gnome-shell-extension-uti` on
+GNOME), then add yourself to the `input` group and enable the daemon as above:
 
 ```bash
-sudo apt install ./uti_*_amd64.deb ./uti-daemon_*_amd64.deb
+sudo add-apt-repository ppa:noppomario/uti
+sudo apt install uti uti-daemon
 ```
+
+On Debian testing, or without the PPA, download the `.deb` files from the
+[latest release](https://github.com/noppomario/uti/releases/latest) and install them with
+`sudo apt install ./uti_*.deb ./uti-daemon_*.deb` (no automatic updates).
 
 On Arch Linux, install `uti` and `uti-daemon` (plus `gnome-shell-extension-uti` on GNOME) from
 the [AUR](https://aur.archlinux.org/pkgbase/uti) (for example `yay -S uti uti-daemon`), then add
