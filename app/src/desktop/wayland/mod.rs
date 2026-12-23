@@ -248,8 +248,17 @@ pub fn return_keyboard(popover: &gtk::Popover) {
                 return;
             }
             window.set_keyboard_mode(KeyboardMode::Exclusive);
-            glib::timeout_add_local_once(Duration::from_millis(30), move || {
+            // Reaches Hyprland with the next frame, however slow: the first
+            // tick comes before it is drawn, the second after.
+            window.queue_draw();
+            let drawn = Cell::new(false);
+            window.add_tick_callback(move |window, _| {
+                if !drawn.replace(true) {
+                    window.queue_draw();
+                    return glib::ControlFlow::Continue;
+                }
                 window.set_keyboard_mode(mode);
+                glib::ControlFlow::Break
             });
         });
     });
