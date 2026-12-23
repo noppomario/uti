@@ -292,11 +292,14 @@ export function log() {
  * centered, `origin` becomes its place there.
  */
 export function showLauncher(input, origin) {
+    waitFor(() => state() !== null, 15000);
     action('hide');
     waitFor(() => !state().visible);
     input.moveTo(...origin);
     action('show');
     waitFor(() => state().visible);
+    // On screen once it has the keyboard; a click before lands beside it.
+    waitFor(() => state().focused, 3000);
     sleep(600);
     if (!AT_POINTER) origin.splice(0, 2, ...popupOrigin(origin));
     // A shown window may not get keyboard focus here: click its header.
