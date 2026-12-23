@@ -64,7 +64,7 @@ jobs:
           ref: ${{ env.TAG }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
           version: 2026.11.8
           install_args: aqua:orhun/git-cliff
@@ -72,7 +72,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: git-cliff --latest --strip header > "$RUNNER_TEMP/release-notes.md"
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ env.TAG }}
           body_path: ${{ runner.temp }}/release-notes.md
@@ -187,7 +187,7 @@ jobs:
         run: packaging/deb/install-build-deps.sh
       - run: cargo build --release --locked -p uti -p uti-daemon
       - run: packaging/deb/build.sh "${TAG#v}" dist
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ env.TAG }}
           files: dist/*.deb
