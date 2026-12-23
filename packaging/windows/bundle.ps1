@@ -1,4 +1,5 @@
-# Builds the folder and zips of the Windows app from a gvsbuild GTK.
+# Builds the folder and zips of the Windows app from a gvsbuild GTK, their
+# .sha256 files and the Scoop manifest uti.json.
 #
 # Usage: packaging/windows/bundle.ps1 -Gtk C:\gtk -Exe target\x86_64-pc-windows-msvc\release\uti.exe -Out dist
 #
@@ -121,7 +122,8 @@ function New-Zip([string] $Name) {
     if (Test-Path $zip) { Remove-Item $zip }
     Compress-Archive -Path $app -DestinationPath $zip -CompressionLevel Optimal
     $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
-    Set-Content -Encoding ascii -NoNewline "$zip.sha256" $hash
+    # Named: with -NoNewline first, PowerShell takes the hash for the path.
+    Set-Content -Path "$zip.sha256" -Value $hash -Encoding ascii -NoNewline
     Write-Host ("Zip: {0} ({1:N1} MB) sha256 {2}" -f $zip, ((Get-Item $zip).Length / 1MB), $hash)
 }
 New-Zip "uti-$Version-windows-x64-portable.zip"
@@ -129,3 +131,8 @@ $parked = Join-Path $Out "data.parked"
 Move-Item "$app\data" $parked
 New-Zip "uti-$Version-windows-x64.zip"
 Move-Item $parked "$app\data"
+
+# The Scoop manifest for the zip without data\.
+$hash = Get-Content "$(Join-Path $Out "uti-$Version-windows-x64.zip").sha256"
+$manifest = (Get-Content -Raw "$root\packaging\scoop\uti.json").Replace('@VERSION@', $Version).Replace('@SHA256@', $hash)
+Set-Content -Path (Join-Path $Out "uti.json") -Value $manifest -Encoding utf8NoBOM -NoNewline
