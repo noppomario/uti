@@ -2980,6 +2980,8 @@ impl App {
             .collect();
         serde_json::json!({
             "visible": root.is_visible(),
+            // Has the keyboard.
+            "focused": root.is_active(),
             "size": [root.width(), root.height()],
             // Where the window starts in its surface, inside the shadow.
             "offset": [root.surface_transform().0, root.surface_transform().1],

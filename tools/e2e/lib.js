@@ -302,7 +302,7 @@ export function showLauncher(input, origin) {
     // A shown window may not get keyboard focus here: click its header.
     input.moveTo(origin[0] + 190, origin[1] + 12);
     input.click();
-    waitFor(() => state().active !== undefined && log().includes('active=true'));
+    waitFor(() => state().focused);
     // Clipboard is the first tab.
     for (let i = 0; i < 3 && state().tab !== 'launcher'; i++) input.key(Keys.Right);
     return state();

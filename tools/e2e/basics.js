@@ -29,7 +29,8 @@ const OUTSIDE = [1300, 500];
 const input = new Input();
 
 const visible = () => state().visible;
-const shown = () => waitFor(visible, 3000);
+/** Shown, with the keyboard: what is typed before goes to the other app. */
+const shown = () => waitFor(() => visible() && state().focused, 5000);
 const hidden = () => waitFor(() => !visible(), 3000);
 const ctrl = letter => input.chord(Keys.Control, letter.codePointAt(0));
 

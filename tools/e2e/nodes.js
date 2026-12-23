@@ -146,8 +146,12 @@ check(editor().browse !== null, 'with a file chooser button');
 feature('chooser');
 // The file chooser does not hide the unpinned popup or the editor.
 check(!state().pinned, 'unpinned');
+sleep(500); // the editor is where it says once it has been drawn
 input.glide(...centerOf(ORIGIN, editor().browse), 60);
 input.click();
+check(waitFor(() => log().includes('Editor(Dialog(true))')), 'the button opens it');
+// Opens late on a slow machine; on Sway the popup still counts as focused.
+waitFor(() => !state().focused, 4000);
 sleep(1500);
 check(state().visible && editor()?.visible, 'popup and editor stay while choosing');
 snapshot('nodes-chooser');
