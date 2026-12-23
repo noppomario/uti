@@ -4,7 +4,8 @@
 # Usage: packaging/windows/bundle.ps1 -Gtk C:\gtk -Exe target\x86_64-pc-windows-msvc\release\uti.exe -Out dist
 #
 # Layout (GLib and gdk-pixbuf find share\ and lib\ next to the exe):
-#   uti\uti.exe, *.dll            the app and the GTK DLLs it imports
+#   uti\uti.exe, *.dll            the app, the GTK DLLs it imports and the Visual
+#                                 C++ runtime, which Windows does not contain
 #   uti\lib\gdk-pixbuf-2.0\       image loaders
 #   uti\share\icons\hicolor\      the app icon
 #   uti\share\uti\icons.gresource  Adwaita's symbolic and 16 px icons (sys/icons)
@@ -31,9 +32,11 @@ Copy-Item -Recurse "$Gtk\lib\gdk-pixbuf-2.0" "$app\lib\"
 Get-ChildItem -Recurse "$app\lib\gdk-pixbuf-2.0" -Filter "*svg*.dll" | Remove-Item
 
 # DLLs: walk the import tables of the exe and the pixbuf loaders until no new
-# GTK DLL appears (system DLLs are not in $Gtk\bin and are skipped).
+# GTK or Visual C++ DLL appears (system DLLs are in neither folder: skipped).
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
 $dumpbin = (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1).FullName
+$crt = (Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" | Select-Object -Last 1).FullName
+if (-not $crt) { throw "No Visual C++ runtime in $vs" }
 $queue = [System.Collections.Generic.Queue[string]]::new()
 $queue.Enqueue("$app\uti.exe")
 Get-ChildItem -Recurse "$app\lib" -Filter *.dll | ForEach-Object { $queue.Enqueue($_.FullName) }
@@ -42,8 +45,8 @@ while ($queue.Count -gt 0) {
     $file = $queue.Dequeue()
     $deps = & $dumpbin /dependents $file | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
     foreach ($dll in $deps) {
-        $src = Join-Path "$Gtk\bin" $dll
-        if (-not $seen.ContainsKey($dll) -and (Test-Path $src)) {
+        $src = "$Gtk\bin\$dll", "$crt\$dll" | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if ($src -and -not $seen.ContainsKey($dll)) {
             $seen[$dll] = $true
             Copy-Item $src $app
             $queue.Enqueue($src)
@@ -51,6 +54,7 @@ while ($queue.Count -gt 0) {
     }
 }
 Write-Host "DLLs: $($seen.Count)"
+if (-not $seen.ContainsKey("VCRUNTIME140.dll")) { throw "The Visual C++ runtime is not in the bundle" }
 
 Copy-Item "$Gtk\share\glib-2.0\schemas\gschemas.compiled" "$app\share\glib-2.0\schemas\"
 
