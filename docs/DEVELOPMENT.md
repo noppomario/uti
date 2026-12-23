@@ -242,7 +242,7 @@ gh pr create --base main --fill
 gh pr merge --auto --merge
 ```
 
-When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN` (no PAT needed), builds the Windows zips and `.deb` files, publishes the GitHub Release with them and git-cliff notes, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is published: re-run the failed jobs. To update COPR, winget, the AUR or the PPA again later, run the workflow by hand with the tag and the channel (the AUR gets the packaging files of the branch it runs on, the PPA those of the tag). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
+When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN` (no PAT needed), builds the Windows zips and `.deb` files, publishes the GitHub Release with them and git-cliff notes, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is published: re-run the failed jobs. When the fix needs a commit, release the next patch version; its notes cover the unpublished one too. To update COPR, winget, the AUR or the PPA again later, run the workflow by hand with the tag and the channel (the AUR gets the packaging files of the branch it runs on, the PPA those of the tag). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
 
 ### Packages (COPR)
 
@@ -263,7 +263,7 @@ Locally, `packaging/deb/install-build-deps.sh` (as root in an Ubuntu 26.04 conta
 
 | Job | Publishes | Needs |
 |-----|-----------|-------|
-| Windows zips | `uti-X.Y.Z-windows-x64-portable.zip`, `uti-X.Y.Z-windows-x64.zip` (no `data\`, for package managers), their `.sha256` and `uti.json` (Scoop manifest from `packaging/scoop/uti.json`) on the release | - |
+| Windows zips | `uti-X.Y.Z-windows-x64-portable.zip`, `uti-X.Y.Z-windows-x64.zip` (no `data\`, for package managers), their `.sha256` and `uti.json` (Scoop manifest from `packaging/scoop/uti.json`, installed and updated by its `releases/latest` URL; ADR-053) on the release | - |
 | winget | Update PR for `noppomario.uti` in microsoft/winget-pkgs (`winget-releaser`, Komac) | `WINGET_TOKEN`: classic PAT with `public_repo` and `workflow`; a fork of winget-pkgs; a first version in winget-pkgs |
 | AUR | `packaging/aur` to `aur.archlinux.org/uti.git` (`packaging/aur/publish.sh`) | `AUR_SSH_PRIVATE_KEY`: the private key registered in the AUR account |
 | Debian packages | `uti_X.Y.Z_amd64.deb`, `uti-daemon_X.Y.Z_amd64.deb`, `gnome-shell-extension-uti_X.Y.Z_all.deb` on the release, built in `ubuntu:26.04` (`packaging/deb/build.sh`; ADR-048) | - |
@@ -271,8 +271,7 @@ Locally, `packaging/deb/install-build-deps.sh` (as root in an Ubuntu 26.04 conta
 
 One-time setup:
 
-- **Scoop**: create the public repository `noppomario/scoop-bucket` from [ScoopInstaller/BucketTemplate](https://github.com/ScoopInstaller/BucketTemplate) and put the release's `uti.json` in its `bucket/`. Its Excavator workflow updates the manifest from `checkver` / `autoupdate` afterwards.
-- **winget**: submit the first version by hand, for example with [Komac](https://github.com/russellbanks/Komac): `komac new noppomario.uti --version X.Y.Z --urls <uti-X.Y.Z-windows-x64.zip URL>` (installer type zip, nested installer `uti\uti.exe` as portable, command alias `uti`). Once merged, set `WINGET_TOKEN`.
+- **winget**: submit the first version by hand, for example with [Komac](https://github.com/russellbanks/Komac): `komac new noppomario.uti --version X.Y.Z --urls <uti-X.Y.Z-windows-x64.zip URL>` (installer type zip, nested installer `uti\uti.exe` as portable, command alias `uti`). Once merged, set `WINGET_TOKEN` and add `winget install noppomario.uti` to the README.
 - **AUR**: claim the `uti` pkgbase with the account's SSH key, then set `AUR_SSH_PRIVATE_KEY`. CI's `AUR package` job builds `packaging/aur` against the latest release on PRs that change it.
 - **PPA**: create a [Launchpad](https://launchpad.net/) account and its PPA `uti`, and enable arm64 under "Change details" if wanted. Create a GPG key without passphrase for this alone (its name and email are published in the packages), send it to `keyserver.ubuntu.com`, register its fingerprint in the account, then set `PPA_GPG_PRIVATE_KEY` to `gpg --armor --export-secret-keys <fingerprint>`. The next uti release covers new Ubuntu releases by itself.
 

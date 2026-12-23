@@ -22,7 +22,7 @@ mod tray;
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gtk::{gdk, glib, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -228,11 +228,39 @@ fn place(window: &gtk::Window, pointer: Option<(i32, i32)>) {
     window.set_margin(Edge::Top, top);
 }
 
+/// How long `return_keyboard` waits for the keyboard.
+const KEYBOARD_TIMEOUT: Duration = Duration::from_secs(1);
+
+thread_local! {
+    /// Whether the popup's own surface, not one of its popovers, has the
+    /// keyboard (`watch_keyboard`).
+    static HAS_KEYBOARD: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Keeps `HAS_KEYBOARD`. `is_active` does not tell: it stays set when a
+/// popover that has the keyboard closes. The window also sees the focus events
+/// of its popovers.
+fn watch_keyboard(window: &gtk::Window) {
+    let controller = gtk::EventControllerLegacy::new();
+    controller.connect_event(|controller, event| {
+        if let Some(focus) = event.downcast_ref::<gdk::FocusEvent>() {
+            let window = controller.widget().and_then(|w| w.native()).and_then(|n| n.surface());
+            let own = focus.surface() == window;
+            if own || focus.is_in() {
+                HAS_KEYBOARD.set(own && focus.is_in());
+            }
+        }
+        glib::Propagation::Proceed
+    });
+    window.add_controller(controller);
+}
+
 /// Gives the keyboard back to the window of `popover` when it closes.
 ///
 /// Hyprland moves the keyboard to a popover under the pointer and leaves it
 /// there once closed, so keys go nowhere until the pointer is on uti again.
-/// A layer surface that turns exclusive gets the keyboard.
+/// A layer surface that turns exclusive gets the keyboard: it stays so until
+/// the keyboard is there, however slow Hyprland is.
 pub fn return_keyboard(popover: &gtk::Popover) {
     if Compositor::of(&current_desktop()) != Compositor::Hyprland {
         return;
@@ -241,23 +269,32 @@ pub fn return_keyboard(popover: &gtk::Popover) {
         let Some(window) = popover.root().and_downcast::<gtk::Window>() else {
             return;
         };
+        // GTK says that the keyboard is back when an autohide popover closes,
+        // whether it is or not.
+        let known = !popover.is_autohide();
         glib::timeout_add_local_once(Duration::from_millis(30), move || {
             let mode = window.keyboard_mode();
             let shown = window.is_visible() && window.is_layer_window();
-            if !shown || mode == KeyboardMode::Exclusive || pointer_on(&window) {
+            if !shown
+                || mode == KeyboardMode::Exclusive
+                || (known && HAS_KEYBOARD.get())
+                || pointer_on(&window)
+            {
                 return;
             }
+            HAS_KEYBOARD.set(false);
             window.set_keyboard_mode(KeyboardMode::Exclusive);
-            // Reaches Hyprland with the next frame, however slow: the first
-            // tick comes before it is drawn, the second after.
             window.queue_draw();
-            let drawn = Cell::new(false);
-            window.add_tick_callback(move |window, _| {
-                if !drawn.replace(true) {
-                    window.queue_draw();
+            let end = Instant::now() + KEYBOARD_TIMEOUT;
+            glib::timeout_add_local(Duration::from_millis(10), move || {
+                if !HAS_KEYBOARD.get() && Instant::now() < end {
                     return glib::ControlFlow::Continue;
                 }
-                window.set_keyboard_mode(mode);
+                // Unless hiding or showing has set another one.
+                if window.keyboard_mode() == KeyboardMode::Exclusive {
+                    window.set_keyboard_mode(mode);
+                    window.queue_draw();
+                }
                 glib::ControlFlow::Break
             });
         });
@@ -316,6 +353,7 @@ impl Desktop for Wayland {
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::OnDemand);
         resize::watch(window);
+        watch_keyboard(window);
     }
 
     fn position_at_pointer(&self, ready: Box<dyn FnOnce()>) {

@@ -33,8 +33,12 @@ const SHELL_OBJECT_PATH = '/io/github/noppomario/uti/Shell';
 const GITHUB_URL = 'https://github.com/noppomario/uti';
 const PASSWORD_HINT_MIME = 'x-kde-passwordManagerHint';
 
-/** How long a PositionAtPointer request waits for the main window to map. */
-const PENDING_POSITION_TIMEOUT_MS = 2000;
+/**
+ * How long a PositionAtPointer request waits for the main window's first
+ * frame. That can take seconds on a busy machine, e.g. right after login;
+ * without the request the popup opens elsewhere, without the keyboard.
+ */
+const PENDING_POSITION_TIMEOUT_MS = 30000;
 /** How long Paste waits for focus to leave uti before giving up. */
 const PASTE_FOCUS_TIMEOUT_MS = 1000;
 /** Delay between the paste shortcut and Return when submitting. */

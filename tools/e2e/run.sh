@@ -147,10 +147,12 @@ EOF
     >"$work/shell.log" 2>&1 &
   shell=$!
   wait_for_display
-  sleep 3
-  # The Shell starts in the overview.
-  gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell -m org.freedesktop.DBus.Properties.Set \
-    org.gnome.Shell OverviewActive '<false>' >/dev/null
+  # The Shell starts in the overview: wait for that, then leave it.
+  local ready='Main.layoutManager._startingUp ? false : (Main.overview.hide(), !Main.overview.visible)'
+  for _ in $(seq 120); do
+    [[ "$(gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell -m org.gnome.Shell.Eval "$ready" 2>/dev/null)" != "(true, 'true')" ]] || break
+    sleep 0.5
+  done
   [[ $scale == 1 ]] || gjs -m "$here/gnome-scale.js" "$scale"
   sleep 1
 }

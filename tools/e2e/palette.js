@@ -93,6 +93,7 @@ feature('categories');
 // Places: home, the trash and recent files.
 input.key(Keys.Right);
 input.key(Keys.Right);
+waitFor(() => palette().category === 2);
 p = palette();
 check(
     p.category === 2 && p.texts[0] === 'Home' && p.texts.at(-1) === 'Recent Files' && p.texts.includes('Trash') !== WINDOWS,
@@ -104,6 +105,7 @@ snapshot('palette-places');
 feature('add-key');
 // Keys: Right to Power and Session, Enter adds before Settings, in order.
 input.key(Keys.Right);
+waitFor(() => palette().category === 3);
 p = palette();
 check(p.category === 3 && p.texts.includes('Lock'), `Right switches categories: ${p.texts}`);
 input.key(Keys.Down);
@@ -168,6 +170,8 @@ input.glide(...center(palette().rows[0]), 60);
 sleep(100);
 input.drag(...at(0, 0.2), {
     during: () => {
+        // The first drag of a cold machine may start late (seen on Windows).
+        waitFor(() => state().drop);
         mid = state();
         snapshot('palette-drag');
     },
@@ -196,11 +200,15 @@ check(s.palette === null && !s.pinned && s.visible, `Esc closes and unpins: pinn
 showLauncher(input, ORIGIN);
 togglePin();
 check(openFromMenu(0), 'opens again');
-input.glide(...center(palette().close), 60);
+const closeAt = palette().close;
+input.glide(...center(closeAt), 60);
 input.click();
-sleep(300);
+waitFor(() => state().palette === null, 3000);
 s = state();
-check(s.palette === null && s.pinned, 'the close button keeps a pin set before');
+check(
+    s.palette === null && s.pinned,
+    `the close button keeps a pin set before: clicked ${closeAt}, now ${s.palette?.close}, hovered=${s.hovered}`,
+);
 togglePin();
 check(!state().pinned, 'unpinned');
 
