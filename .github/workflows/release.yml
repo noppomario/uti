@@ -269,20 +269,19 @@ jobs:
     env:
       TAG: ${{ needs.tag.outputs.tag }}
       PROJECT: ${{ vars.OBS_PROJECT || 'home:noppomario:uti' }}
-      OBS_USERNAME: ${{ secrets.OBS_USERNAME }}
-      OBS_PASSWORD: ${{ secrets.OBS_PASSWORD }}
+      OBS_SSH_PRIVATE_KEY: ${{ secrets.OBS_SSH_PRIVATE_KEY }}
     steps:
-      - if: env.OBS_PASSWORD == ''
-        run: echo "::warning::OBS_PASSWORD is not set; the Arch Linux packages were not updated"
+      - if: env.OBS_SSH_PRIVATE_KEY == ''
+        run: echo "::warning::OBS_SSH_PRIVATE_KEY is not set; the Arch Linux packages were not updated"
       # The packaging files of the chosen branch, with the sources of the tag.
-      - if: env.OBS_PASSWORD != ''
+      - if: env.OBS_SSH_PRIVATE_KEY != ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.channel && github.ref || env.TAG }}
           fetch-depth: 0 # the tag itself
           persist-credentials: false
-      - if: env.OBS_PASSWORD != ''
-        run: sudo apt-get update && sudo apt-get install -y osc
-      - if: env.OBS_PASSWORD != ''
+      - if: env.OBS_SSH_PRIVATE_KEY != ''
+        run: pipx install osc==1.28.0 # Ubuntu's is too old
+      - if: env.OBS_SSH_PRIVATE_KEY != ''
         name: Build it there
         run: packaging/obs/publish.sh "$TAG" "$PROJECT"

@@ -6,8 +6,9 @@
 # Usage: packaging/obs/publish.sh vX.Y.Z PROJECT
 #        packaging/obs/publish.sh REF --check OUT_DIR
 #
-# PROJECT (like home:NAME:uti) is created when missing. Needs osc and
-# $OBS_USERNAME / $OBS_PASSWORD; fails when a build does.
+# PROJECT is home:NAME:uti, with NAME the account, and is created when missing.
+# Needs osc 1.28 and $OBS_SSH_PRIVATE_KEY, a key without passphrase that is
+# registered in SUSEID for that account; fails when a build does.
 # --check builds the same files into OUT_DIR as OBS does, without network: as
 # root in an archlinux:base-devel container.
 set -euo pipefail
@@ -50,17 +51,29 @@ if [ "$project" = --check ]; then
     exit 0
 fi
 
+user=${project#home:}
+user=${user%%:*}
 export OSC_CONFIG="$work/oscrc"
 (
     umask 077
-    printf '[general]\napiurl = https://api.opensuse.org\n\n[https://api.opensuse.org]\nuser = %s\npass = %s\n' \
-        "${OBS_USERNAME:?OBS_USERNAME is not set}" "${OBS_PASSWORD:?OBS_PASSWORD is not set}" > "$OSC_CONFIG"
+    printf '%s\n' "${OBS_SSH_PRIVATE_KEY:?OBS_SSH_PRIVATE_KEY is not set}" > "$work/key"
+    # The credentials manager is the one with which osc does not want a password.
+    cat > "$OSC_CONFIG" << OSCRC
+[general]
+apiurl = https://api.opensuse.org
+cookiejar = $work/cookies
+
+[https://api.opensuse.org]
+user = $user
+sshkey = $work/key
+credentials_mgr_class = osc.credentials.TransientCredentialsManager
+OSCRC
 )
 osc meta prj "$project" -F - << META
 <project name="$project">
   <title>uti</title>
   <description>Clipboard history, snippets and launcher popup: https://github.com/noppomario/uti</description>
-  <person userid="$OBS_USERNAME" role="maintainer"/>
+  <person userid="$user" role="maintainer"/>
   <repository name="Arch">
     <path project="Arch:Extra" repository="standard"/>
     <arch>x86_64</arch>
