@@ -16,7 +16,7 @@ use crate::launcher::{get_launcher_config_path, LauncherFile};
 use crate::snippets::SnippetsStore;
 use crate::state::scrollbar::Scrollbar;
 use crate::state::settings::SettingsPage;
-use crate::sys::autostart;
+use crate::sys::{autostart, update};
 
 /// `theme.size` values, in the order the settings window lists them.
 pub const SIZES: [&str; 3] = ["minimal", "normal", "wide"];
@@ -24,9 +24,6 @@ pub const SIZES: [&str; 3] = ["minimal", "normal", "wide"];
 pub const HISTORY_LIMIT: (f64, f64, f64) = (10.0, 500.0, 10.0);
 
 const GITHUB_URL: &str = "https://github.com/noppomario/uti";
-/// Updates uti alone; the daemon and extension packages require the same
-/// version, so dnf updates them with it.
-const UPDATE_COMMAND: &str = "sudo dnf upgrade --refresh uti";
 
 /// A settings change the main window applies.
 #[derive(Debug)]
@@ -423,11 +420,13 @@ pub fn populate(
         "adw-external-link-symbolic",
         move || open_uri(&w, GITHUB_URL),
     ));
-    about.add(&command_row(
-        &t("about.updateCommand.label"),
-        UPDATE_COMMAND,
-        &t("about.updateCommand.copy"),
-    ));
+    if let Some(command) = update::command() {
+        about.add(&command_row(
+            &t("about.updateCommand.label"),
+            command,
+            &t("about.updateCommand.copy"),
+        ));
+    }
     add_page(SettingsPage::About, &[about]);
 
     // Sidebar

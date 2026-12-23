@@ -1,12 +1,23 @@
 #!/bin/bash
-# Installs or updates uti on Fedora (from COPR) and Ubuntu / Debian (the .deb
-# files of the latest release), then runs `uti --setup`.
+# Installs or updates uti, then runs `uti --setup`. It adds the package
+# repository of the system, which later brings updates: COPR (Fedora), the PPA
+# (Ubuntu) or the Open Build Service (Arch Linux, Omarchy). Debian gets the
+# .deb files of the latest release.
 #
-# Env: UTI_VERSION (default: the latest release; Ubuntu / Debian only),
-# UTI_DOWNLOAD (where its files are).
+# Env, for tests: UTI_DOWNLOAD (folder URL with the .deb files, used instead of
+# the PPA too), UTI_VERSION (their version), UTI_PACMAN (URL of the pacman
+# repository).
 set -euo pipefail
 
 REPO="https://github.com/noppomario/uti"
+PPA="ppa:noppomario/uti"
+# The Open Build Service names the pacman repository after its project.
+PACMAN_NAME="home_noppomario_uti_Arch"
+PACMAN_URL="${UTI_PACMAN:-https://download.opensuse.org/repositories/home:/noppomario:/uti/Arch/x86_64}"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+chmod 755 "$work" # apt reads the files as another user
 
 die() {
     echo "Error: $*" >&2
@@ -24,39 +35,74 @@ install_fedora() {
     sudo dnf -y upgrade "${pkgs[@]}"
 }
 
+# Ubuntu, Debian and what is based on them.
 install_debian() {
-    local version=${UTI_VERSION:-} names name dir files=()
+    local pkgs=(uti uti-daemon) adwaita version pkg arch files=()
+    [ "$(dpkg-query -W -f '${db:Status-Status}' gnome-shell 2> /dev/null)" != installed ] ||
+        pkgs+=(gnome-shell-extension-uti)
+    echo "Reading the package lists (sudo)."
+    sudo apt-get update
+    adwaita=$(apt-cache show --no-all-versions libadwaita-1-0 2> /dev/null | sed -n 's/^Version: //p')
+    dpkg --compare-versions "${adwaita:-0}" ge 1.9~ ||
+        die "uti needs libadwaita 1.9: Ubuntu 26.04 or later, or Debian testing"
+
+    if [[ " $1 " == *" ubuntu "* ]] && [ -z "${UTI_DOWNLOAD:-}" ]; then
+        echo "Installing ${pkgs[*]} from $PPA (sudo)."
+        command -v add-apt-repository > /dev/null || sudo apt-get install -y software-properties-common
+        sudo add-apt-repository -y "$PPA"
+        sudo apt-get install -y "${pkgs[@]}"
+        return
+    fi
+    version=${UTI_VERSION:-}
     if [ -z "$version" ]; then
         # releases/latest redirects to releases/tag/vX.Y.Z.
         version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$REPO/releases/latest")
         version=${version##*/v}
     fi
-    names=("uti_${version}_amd64.deb" "uti-daemon_${version}_amd64.deb")
-    if [ "$(dpkg-query -W -f '${db:Status-Status}' gnome-shell 2> /dev/null)" = installed ]; then
-        names+=("gnome-shell-extension-uti_${version}_all.deb")
-    fi
-    dir=$(mktemp -d)
-    # shellcheck disable=SC2064 # the folder of now
-    trap "rm -rf '$dir'" EXIT
-    chmod 755 "$dir" # apt reads the files as another user
-    echo "Downloading uti $version."
-    for name in "${names[@]}"; do
-        curl -fsSL -o "$dir/$name" "${UTI_DOWNLOAD:-$REPO/releases/download/v$version}/$name"
-        files+=("$dir/$name")
+    for pkg in "${pkgs[@]}"; do
+        arch=amd64
+        [ "$pkg" != gnome-shell-extension-uti ] || arch=all
+        files+=("$work/${pkg}_${version}_$arch.deb")
+        curl -fsSL -o "${files[-1]}" "${UTI_DOWNLOAD:-$REPO/releases/download/v$version}/${files[-1]##*/}"
     done
-    echo "Installing ${names[*]} (sudo)."
-    sudo apt-get update
+    echo "Installing ${pkgs[*]} $version (sudo)."
     sudo apt-get install -y "${files[@]}"
+}
+
+# Arch Linux, Omarchy and what is based on them.
+install_arch() {
+    local pkgs=(uti uti-daemon) key
+    ! pacman -Q gnome-shell > /dev/null 2>&1 || pkgs+=(gnome-shell-extension-uti)
+    echo "Adding the repository $PACMAN_NAME to /etc/pacman.conf (sudo)."
+    # Every time: the key gets a new expiry date now and then.
+    curl -fsSL -o "$work/uti.key" "$PACMAN_URL/$PACMAN_NAME.key"
+    key=$(gpg --homedir "$work" --batch --show-keys --with-colons "$work/uti.key" | awk -F: '$1 == "fpr" { print $10; exit }')
+    [ -n "$key" ] || die "no key in $PACMAN_URL/$PACMAN_NAME.key"
+    sudo pacman-key --add "$work/uti.key"
+    sudo pacman-key --lsign-key "$key"
+    if ! grep -qxF "[$PACMAN_NAME]" /etc/pacman.conf; then
+        printf '\n[%s]\nSigLevel = Required\nServer = %s\n' "$PACMAN_NAME" "$PACMAN_URL" |
+            sudo tee -a /etc/pacman.conf > /dev/null
+    fi
+    # Arch supports new packages only together with a full update. pacman asks
+    # on the terminal, as stdin is this script.
+    echo "Updating the system and installing ${pkgs[*]} (sudo)."
+    if { : < /dev/tty; } 2> /dev/null; then
+        # shellcheck disable=SC2024 # the user may read their terminal
+        sudo pacman -Syu --needed "${pkgs[@]}" < /dev/tty
+    else
+        sudo pacman -Syu --needed --noconfirm "${pkgs[@]}"
+    fi
 }
 
 # A function, so that an incomplete download runs nothing.
 main() {
-    local ID="" VERSION_ID="" tool
+    local ID="" ID_LIKE=""
     [ "$(id -u)" != 0 ] || die "run this as yourself, without sudo; it asks for sudo itself"
     [ "$(uname -m)" = x86_64 ] || die "uti is built for x86_64 only"
-    for tool in sudo systemctl; do
-        command -v "$tool" > /dev/null || die "$tool not found"
-    done
+    [ -d /run/systemd/system ] ||
+        die "this system does not use systemd, which uti needs to run its double Ctrl and paste service"
+    command -v sudo > /dev/null || die "sudo not found"
     # shellcheck source=/dev/null
     [ ! -r /etc/os-release ] || . /etc/os-release
 
@@ -65,14 +111,11 @@ main() {
     elif command -v dnf > /dev/null; then
         install_fedora
     elif command -v apt-get > /dev/null; then
-        if [ "$ID" = ubuntu ] && dpkg --compare-versions "$VERSION_ID" lt 26.04; then
-            die "uti needs Ubuntu 26.04 or later (this is $VERSION_ID)"
-        fi
-        install_debian
+        install_debian "$ID $ID_LIKE"
     elif command -v pacman > /dev/null; then
-        die "there is no package for Arch Linux and Omarchy yet: $REPO#-quick-start"
+        install_arch
     else
-        die "this Linux distribution is not supported: $REPO#-quick-start"
+        die "there are no uti packages for this Linux distribution: $REPO#-quick-start"
     fi
     echo
     uti --setup
