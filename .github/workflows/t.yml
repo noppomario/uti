@@ -6,7 +6,7 @@ permissions: {}
 jobs:
   t:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     env:
       UTI_DRY_POWER: "1"
     steps:
@@ -39,24 +39,56 @@ jobs:
           winget validate m
           winget install --manifest m --scope user --accept-source-agreements --accept-package-agreements --disable-interactivity
           echo "exit $LASTEXITCODE"
-      - if: always()
-        shell: pwsh
+      - shell: pwsh
+        timeout-minutes: 1
         run: |
           $p = "$env:LOCALAPPDATA\Microsoft\WinGet"
-          Get-ChildItem $p\Links | Format-List Name, LinkType, Target
+          cmd /c dir "$p\Links"
+          cmd /c dir "$p\Packages"
           Get-ChildItem $p\Packages -Recurse -Filter uti.exe | ForEach-Object { $_.FullName; "zone:"; Get-Content $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue }
-          (Get-ChildItem $p\Packages -Recurse -File).Count
-          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter "*uti*" | Select-Object FullName
           [Environment]::GetEnvironmentVariable("Path","User")
-          # With and without the link
-          foreach ($exe in @("$p\Links\uti.exe", (Get-ChildItem $p\Packages -Recurse -Filter uti.exe | Select-Object -First 1).FullName)) {
-            if (-not (Test-Path $exe)) { "missing $exe"; continue }
-            $pr = Start-Process $exe -PassThru
-            Start-Sleep 12
-            $pr.Refresh()
-            "$exe exited=$($pr.HasExited) code=$($pr.ExitCode)"
-            Get-Process uti -ErrorAction SilentlyContinue | Select-Object Id, Path | Format-List
-            Get-Process uti -ErrorAction SilentlyContinue | Stop-Process -Force
-            Start-Sleep 2
-          }
+          exit 0
+      - shell: pwsh
+        timeout-minutes: 1
+        run: |
+          $e = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter uti.exe | Select-Object -First 1).FullName
+          cmd /c start "" "$e"
+          Start-Sleep 8
+          Get-Process uti -ErrorAction SilentlyContinue | Format-List Id, Path, MainWindowTitle
+          Stop-Process -Name uti -Force -ErrorAction SilentlyContinue
+          exit 0
+      - if: always()
+        shell: pwsh
+        timeout-minutes: 1
+        run: |
+          $e = "$env:LOCALAPPDATA\Microsoft\WinGet\Links\uti.exe"
+          Test-Path $e
+          cmd /c start "" "$e"
+          Start-Sleep 8
+          Get-Process uti -ErrorAction SilentlyContinue | Format-List Id, Path
+          Stop-Process -Name uti -Force -ErrorAction SilentlyContinue
+          exit 0
+  community:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - shell: pwsh
+        run: |
+          winget install --id jdx.mise --exact --source winget --scope user --skip-dependencies --accept-source-agreements --accept-package-agreements --disable-interactivity --verbose-logs
+          Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter *.exe | ForEach-Object { $_.FullName; "signature: " + (Get-AuthenticodeSignature $_.FullName).Status; "zone:"; Get-Content $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue; "end" }
+          Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir" -Filter *.log | Get-Content | Select-String -Pattern "motw|zone|hash verified|Extracting"
+          exit 0
+  browser:
+    # What a browser download gets: the mark, and what Explorer's unzip does with it.
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - shell: pwsh
+        run: |
+          curl.exe -sSL -o a.zip https://github.com/noppomario/uti/releases/download/v0.11.1/uti-0.11.1-windows-x64.zip
+          Set-Content a.zip -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+          mkdir x | Out-Null
+          $s = New-Object -ComObject Shell.Application
+          $s.NameSpace("$pwd\x").CopyHere($s.NameSpace("$pwd\a.zip").Items(), 20)
+          "zone after Explorer unzip:"; Get-Content x\uti\uti.exe -Stream Zone.Identifier -ErrorAction SilentlyContinue
           exit 0
