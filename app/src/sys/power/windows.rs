@@ -23,7 +23,7 @@ pub fn run(action: PowerAction, dry_run: bool) {
     let ok = unsafe {
         match action {
             PowerAction::Lock => LockWorkStation() != 0,
-            PowerAction::Suspend => SetSuspendState(false, false, false),
+            PowerAction::Suspend => SetSuspendState(0, 0, 0) != 0,
             PowerAction::LogOut => ExitWindowsEx(EWX_LOGOFF, SHTDN_REASON_FLAG_PLANNED) != 0,
             PowerAction::Restart => return shutdown("/r"),
             PowerAction::PowerOff => return shutdown("/s"),
