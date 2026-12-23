@@ -44,7 +44,7 @@ install_debian() {
     sudo apt-get update
     adwaita=$(apt-cache show --no-all-versions libadwaita-1-0 2> /dev/null | sed -n 's/^Version: //p')
     dpkg --compare-versions "${adwaita:-0}" ge 1.9~ ||
-        die "uti needs libadwaita 1.9: Ubuntu 26.04 or later, or Debian testing"
+        die "uti needs libadwaita 1.9: Ubuntu 26.04 or later"
 
     if [[ " $1 " == *" ubuntu "* ]] && [ -z "${UTI_DOWNLOAD:-}" ]; then
         echo "Installing ${pkgs[*]} from $PPA (sudo)."

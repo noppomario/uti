@@ -37,7 +37,7 @@
 
 ## 📋 System Requirements
 
-- **OS**: Linux with libadwaita 1.9+ (Fedora 44+, Ubuntu 26.04+, Omarchy / Arch Linux, Debian testing)
+- **OS**: Linux with libadwaita 1.9+ (Fedora 44+, Ubuntu 26.04+, Omarchy / Arch Linux)
 - **systemd**: runs the service that detects double Ctrl and pastes. Distributions without it
   (Alpine, Artix, Void, ...) are not supported
 - **Desktop**: GNOME 50 or 51 on Wayland (recommended), KDE Plasma 6.5+, Hyprland
@@ -65,7 +65,6 @@ Then **log out and back in**, start uti and press **Ctrl twice**.
 | Fedora 44+ | [COPR](https://copr.fedorainfracloud.org/coprs/noppomario/uti/) |
 | Ubuntu 26.04+ | [PPA](https://launchpad.net/~noppomario/+archive/ubuntu/uti) |
 | Omarchy, Arch Linux | [Open Build Service](https://build.opensuse.org/package/show/home:noppomario:uti/uti) |
-| Debian testing | None: `.deb` files of the latest release. Run the script again to update |
 
 Without the script:
 
@@ -115,20 +114,6 @@ uti --setup
 
 If updates stop with a key error, or Omarchy reset `/etc/pacman.conf` (it does when you change
 its channel), run the script above.
-
-</details>
-
-<details>
-<summary>Debian testing</summary>
-
-Download the `.deb` files from the
-[latest release](https://github.com/noppomario/uti/releases/latest), then in the download folder:
-
-```bash
-sudo apt install ./uti_*.deb ./uti-daemon_*.deb
-sudo apt install ./gnome-shell-extension-uti_*.deb  # on GNOME
-uti --setup
-```
 
 </details>
 
@@ -274,8 +259,7 @@ Click the uti panel icon for options:
 
 ### Updating
 
-On Linux, updates come with your system's updates, from the repository added at installation
-(not on Debian):
+On Linux, updates come with your system's updates, from the repository added at installation:
 
 - **GNOME Software** (Check for Updates in the panel menu or settings): it downloads updates and notifies you; Restart & Update installs them.
 - **Terminal**: Settings > About shows the command for your system, on Windows too if a package manager installed uti.
