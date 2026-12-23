@@ -2924,3 +2924,47 @@ carries. There is no bucket.
 as the release is.
 
 **Negative**: `scoop search` does not find uti.
+
+## ADR-054
+
+### Install scripts over packages, and `uti --setup`
+
+**Date**: 2026-12-23
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+`install.sh` worked on Fedora only. Most of it was `dnf`; the rest (the
+`input` group, the user service, the GNOME extension) no package can do for
+a user, and was described again as manual steps for the other systems.
+Windows had no command that gives a Start menu entry and updates.
+
+### Decision
+
+- `install.sh` (Fedora, Ubuntu, Debian) and `install.ps1` (Windows) are the
+  first way the README shows, as mise does. They are thin: packages from
+  COPR or the release, or the release's zip. Run again, they update.
+- `uti --setup` does what is left on Linux, the same after every way of
+  installing. It asks for sudo only to add the group, and enables the
+  extension in the Shell's settings, which also works before the login that
+  makes the Shell see it.
+- The scripts are files of the release, so they always fit the version they
+  install.
+
+### Alternatives Considered
+
+1. No scripts, only each system's packages: more steps, and different ones
+   per system. They stay as the alternative.
+2. Granting the group in a package script: a package cannot know the user,
+   and reading all input should be the user's choice.
+3. A setup dialog in the app: more to build; the command can become its
+   base.
+
+### Consequences
+
+**Positive**: one line to install or update on each system; CI runs both
+scripts.
+
+**Negative**: `curl | bash` and `irm | iex` run code from the web, which
+some security tools block; two more files to keep working.

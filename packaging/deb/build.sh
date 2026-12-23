@@ -80,10 +80,7 @@ set -e
 # Apply the uinput group/mode to the existing device node.
 udevadm trigger --subsystem-match=misc --sysname-match=uinput 2> /dev/null || true
 if [ "$1" = configure ] && [ -z "$2" ]; then
-    echo "uti-daemon reads keyboards and creates a virtual one: add yourself to the"
-    echo "input group, log out and back in, then run:"
-    echo "  sudo usermod -aG input \$USER"
-    echo "  systemctl --user enable --now uti-daemon.service"
+    echo "To finish, run as yourself: uti --setup"
 fi
 POSTINST
 chmod 755 "$p/DEBIAN/postinst"

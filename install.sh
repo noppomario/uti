@@ -1,62 +1,81 @@
 #!/bin/bash
-# uti installer for Fedora: enables the COPR repository and installs uti,
-# uti-daemon and, where GNOME Shell is installed, uti for GNOME. Updates then
-# come with `dnf upgrade`.
+# Installs or updates uti on Fedora (from COPR) and Ubuntu / Debian (the .deb
+# files of the latest release), then runs `uti --setup`.
+#
+# Env: UTI_VERSION (default: the latest release; Ubuntu / Debian only),
+# UTI_DOWNLOAD (where its files are).
 set -euo pipefail
 
-COPR_PROJECT="noppomario/uti"
-EXT_UUID="uti@noppomario.github.io"
+REPO="https://github.com/noppomario/uti"
 
-echo "=== uti Installer ==="
+die() {
+    echo "Error: $*" >&2
+    exit 1
+}
 
-for tool in dnf systemctl; do
-    command -v "$tool" > /dev/null || { echo "Error: $tool not found (Fedora required)"; exit 1; }
-done
+install_fedora() {
+    local pkgs=(uti uti-daemon)
+    # Other desktops need no extension.
+    ! rpm -q gnome-shell > /dev/null 2>&1 || pkgs+=(gnome-shell-extension-uti)
+    echo "Installing ${pkgs[*]} from COPR (sudo)."
+    sudo dnf -y copr enable noppomario/uti
+    # dnf5 `install` leaves already installed packages as they are.
+    sudo dnf -y install "${pkgs[@]}"
+    sudo dnf -y upgrade "${pkgs[@]}"
+}
 
-echo "[1/4] Enabling COPR repository $COPR_PROJECT (sudo)..."
-sudo dnf -y copr enable "$COPR_PROJECT"
+install_debian() {
+    local version=${UTI_VERSION:-} names name dir files=()
+    if [ -z "$version" ]; then
+        # releases/latest redirects to releases/tag/vX.Y.Z.
+        version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$REPO/releases/latest")
+        version=${version##*/v}
+    fi
+    names=("uti_${version}_amd64.deb" "uti-daemon_${version}_amd64.deb")
+    if [ "$(dpkg-query -W -f '${db:Status-Status}' gnome-shell 2> /dev/null)" = installed ]; then
+        names+=("gnome-shell-extension-uti_${version}_all.deb")
+    fi
+    dir=$(mktemp -d)
+    # shellcheck disable=SC2064 # the folder of now
+    trap "rm -rf '$dir'" EXIT
+    chmod 755 "$dir" # apt reads the files as another user
+    echo "Downloading uti $version."
+    for name in "${names[@]}"; do
+        curl -fsSL -o "$dir/$name" "${UTI_DOWNLOAD:-$REPO/releases/download/v$version}/$name"
+        files+=("$dir/$name")
+    done
+    echo "Installing ${names[*]} (sudo)."
+    sudo apt-get update
+    sudo apt-get install -y "${files[@]}"
+}
 
-echo "[2/4] Installing packages..."
-pkgs=(uti uti-daemon)
-# Other desktops (KDE Plasma, Sway, ...) use the layer shell instead.
-gnome=false
-if rpm -q gnome-shell > /dev/null 2>&1; then
-    gnome=true
-    pkgs+=(gnome-shell-extension-uti)
-fi
-# dnf5 `install` leaves already installed packages (e.g. old release RPMs) as is.
-sudo dnf -y install "${pkgs[@]}"
-sudo dnf -y upgrade "${pkgs[@]}"
+# A function, so that an incomplete download runs nothing.
+main() {
+    local ID="" VERSION_ID="" tool
+    [ "$(id -u)" != 0 ] || die "run this as yourself, without sudo; it asks for sudo itself"
+    [ "$(uname -m)" = x86_64 ] || die "uti is built for x86_64 only"
+    for tool in sudo systemctl; do
+        command -v "$tool" > /dev/null || die "$tool not found"
+    done
+    # shellcheck source=/dev/null
+    [ ! -r /etc/os-release ] || . /etc/os-release
 
-# A user-local copy (old installer) would shadow the packaged extension.
-legacy_ext="$HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
-if [ -d "$legacy_ext" ]; then
-    rm -rf "$legacy_ext"
-    echo "  Removed old extension copy: $legacy_ext"
-fi
+    if [ -e /run/ostree-booted ]; then
+        die "on Fedora Atomic, follow $REPO#-quick-start"
+    elif command -v dnf > /dev/null; then
+        install_fedora
+    elif command -v apt-get > /dev/null; then
+        if [ "$ID" = ubuntu ] && dpkg --compare-versions "$VERSION_ID" lt 26.04; then
+            die "uti needs Ubuntu 26.04 or later (this is $VERSION_ID)"
+        fi
+        install_debian
+    elif command -v pacman > /dev/null; then
+        die "there is no package for Arch Linux and Omarchy yet: $REPO#-quick-start"
+    else
+        die "this Linux distribution is not supported: $REPO#-quick-start"
+    fi
+    echo
+    uti --setup
+}
 
-echo "[3/4] Checking input group membership..."
-relogin=false
-if id -nG "$USER" | grep -qw input; then
-    echo "  Already in input group."
-else
-    sudo usermod -aG input "$USER"
-    echo "  Added $USER to the input group."
-    relogin=true
-fi
-
-echo "[4/4] Enabling uti-daemon user service..."
-systemctl --user daemon-reload
-systemctl --user enable --now uti-daemon.service
-
-echo ""
-echo "Installation complete."
-if [ "$relogin" = true ]; then
-    echo "!! Log out and log back in: the daemon needs the input group. !!"
-fi
-if [ "$gnome" = true ]; then
-    echo "Enable uti for GNOME (after logging back in if it is not found yet):"
-    echo "  gnome-extensions enable $EXT_UUID"
-fi
-echo "Update: sudo dnf upgrade uti"
-echo "Uninstall: sudo dnf remove ${pkgs[*]}"
+main "$@"

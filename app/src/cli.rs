@@ -11,6 +11,9 @@ pub struct Args {
     pub toggle: bool,
     /// Open the settings window, of the running uti if any (`--settings`).
     pub settings: bool,
+    /// Set uti up for the current user after installing it, and exit
+    /// (`--setup`).
+    pub setup: bool,
 }
 
 /// Parses the arguments after the program name.
@@ -26,6 +29,7 @@ where
             "--minimized" => parsed.minimized = true,
             "--toggle" => parsed.toggle = true,
             "--settings" => parsed.settings = true,
+            "--setup" => parsed.setup = true,
             _ => {},
         }
     }
@@ -70,6 +74,12 @@ mod tests {
     #[test]
     fn settings() {
         assert!(parse(["--settings"]).settings);
+    }
+
+    #[test]
+    fn setup() {
+        assert!(parse(["--setup"]).setup);
+        assert!(!parse(["--settings"]).setup);
     }
 
     #[test]

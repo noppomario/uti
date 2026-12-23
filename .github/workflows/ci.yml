@@ -76,10 +76,10 @@ jobs:
             echo "desktops=$desktops"
             echo "rust=$(match '^(app|core|daemon)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|rustfmt\.toml|deny\.toml)$')"
             echo "extension=$(match '^gnome-extension/')"
-            echo "windows=$(match '^(app|core|tools/e2e)/|^(packaging/windows|\.github/actions/windows-gtk)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')"
+            echo "windows=$(match '^(app|core|tools/e2e)/|^(packaging/windows|\.github/actions/windows-gtk)/|^(install\.ps1|Cargo\.(toml|lock)|rust-toolchain\.toml)$')"
             echo "aur=$(match '^packaging/aur/')"
             echo "package=$(match "$package")"
-            echo "deb=$(match "$package|^(app|core|daemon|gnome-extension|tools/e2e)/|^rust-toolchain\.toml$")"
+            echo "deb=$(match "$package|^(app|core|daemon|gnome-extension|tools/e2e)/|^(install\.sh|rust-toolchain\.toml)$")"
           } >> "$GITHUB_OUTPUT"
 
   rust:
@@ -420,6 +420,26 @@ jobs:
             target/e2e/*/*.log
           if-no-files-found: ignore
 
+  # install.sh and `uti --setup` for a new user, up to a running uti-daemon.
+  first-setup:
+    name: Installation (ubuntu)
+    needs: deb
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -n debs -D dist
+      - run: sudo modprobe uinput
+      - run: tools/e2e/first-setup.sh dist
+
   windows-test:
     name: Windows lint and test
     needs: changes
@@ -471,6 +491,8 @@ jobs:
         run: |
           $version = (git describe --tags --match 'v[0-9]*') -replace '^v', ''
           packaging/windows/bundle.ps1 -Gtk ${{ steps.gtk.outputs.gtk }} -Exe target\release\uti.exe -Out dist -Version $version
+      - name: Install it with install.ps1
+        run: tools/e2e/install-windows.ps1 -Dist dist
       - name: Upload the portable zip
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -546,7 +568,7 @@ jobs:
   # Required status check: passes when every job passed or was skipped.
   ci:
     name: Merge gate
-    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, ubuntu-desktop, windows-test, windows, windows-desktop, aur]
+    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, ubuntu-desktop, first-setup, windows-test, windows, windows-desktop, aur]
     if: always()
     runs-on: ubuntu-latest
     steps:

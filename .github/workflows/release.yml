@@ -152,7 +152,7 @@ jobs:
           # The first section, without its heading (`just lint-notes` checks the version).
           awk '/^## / { if (n++) exit; next } n' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           # gh keeps the release a draft until every file is uploaded.
-          gh release create "$TAG" dist/* --verify-tag --title "$TAG" \
+          gh release create "$TAG" dist/* install.sh install.ps1 --verify-tag --title "$TAG" \
             --notes-file "$RUNNER_TEMP/notes.md"
 
   copr:

@@ -134,6 +134,7 @@ output renders nothing without a GPU).
 - These devices are owned by `root:input` with `660` permissions
 - Adding user to `input` group grants read access
 - This is the standard Linux approach (similar to `docker`, `audio` groups)
+- `uti --setup` does this for users (`app/src/sys/setup/linux.rs`, ADR-054)
 - **Reversible**: Remove with `sudo gpasswd -d $USER input`
 - **Required for both development and production** - The daemon runs as a user
   session service, not as root
@@ -192,10 +193,11 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | Extension lint | `just lint-ext` (on `gnome-extension/` changes) |
 | RPM build | SRPM + RPMs on each COPR Fedora release (packaging-related PRs, pushes to `main`) |
 | Windows lint and test | clippy and tests on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
-| Windows build | the portable zip (`packaging/windows/bundle.ps1`) as an artifact |
+| Windows build | the portable zip (`packaging/windows/bundle.ps1`) as an artifact; `install.ps1` installs and updates uti from the other one (`tools/e2e/install-windows.ps1`) |
 | Desktop (windows) | uti from the zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
 | AUR package | `packaging/aur/PKGBUILD` built in `archlinux:base-devel` (PRs that change `packaging/aur`) |
 | Debian packages | `ubuntu:26.04`: `packaging/deb/build.sh` builds the `.deb` files |
+| Installation (ubuntu) | `install.sh` and `uti --setup` for a new user in `ubuntu:26.04` with systemd, up to a running daemon after the next login: `tools/e2e/first-setup.sh` |
 | Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` (app, daemon, extension and packaging changes) |
 | Merge gate | the only required check: all of the above passed or were skipped |
 
@@ -245,7 +247,7 @@ gh pr merge --auto --merge
 
 The first section of `CHANGELOG.md` is the release notes, written for users of the last published version: what they can do now, which bugs they had are gone, known issues, and a link to all changes. No tests, CI or fixes of things never released. `just lint-notes` checks that it is about the version in `Cargo.toml`.
 
-When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN` (no PAT needed), builds the Windows zips and `.deb` files, publishes the GitHub Release with them and the first section of `CHANGELOG.md`, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is published: re-run the failed jobs. When the fix needs a commit, release the next patch version; write its notes from the last published one. To update COPR, winget or the AUR again later, run the workflow by hand with the tag and the channel (it uses the packaging files of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
+When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN` (no PAT needed), builds the Windows zips and `.deb` files, publishes the GitHub Release with them, `install.sh`, `install.ps1` and the first section of `CHANGELOG.md`, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is published: re-run the failed jobs. When the fix needs a commit, release the next patch version; write its notes from the last published one. To update COPR, winget or the AUR again later, run the workflow by hand with the tag and the channel (it uses the packaging files of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
 
 ### Packages (COPR)
 

@@ -32,6 +32,9 @@ fn main() -> gtk::glib::ExitCode {
         println!("uti {}", env!("CARGO_PKG_VERSION"));
         return gtk::glib::ExitCode::SUCCESS;
     }
+    if args.setup {
+        return sys::setup::run();
+    }
     let minimized = args.minimized;
     let open_settings = args.settings;
     // GTK_THEME (set by some parent apps and terminals) replaces libadwaita's
