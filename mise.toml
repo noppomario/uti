@@ -6,7 +6,6 @@
 "aqua:biomejs/biome" = "2.6.7"
 "aqua:EmbarkStudios/cargo-deny" = "0.20.2"
 "aqua:rvben/rumdl" = "0.3.4"
-"aqua:orhun/git-cliff" = "2.14.2"
 "aqua:rhysd/actionlint" = "1.7.12"
 "aqua:koalaman/shellcheck" = "0.11.0"
 
