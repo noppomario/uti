@@ -31,6 +31,7 @@ jobs:
       deb: ${{ steps.diff.outputs.deb }}
       windows: ${{ steps.diff.outputs.windows }}
       aur: ${{ steps.diff.outputs.aur }}
+      winget: ${{ steps.diff.outputs.winget }}
       desktops: ${{ steps.diff.outputs.desktops }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,7 +57,7 @@ jobs:
           # two also tell early what breaks uti in the next GNOME.
           if [ "$EVENT" != pull_request ]; then
             [ "$EVENT" = push ] || all=$(matrix gnome fedora44 rawhide kwin sway hyprland)
-            printf '%s\n' rust=true extension=true package=true deb=true windows=true aur=true \
+            printf '%s\n' rust=true extension=true package=true deb=true windows=true aur=true winget=true \
               "desktops=$all" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -78,6 +79,7 @@ jobs:
             echo "extension=$(match '^gnome-extension/')"
             echo "windows=$(match '^(app|core|tools/e2e)/|^(packaging/windows|\.github/actions/windows-gtk)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')"
             echo "aur=$(match '^packaging/aur/')"
+            echo "winget=$(match '^packaging/winget/')"
             echo "package=$(match "$package")"
             echo "deb=$(match "$package|^(app|core|daemon|gnome-extension|tools/e2e)/|^rust-toolchain\.toml$")"
           } >> "$GITHUB_OUTPUT"
@@ -543,10 +545,28 @@ jobs:
             sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
           packaging/aur/publish.sh "$version" --check
 
+  # winget: installs the latest release from packaging/winget on Windows.
+  winget:
+    name: winget package
+    needs: changes
+    if: needs.changes.outputs.winget == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install, start, upgrade, uninstall
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" --jq .tag_name
+          ./packaging/winget/publish.ps1 $tag.TrimStart("v") -Check
+
   # Required status check: passes when every job passed or was skipped.
   ci:
     name: Merge gate
-    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, ubuntu-desktop, windows-test, windows, windows-desktop, aur]
+    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, ubuntu-desktop, windows-test, windows, windows-desktop, aur, winget]
     if: always()
     runs-on: ubuntu-latest
     steps:

@@ -267,13 +267,13 @@ Locally, `packaging/deb/install-build-deps.sh` (as root in an Ubuntu 26.04 conta
 | Job | Publishes | Needs |
 |-----|-----------|-------|
 | Windows zips | `uti-X.Y.Z-windows-x64-portable.zip`, `uti-X.Y.Z-windows-x64.zip` (no `data\`, for package managers), their `.sha256` and `uti.json` (Scoop manifest from `packaging/scoop/uti.json`, installed and updated by its `releases/latest` URL; ADR-053) on the release | - |
-| winget | Update PR for `noppomario.uti` in microsoft/winget-pkgs (`winget-releaser`, Komac) | `WINGET_TOKEN`: classic PAT with `public_repo` and `workflow`; a fork of winget-pkgs; a first version in winget-pkgs |
+| winget | Pull request for `noppomario.uti` in microsoft/winget-pkgs from `packaging/winget` (`packaging/winget/publish.ps1`, Komac) | `WINGET_TOKEN`: classic PAT with `public_repo` and `workflow`; a fork of winget-pkgs in the same account |
 | AUR | `packaging/aur` to `aur.archlinux.org/uti.git` (`packaging/aur/publish.sh`) | `AUR_SSH_PRIVATE_KEY`: the private key registered in the AUR account |
 | Debian packages | `uti_X.Y.Z_amd64.deb`, `uti-daemon_X.Y.Z_amd64.deb`, `gnome-shell-extension-uti_X.Y.Z_all.deb` on the release, built in `ubuntu:26.04` with rustup (`packaging/deb/build.sh`, dependencies from `dpkg-shlibdeps`; ADR-048) | - |
 
 One-time setup:
 
-- **winget**: submit the first version by hand, for example with [Komac](https://github.com/russellbanks/Komac): `komac new noppomario.uti --version X.Y.Z --urls <uti-X.Y.Z-windows-x64.zip URL>` (installer type zip, nested installer `uti\uti.exe` as portable, command alias `uti`). Once merged, set `WINGET_TOKEN` and add `winget install noppomario.uti` to the README.
+- **winget**: fork microsoft/winget-pkgs, set `WINGET_TOKEN` and run `release.yml` by hand for the latest tag. The first pull request asks its author to accept Microsoft's contributor license agreement. CI's `winget package` job installs `packaging/winget` with the latest release on PRs that change it.
 - **AUR**: claim the `uti` pkgbase with the account's SSH key, then set `AUR_SSH_PRIVATE_KEY`. CI's `AUR package` job builds `packaging/aur` against the latest release on PRs that change it.
 
 ### Local RPM Build
