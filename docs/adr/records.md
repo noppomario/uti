@@ -2860,3 +2860,40 @@ needs a line and a check.
 
 **Negative**: CI takes minutes per change that affects the app; real GPUs,
 physical keyboards and COSMIC stay unchecked.
+
+## ADR-052
+
+### Releases appear complete, and channels can be updated again
+
+**Date**: 2026-12-23
+**Status**: Accepted (updates ADR-046)
+**Decision Makers**: Project team
+
+### Context
+
+The GitHub Release was created first and the Windows zips and `.deb` files
+attached later, so a failed build left the latest release without files. A
+channel that failed could only be repeated by re-running old jobs, with the
+packaging files of the tag.
+
+### Decision
+
+- `release.yml` builds the files first; one job then publishes the release
+  with all of them. COPR, winget and the AUR follow the release.
+- `workflow_dispatch` updates one channel for a published release, with the
+  packaging files of the branch it runs on.
+
+### Alternatives Considered
+
+1. A draft release that each build adds to: needs write access in every
+   build job and a step that publishes it.
+2. One workflow per channel (as mise has): a release made with
+   `GITHUB_TOKEN` does not start them.
+
+### Consequences
+
+**Positive**: the latest release always has its files; packaging can be
+fixed without a new version.
+
+**Negative**: Fedora waits for the Windows and Ubuntu builds, and a failure
+there holds back the whole release (the tag exists already).
