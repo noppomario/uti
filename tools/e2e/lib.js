@@ -304,12 +304,14 @@ export function showLauncher(input, origin) {
     input.moveTo(...origin);
     action('show');
     waitFor(() => state().visible);
-    // On screen once it has the keyboard; a click before lands beside it.
     waitFor(() => state().focused, 3000);
     sleep(600);
     if (!AT_POINTER) origin.splice(0, 2, ...popupOrigin(origin));
     // A shown window may not get keyboard focus here: click its header.
     input.moveTo(origin[0] + 190, origin[1] + 12);
+    // It can have the keyboard before it is on the screen: a click would land
+    // on what is behind it.
+    waitFor(() => state().hovered, 15000);
     input.click();
     waitFor(() => state().focused);
     // Clipboard is the first tab.

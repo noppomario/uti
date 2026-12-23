@@ -93,6 +93,7 @@ feature('categories');
 // Places: home, the trash and recent files.
 input.key(Keys.Right);
 input.key(Keys.Right);
+waitFor(() => palette().category === 2);
 p = palette();
 check(
     p.category === 2 && p.texts[0] === 'Home' && p.texts.at(-1) === 'Recent Files' && p.texts.includes('Trash') !== WINDOWS,
@@ -104,6 +105,7 @@ snapshot('palette-places');
 feature('add-key');
 // Keys: Right to Power and Session, Enter adds before Settings, in order.
 input.key(Keys.Right);
+waitFor(() => palette().category === 3);
 p = palette();
 check(p.category === 3 && p.texts.includes('Lock'), `Right switches categories: ${p.texts}`);
 input.key(Keys.Down);

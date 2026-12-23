@@ -2982,6 +2982,8 @@ impl App {
             "visible": root.is_visible(),
             // Has the keyboard.
             "focused": root.is_active(),
+            // Has the pointer: it is where the pointer is, on the screen.
+            "hovered": root.state_flags().contains(gtk::StateFlags::PRELIGHT),
             "size": [root.width(), root.height()],
             // Where the window starts in its surface, inside the shadow.
             "offset": [root.surface_transform().0, root.surface_transform().1],

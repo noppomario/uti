@@ -27,7 +27,7 @@ input.glide(...rowCenter(s, ORIGIN, 0, 1));
 sleep(100);
 s = state();
 check(s.levels.length === 1 && s.levels[0].selected === 1, 'hover selects Dev without opening yet');
-sleep(400);
+waitFor(() => levels() === 2);
 s = state();
 check(s.levels.length === 2 && s.levels[1].owner === 1, 'Dev opens after the hover delay');
 check(Math.abs(s.levels[1].rows[0][1] - s.levels[0].rows[1][1]) <= 1, 'first row of Dev lines up with the Dev row');
@@ -36,7 +36,7 @@ snapshot('dev-open');
 feature('diagonal');
 // Diagonal move into Dev's level, crossing Office: Dev stays open.
 input.glide(...rowCenter(s, ORIGIN, 1, 2), 150);
-sleep(500);
+waitFor(() => levels() === 3);
 s = state();
 check(s.levels[1]?.owner === 1, 'moving diagonally across Office keeps Dev open');
 check(s.levels.length === 3 && s.levels[2].owner === 2, 'Tools opens on hover');
@@ -46,8 +46,7 @@ feature('hover-sibling');
 // Hovering another root row closes the open level after the delay.
 input.moveTo(...rowCenter(s, ORIGIN, 0, 4));
 check(levels() === 3, 'a sibling hover keeps the open level during the delay');
-sleep(400);
-check(levels() === 1, 'and closes it after the delay');
+check(waitFor(() => levels() === 1), 'and closes it after the delay');
 
 feature('keys');
 // Keys walk the levels; the pointer stays away.
@@ -104,7 +103,7 @@ for (const pinned of [false, true]) {
         check(state().pinned, 'Enter on the pin pins the popup');
     }
     input.glide(...rowCenter(state(), ORIGIN, 0, 1), 60);
-    sleep(450);
+    waitFor(() => levels() === 2);
     input.glide(...rowCenter(state(), ORIGIN, 1, 2), 60);
     input.click();
     sleep(400);

@@ -94,6 +94,13 @@ fn main() -> gtk::glib::ExitCode {
     // Registering starts this uti (`startup`) unless another one runs.
     if open_settings && app.register(None::<&gtk::gio::Cancellable>).is_ok() && app.is_remote() {
         app.activate_action("settings", None);
+        // The request is sent by another thread, which exiting would stop.
+        if let Some(Err(e)) =
+            app.dbus_connection().map(|c| c.flush_sync(None::<&gtk::gio::Cancellable>))
+        {
+            eprintln!("failed to reach the running uti: {e}");
+            return gtk::glib::ExitCode::FAILURE;
+        }
         return gtk::glib::ExitCode::SUCCESS;
     }
     // Started at login while uti runs already: nothing to show.
