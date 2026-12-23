@@ -97,7 +97,7 @@ jobs:
           key: dnf-fedora44-${{ hashFiles('.github/workflows/ci.yml') }}
       - name: Install system packages
         run: |
-          dnf install -y --setopt=install_weak_deps=False --setopt=keepcache=True \
+          dnf install -y --setopt=install_weak_deps=False --setopt=keepcache=True --setopt=minrate=100k --setopt=timeout=10 \
             git gcc rustup gtk4-devel libadwaita-devel gtk4-layer-shell-devel
           rustup-init -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
@@ -330,7 +330,7 @@ jobs:
           key: dnf-package-fedora${{ matrix.fedora }}-${{ hashFiles('packaging/uti.spec') }}
       - name: Install SRPM tools
         run: |
-          dnf install -y --setopt=install_weak_deps=False --setopt=keepcache=True \
+          dnf install -y --setopt=install_weak_deps=False --setopt=keepcache=True --setopt=minrate=100k --setopt=timeout=10 \
             git cargo rpm-build
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -339,7 +339,7 @@ jobs:
       - name: Build SRPM
         run: packaging/make-srpm.sh dist
       - name: Install build dependencies
-        run: dnf builddep -y --setopt=install_weak_deps=False --setopt=keepcache=True dist/*.src.rpm
+        run: dnf builddep -y --setopt=install_weak_deps=False --setopt=keepcache=True --setopt=minrate=100k --setopt=timeout=10 dist/*.src.rpm
       - name: Build RPMs
         run: rpmbuild --rebuild dist/*.src.rpm --define "_rpmdir $PWD/dist"
       - run: ls -l dist/*/
