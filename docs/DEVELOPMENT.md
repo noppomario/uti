@@ -180,14 +180,14 @@ Subsequent builds are much faster (<30 seconds for small changes).
 
 ## CI
 
-`ci.yml` runs the `just` recipes; `Select jobs` skips jobs by changed files (docs-only PRs run lint only).
+`ci.yml` runs the `just` recipes; `Select jobs` skips jobs by changed files (docs-only PRs run lint only). Pushes to `main` and a weekly run do everything, so an update of a desktop that breaks uti shows up without a change here.
 
 | Job | Runs |
 | --- | --- |
 | Rust lint and test | `fedora:44`, `just lint-rust test` |
 | Desktop (gnome, fedora44, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:45`, GNOME also in `fedora:44`, Hyprland in Arch (each split over jobs; only GNOME on extension changes) |
 | Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works in each environment; table in the run summary and one PR comment |
-| Dependency audit | `just deny` (cargo-deny; also weekly) |
+| Dependency audit | `just deny` (cargo-deny) |
 | Docs, workflow and shell lint | `just lint-md lint-gha lint-sh` |
 | Extension lint | `just lint-ext` (on `gnome-extension/` changes) |
 | RPM build | SRPM + RPMs on each COPR Fedora release (packaging-related PRs, pushes to `main`) |
