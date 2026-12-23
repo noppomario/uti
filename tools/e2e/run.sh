@@ -13,7 +13,8 @@
 # (theme.size, default normal), E2E_LANG (language, default en; scenarios
 # check English texts), E2E_BIN (an installed uti to check, default a debug
 # build), E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default
-# its signal; needs root).
+# its signal; needs root), E2E_ANY_SHELL (true: load uti for GNOME in a GNOME
+# Shell its metadata.json does not list).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -60,12 +61,12 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   }
   # What a failed scenario ($1) logged.
   report() {
-    for log in stderr shell uti; do
+    for log in stderr shell uti text-app drag-source; do
       [[ -f "$work/$1/$log.log" ]] || continue
       echo "-- $1: $log.log"
       grep -vE "msg=DebugState|^> |xkbcomp|xdg-desktop-portal|dbus-daemon|^$" "$work/$1/$log.log" | grep -vE "^\[[ 0-9.]+\]" | tail -150 || true
     done
-    grep -E "wl_keyboard|xdg_popup|^DEBUG" "$work/$1/uti.log" | grep -v "msg=DebugState" | tail -300 || true
+    grep -E "wl_keyboard|xdg_popup|keyboard_interactivity|wl_pointer.*(enter|leave)|^DEBUG" "$work/$1/uti.log" | grep -v "msg=DebugState" | tail -300 || true
   }
   status=0
   for scenario in "${scenarios[@]}"; do
@@ -122,10 +123,11 @@ start_gnome() {
   mkdir -p "$extension" "$shell_home/config/glib-2.0/settings"
   cp -r "$root/gnome-extension/"{extension.js,metadata.json,schemas} "$extension/"
   glib-compile-schemas "$extension/schemas"
-  cat >"$shell_home/config/glib-2.0/settings/keyfile" <<'EOF'
+  cat >"$shell_home/config/glib-2.0/settings/keyfile" <<EOF
 [org/gnome/shell]
 enabled-extensions=['uti@noppomario.github.io']
 welcome-dialog-last-shown-version='999'
+disable-extension-version-validation=${E2E_ANY_SHELL:-false}
 [org/gnome/mutter]
 experimental-features=['scale-monitor-framebuffer']
 [org/gnome/desktop/notifications]

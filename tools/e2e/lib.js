@@ -93,11 +93,17 @@ export class Input {
     /**
      * Drags from where the pointer is to (x, y): press, a few pixels to
      * start the drag, a glide, `hold` ms there and `during()` (still
-     * dragging), then release.
+     * dragging), then release. With `begun`, it glides on only once that is
+     * true: a busy app may take a while to start the drag.
      */
-    drag(x, y, {hold = 200, during = null} = {}) {
+    drag(x, y, {hold = 200, during = null, begun = null} = {}) {
         this.button(true);
         this.glide(this.x + 4, this.y + 6, 80, 4);
+        if (begun) {
+            // Past GTK's drag threshold of 8 px.
+            this.glide(this.x, this.y + 6, 40, 2);
+            waitFor(begun, 5000);
+        }
         this.glide(x, y, 400, 20);
         sleep(hold);
         during?.();
@@ -308,7 +314,15 @@ export function showLauncher(input, origin) {
     waitFor(() => state().focused);
     // Clipboard is the first tab.
     for (let i = 0; i < 3 && state().tab !== 'launcher'; i++) input.key(Keys.Right);
+    onTab('launcher');
     return state();
+}
+
+/** Waits for `tab`, and until its page has slid in: rows are where they stay. */
+export function onTab(tab) {
+    const there = waitFor(() => state().tab === tab);
+    sleep(500);
+    return there;
 }
 
 /**

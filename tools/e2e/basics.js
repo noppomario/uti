@@ -12,6 +12,7 @@ import {
     history,
     Input,
     Keys,
+    onTab,
     popupOrigin,
     rowCenter,
     screenshot,
@@ -82,8 +83,7 @@ triggers.doubleCtrl();
 check(shown(), 'it shows again');
 sleep(600);
 input.key(Keys.Right);
-check(waitFor(() => state().tab === 'snippets'), 'Right goes to Snippets');
-sleep(400);
+check(onTab('snippets'), 'Right goes to Snippets');
 screenshot('basics-snippets');
 const [x, y, w, h] = state().snippets.rows[1];
 const at = popupOrigin(POINTER);
@@ -128,7 +128,7 @@ shown();
 sleep(600);
 input.key(Keys.Right);
 input.key(Keys.Right);
-check(waitFor(() => state().tab === 'launcher'), 'Right goes to Launcher');
+check(onTab('launcher'), 'Right goes to Launcher');
 let s = state();
 input.glide(...rowCenter(s, popupOrigin(POINTER), 0, s.levels[0].texts.indexOf('Applications')));
 input.click();

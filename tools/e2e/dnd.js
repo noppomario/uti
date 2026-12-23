@@ -3,7 +3,7 @@
 // launcher.js (0 Files, 1 Dev/, 2 Office/, 3 ---, 4 Settings, 5 ---,
 // 6 Applications, ...).
 
-import {check, config, feature, finish, Input, Keys, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {check, config, feature, finish, Input, Keys, onTab, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
 
 const ORIGIN = [200, 150];
 const input = new Input();
@@ -126,7 +126,7 @@ feature('snippets');
 // Snippets: Delta to the top.
 input.key(Keys.Escape);
 input.key(Keys.Left);
-waitFor(() => state().tab === 'snippets');
+onTab('snippets');
 const snip = index => {
     const [x, y, w, h] = state().snippets.rows[index];
     return [ORIGIN[0] + x + w / 2, ORIGIN[1] + y + h / 2];

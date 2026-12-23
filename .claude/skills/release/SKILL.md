@@ -24,8 +24,9 @@ gh pr merge --auto --merge
 ```
 
 When CI passes and the PR merges, `release.yml` tags the merge commit (`vX.Y.Z`, with
-`GITHUB_TOKEN`), creates the GitHub Release with git-cliff notes and triggers the COPR
-build via the `COPR_WEBHOOK_URL` secret. COPR builds the packages from `packaging/uti.spec`.
+`GITHUB_TOKEN`), builds the Windows zips and `.deb` files, creates the GitHub Release with them
+and git-cliff notes, and then triggers the COPR build via the `COPR_WEBHOOK_URL` secret. If no
+COPR build starts, look at the workflow run first: a failed build publishes nothing. COPR builds the packages from `packaging/uti.spec`.
 
 Then run `.claude/skills/release/wait-copr.sh X.Y.Z` in the background (exit 0: COPR
 build succeeded, 1: failed, 2: timed out after 120 min). When it exits, report the
@@ -40,7 +41,7 @@ build link on failure.
 
 ## Alternative: Manual Tag Push
 
-Pushing a `vX.Y.Z` tag also runs the release job (no version bump):
+Pushing a `vX.Y.Z` tag also runs the release (no version bump):
 
 ```bash
 git tag vX.Y.Z

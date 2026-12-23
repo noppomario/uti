@@ -3,7 +3,7 @@
 // (Nautilus offers files as text/uri-list, a browser links as text/uri-list
 // and text/plain). Writes the pointer position over its rows to argv[2] on
 // every motion, so a scenario can find where the window is, and prints
-// `drag-end delete=<bool>` after each drag (true: the target asked to move).
+// `drag-begin` and `drag-end delete=<bool>` (true: the target asked to move).
 
 import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib';
@@ -25,6 +25,7 @@ app.connect('activate', () => {
         );
         const source = new Gtk.DragSource({actions: Gdk.DragAction.COPY | Gdk.DragAction.MOVE});
         source.connect('prepare', () => Gdk.ContentProvider.new_union(providers));
+        source.connect('drag-begin', () => printerr('drag-begin'));
         source.connect('drag-end', (_, _drag, deleteData) => printerr(`drag-end delete=${deleteData}`));
         row.add_controller(source);
         box.append(row);

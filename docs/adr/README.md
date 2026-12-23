@@ -57,3 +57,4 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [049](records.md#adr-049) | Omarchy: a toggle command and the theme's accent | 2026-12-21 | Accepted (extends ADR-047) |
 | [050](records.md#adr-050) | What "works" means is a list, checked on every desktop before a merge | 2026-12-22 | Accepted |
 | [051](records.md#adr-051) | Ubuntu: a PPA from the same packaging as the .deb files | 2026-12-23 | Accepted (updates ADR-048) |
+| [052](records.md#adr-052) | Releases appear complete, and channels can be updated again | 2026-12-23 | Accepted (updates ADR-046) |

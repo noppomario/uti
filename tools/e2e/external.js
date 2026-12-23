@@ -58,7 +58,9 @@ function at(depth, index, f = 0.5) {
 function dragFrom(i, to, opts) {
     input.glide(...source.row(i), 100);
     sleep(150);
-    input.drag(...to, opts);
+    const begins = () => source.log().split('drag-begin').length;
+    const started = begins();
+    input.drag(...to, {...opts, begun: () => begins() > started});
 }
 
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
