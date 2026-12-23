@@ -46,7 +46,9 @@ if (-not $Check) {
 function Test-Start {
     $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" + $env:Path
     $exe = (Get-Command uti).Source
-    Start-Process uti
+    # As typed in a terminal. Start-Process would wait at Windows' warning: files
+    # from a local manifest are marked as downloaded, those from winget are not.
+    & $exe
     Start-Sleep 5
     $running = @(Get-Process uti -ErrorAction SilentlyContinue | Where-Object Path -eq $exe)
     if (-not $running) { throw "uti does not run after 'uti'" }
