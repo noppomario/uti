@@ -19,10 +19,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, CallWindowProcW, GetAncestor, GetClassNameW, GetCursorPos,
     GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
     IsWindow, SendMessageW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, WindowFromPoint,
-    EVENT_SYSTEM_FOREGROUND, GA_ROOT, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, GW_OWNER,
-    HWND_NOTOPMOST, HWND_TOPMOST, MA_NOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, WINEVENT_OUTOFCONTEXT, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION,
-    WM_IME_NOTIFY, WM_IME_STARTCOMPOSITION, WM_MOUSEACTIVATE, WNDPROC, WS_EX_APPWINDOW,
+    EVENT_SYSTEM_FOREGROUND, GA_ROOT, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, GW_ENABLEDPOPUP,
+    GW_OWNER, HWND_NOTOPMOST, HWND_TOPMOST, MA_NOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINEVENT_OUTOFCONTEXT, WM_IME_COMPOSITION,
+    WM_IME_ENDCOMPOSITION, WM_IME_NOTIFY, WM_IME_STARTCOMPOSITION, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WNDPROC, WS_EX_APPWINDOW,
     WS_EX_TOOLWINDOW,
 };
 
@@ -142,6 +143,10 @@ thread_local! {
     static IME_WINDOW: RefCell<Option<gtk::glib::WeakRef<gtk::Window>>> = const { RefCell::new(None) };
 }
 
+/// Buttons held during a mouse message, in its `wparam`.
+const MK_LBUTTON: WPARAM = 0x1;
+const MK_RBUTTON: WPARAM = 0x2;
+
 type Proc = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;
 
 /// Puts `proc` before GDK's window procedure of `hwnd` (once).
@@ -162,6 +167,55 @@ unsafe fn gdk_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRES
     unsafe {
         let proc: WNDPROC = std::mem::transmute(GDK_PROC.load(Ordering::Acquire));
         CallWindowProcW(proc, hwnd, msg, wparam, lparam)
+    }
+}
+
+/// Tells GDK where the pointer is before a button message of `hwnd`: GTK
+/// gives a click to the widget it last saw the pointer on, which can be
+/// another one.
+///
+/// - Windows makes up `WM_MOUSEMOVE` once nothing else is waiting, so a
+///   button can come before the move. A menu that opened under the pointer
+///   while the right button was down then took its first click for one
+///   outside of it.
+/// - After a new layout, GTK repeats the last move for the window the pointer
+///   was in, even if it is in a popover by now, or the other way round.
+unsafe fn point_before_button(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) {
+    // The state from before the button, as for any motion.
+    let (held, press) = match msg {
+        WM_LBUTTONDOWN => (wparam & !MK_LBUTTON, true),
+        WM_RBUTTONDOWN => (wparam & !MK_RBUTTON, true),
+        WM_LBUTTONUP => (wparam | MK_LBUTTON, false),
+        WM_RBUTTONUP => (wparam | MK_RBUTTON, false),
+        _ => return,
+    };
+    // SAFETY: messages for our own windows.
+    unsafe {
+        gdk_proc(hwnd, WM_MOUSEMOVE, held, lparam);
+        if !press {
+            return;
+        }
+        // GDK ignores a move to the same place, but not to another window.
+        if let Some(other) = other_window(hwnd) {
+            gdk_proc(other, WM_MOUSEMOVE, held, lparam);
+            gdk_proc(hwnd, WM_MOUSEMOVE, held, lparam);
+        }
+    }
+}
+
+/// The main window of a popover, or the popover shown over the main window.
+fn other_window(hwnd: HWND) -> Option<HWND> {
+    // SAFETY: plain queries.
+    unsafe {
+        let owner = GetWindow(hwnd, GW_OWNER);
+        if !owner.is_null() {
+            return Some(owner);
+        }
+        let popup = GetWindow(hwnd, GW_ENABLEDPOPUP);
+        let ours = !popup.is_null()
+            && popup != hwnd
+            && GetWindowLongPtrW(popup, GWLP_WNDPROC) == popup_proc as *const () as isize;
+        ours.then_some(popup)
     }
 }
 
@@ -188,6 +242,7 @@ unsafe extern "system" fn popup_proc(
             }
             return MA_NOACTIVATE as LRESULT;
         }
+        point_before_button(hwnd, msg, wparam, lparam);
         gdk_proc(hwnd, msg, wparam, lparam)
     }
 }
@@ -223,6 +278,7 @@ unsafe extern "system" fn window_proc(
                 return SendMessageW(popup, msg, wparam, lparam);
             }
         }
+        point_before_button(hwnd, msg, wparam, lparam);
         gdk_proc(hwnd, msg, wparam, lparam)
     }
 }

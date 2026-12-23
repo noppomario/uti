@@ -48,6 +48,8 @@ check(state().pinned, 'pinned');
 let mid = null;
 drag(0, 4, at(0, 0, 0.2), {
     during: () => {
+        // The first drag of a cold machine may start late (seen on Windows).
+        waitFor(() => state().drop);
         mid = state();
         snapshot('dnd-line');
     },
