@@ -308,7 +308,15 @@ export function showLauncher(input, origin) {
     waitFor(() => state().focused);
     // Clipboard is the first tab.
     for (let i = 0; i < 3 && state().tab !== 'launcher'; i++) input.key(Keys.Right);
+    onTab('launcher');
     return state();
+}
+
+/** Waits for `tab`, and until its page has slid in: rows are where they stay. */
+export function onTab(tab) {
+    const there = waitFor(() => state().tab === tab);
+    sleep(500);
+    return there;
 }
 
 /**

@@ -10,6 +10,7 @@ import {
     Input,
     Keys,
     menuActions,
+    onTab,
     pick as pickAt,
     showLauncher,
     sleep,
@@ -35,7 +36,7 @@ feature('menu');
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
 showLauncher(input, ORIGIN);
 input.key(Keys.Left);
-check(waitFor(() => state().tab === 'snippets'), 'the Snippets tab');
+check(onTab('snippets'), 'the Snippets tab');
 
 // New Snippet… goes before the right-clicked row; Ctrl+Enter saves.
 input.glide(...row(2), 60);
