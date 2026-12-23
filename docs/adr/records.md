@@ -2838,8 +2838,8 @@ compositor, other apps and the packages make of it.
 ### Decision
 
 - `tools/e2e/spec.toml` lists every feature. The scenarios use uti as a
-  person would (pointer, keyboard, another app) on GNOME (Fedora, Ubuntu), KWin, Sway,
-  Hyprland and Windows, and assert each feature.
+  person would (pointer, keyboard, another app) on GNOME (Fedora 44 and
+  45, Ubuntu), KWin, Sway, Hyprland and Windows, and assert each feature.
 - The merge gate fails unless every feature was checked and works in each
   environment. What cannot be checked somewhere is listed with the reason.
 - CI time is bounded by running desktops and shares of the scenarios in

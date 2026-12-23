@@ -6,6 +6,7 @@
 # Environments, by the name of their results.
 [environments]
 gnome = "GNOME"
+fedora44 = "GNOME (Fedora 44)"
 kwin = "KDE Plasma"
 sway = "Sway"
 hyprland = "Hyprland"
@@ -25,8 +26,8 @@ windows = "Windows"
 # Scenarios for some environments only.
 [where]
 hotkey = ["windows"]
-screens = ["gnome", "kwin", "sway", "hyprland", "ubuntu"] # the runner has one screen,
-scaled = ["gnome", "kwin", "sway", "hyprland", "ubuntu"] # at 100%
+screens = ["gnome", "fedora44", "kwin", "sway", "hyprland", "ubuntu"] # the runner has one screen,
+scaled = ["gnome", "fedora44", "kwin", "sway", "hyprland", "ubuntu"] # at 100%
 
 [basics]
 start = "starts hidden and answers"

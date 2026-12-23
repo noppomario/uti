@@ -185,7 +185,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 | Job | Runs |
 | --- | --- |
 | Rust lint and test | `fedora:44`, `just lint-rust test` |
-| Desktop (gnome, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:44`, Hyprland in Arch (each split over jobs; only `gnome` on extension changes) |
+| Desktop (gnome, fedora44, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:45`, GNOME also in `fedora:44`, Hyprland in Arch (each split over jobs; only GNOME on extension changes) |
 | Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works in each environment; table in the run summary and one PR comment |
 | Dependency audit | `just deny` (cargo-deny; also weekly) |
 | Docs, workflow and shell lint | `just lint-md lint-gha lint-sh` |

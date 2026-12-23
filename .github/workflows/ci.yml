@@ -41,13 +41,16 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          # Jobs that share the scenarios of a desktop. Only one Hyprland at a
-          # time can have the runner's display device: more jobs.
+          # Jobs that share the scenarios of an environment of spec.toml. Only
+          # one Hyprland at a time can have the runner's display device: more
+          # jobs. The newest Fedora, and GNOME on the oldest supported one too.
           matrix() {
-            jq -cn '[$ARGS.positional[] as $d | (if $d == "hyprland" then 4 else 2 end) as $of |
-              range($of) | {desktop: $d, shard: "\(. + 1)/\($of)", part: (. + 1)}]' --args "$@"
+            jq -cn '[$ARGS.positional[] as $e | (if $e == "hyprland" then 4 else 2 end) as $of |
+              range($of) | {name: $e, desktop: (if $e == "fedora44" then "gnome" else $e end),
+                os: ({hyprland: "arch", fedora44: "fedora44"}[$e] // "fedora45"),
+                shard: "\(. + 1)/\($of)", part: (. + 1)}]' --args "$@"
           }
-          all=$(matrix gnome kwin sway hyprland)
+          all=$(matrix gnome fedora44 kwin sway hyprland)
           # Pushes to main and manual runs check everything.
           if [ "$EVENT" != pull_request ]; then
             printf '%s\n' rust=true extension=true package=true deb=true windows=true aur=true \
@@ -61,7 +64,7 @@ jobs:
           if [ "$(match '^(app|core|tools/e2e)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')" = true ]; then
             desktops="$all"
           elif [ "$(match '^gnome-extension/')" = true ]; then
-            desktops=$(matrix gnome)
+            desktops=$(matrix gnome fedora44)
           else
             desktops='[]'
           fi
@@ -110,7 +113,7 @@ jobs:
 
   # uti in a headless desktop, used like a person would: tools/e2e/run.sh.
   desktop:
-    name: Desktop (${{ matrix.desktop }} ${{ matrix.shard }})
+    name: Desktop (${{ matrix.name }} ${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.desktops != '[]' && github.event_name != 'schedule'
     strategy:
@@ -121,7 +124,10 @@ jobs:
     timeout-minutes: 20
     container:
       # Hyprland is not in Fedora; Arch has the version Omarchy uses.
-      image: ${{ matrix.desktop == 'hyprland' && 'docker.io/library/archlinux:latest' || 'registry.fedoraproject.org/fedora:44' }}
+      image: >-
+        ${{ fromJSON('{"arch": "docker.io/library/archlinux:latest",
+        "fedora44": "registry.fedoraproject.org/fedora:44",
+        "fedora45": "registry.fedoraproject.org/fedora:45"}')[matrix.os] }}
       # uti-daemon and the keyboard it watches: /dev/uinput and hotplug.
       options: --privileged -v /dev/input:/dev/input -v /lib/modules:/lib/modules:ro
     steps:
@@ -133,7 +139,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /var/cache/libdnf5
-          key: dnf-fedora44-${{ matrix.desktop }}-${{ hashFiles('tools/e2e/setup.sh') }}
+          key: dnf-${{ matrix.os }}-${{ matrix.desktop }}-${{ hashFiles('tools/e2e/setup.sh') }}
       - name: Install system packages
         run: |
           tools/e2e/setup.sh ${{ matrix.desktop }}
@@ -141,8 +147,8 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: desktop-${{ matrix.desktop == 'hyprland' && 'arch' || 'fedora' }}
-          save-if: ${{ github.ref == 'refs/heads/main' && contains(fromJSON('["sway","hyprland"]'), matrix.desktop) }}
+          shared-key: desktop-${{ matrix.os }}
+          save-if: ${{ github.ref == 'refs/heads/main' && contains(fromJSON('["sway","fedora44","hyprland"]'), matrix.name) }}
       - run: cargo build -p uti -p uti-daemon --locked
       # Only some runners have a display device; else the kernel's virtual one.
       - name: Display device for Hyprland
@@ -173,7 +179,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: results-${{ matrix.desktop }}-${{ matrix.part }}
+          name: results-${{ matrix.name }}-${{ matrix.part }}
           path: |
             target/e2e/*.txt
             target/e2e/*/*.png
@@ -215,7 +221,7 @@ jobs:
             cp -r "$d/." "results/${name%-[0-9]}/"
           done
           # Every environment with a job has to have results.
-          expected=$(jq -r 'map(.desktop) | unique | join(" ")' <<< "$DESKTOPS")
+          expected=$(jq -r 'map(.name) | unique | join(" ")' <<< "$DESKTOPS")
           [ "$UBUNTU" = skipped ] || expected="$expected ubuntu"
           [ "$WINDOWS" = skipped ] || expected="$expected windows"
           status=0
