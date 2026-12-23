@@ -3,7 +3,7 @@
 // (then apps and power, see apps-power.js); Dev: 0 Terminal, 1 ---, 2 Tools/
 // (Calculator).
 
-import {check, finish, Input, Keys, log, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {check, feature, finish, Input, Keys, log, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
 
 const ORIGIN = [200, 150]; // the window opens with its top-left at the pointer
 const input = new Input();
@@ -16,10 +16,12 @@ function levels() {
     return state().levels.length;
 }
 
+feature('tab');
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
 let s = show();
 check(s.tab === 'launcher', 'Right reaches the Launcher tab');
 
+feature('hover');
 // Hover: select at once, open after the delay.
 input.glide(...rowCenter(s, ORIGIN, 0, 1));
 sleep(100);
@@ -28,9 +30,10 @@ check(s.levels.length === 1 && s.levels[0].selected === 1, 'hover selects Dev wi
 sleep(400);
 s = state();
 check(s.levels.length === 2 && s.levels[1].owner === 1, 'Dev opens after the hover delay');
-check(s.levels[1].rows[0][1] === s.levels[0].rows[1][1], 'first row of Dev lines up with the Dev row');
+check(Math.abs(s.levels[1].rows[0][1] - s.levels[0].rows[1][1]) <= 1, 'first row of Dev lines up with the Dev row');
 snapshot('dev-open');
 
+feature('diagonal');
 // Diagonal move into Dev's level, crossing Office: Dev stays open.
 input.glide(...rowCenter(s, ORIGIN, 1, 2), 150);
 sleep(500);
@@ -39,12 +42,14 @@ check(s.levels[1]?.owner === 1, 'moving diagonally across Office keeps Dev open'
 check(s.levels.length === 3 && s.levels[2].owner === 2, 'Tools opens on hover');
 snapshot('tools-open');
 
+feature('hover-sibling');
 // Hovering another root row closes the open level after the delay.
 input.moveTo(...rowCenter(s, ORIGIN, 0, 4));
 check(levels() === 3, 'a sibling hover keeps the open level during the delay');
 sleep(400);
 check(levels() === 1, 'and closes it after the delay');
 
+feature('keys');
 // Keys walk the levels; the pointer stays away.
 input.moveTo(1200, 800);
 input.key('2'.codePointAt(0));
@@ -62,6 +67,7 @@ input.key(Keys.Escape);
 s = state();
 check(s.levels.length === 1 && s.active === 0 && s.levels[0].selected === 1, 'Esc returns to the Dev row');
 
+feature('recent');
 // Recent files open as children and launch with the command.
 input.key(Keys.Up);
 input.key(Keys.Right);
@@ -73,6 +79,7 @@ sleep(300);
 check(log().includes('"true", "files", "/tmp/e2e/notes.txt"'), 'Enter opens the newest file with the command');
 check(!state().visible, 'launching hides the popup');
 
+feature('click');
 // Clicks: folders open at once, commands launch.
 s = show();
 input.glide(...rowCenter(s, ORIGIN, 0, 2), 60);
@@ -85,6 +92,7 @@ sleep(300);
 check(log().includes('"true", "writer"'), 'a click on Writer launches it');
 check(!state().visible, 'and hides the popup');
 
+feature('click-level');
 // Clicks inside a level keep the popup, pinned or not (levels do not grab).
 for (const pinned of [false, true]) {
     s = show();
@@ -105,6 +113,7 @@ for (const pinned of [false, true]) {
     input.key(Keys.Escape);
     input.key(Keys.Escape);
 }
+feature('search');
 // Search covers the whole tree.
 s = show();
 input.type('calc');

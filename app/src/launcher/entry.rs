@@ -151,8 +151,14 @@ impl<'a> Sources<'a> {
         paths.filter(|path| self.shown(path)).map(Entry::Node).collect()
     }
 
+    /// Category rows; the apps themselves when none has a main category
+    /// (Windows apps have none).
     fn categories(&self) -> Vec<Entry> {
-        apps::group(self.apps).into_iter().map(|(c, _)| Entry::Category(c)).collect()
+        let groups = apps::group(self.apps);
+        match groups.as_slice() {
+            [(Category::Other, apps)] => apps.iter().copied().map(Entry::App).collect(),
+            _ => groups.into_iter().map(|(c, _)| Entry::Category(c)).collect(),
+        }
     }
 
     /// Rows of the root level.
@@ -195,9 +201,7 @@ impl<'a> Sources<'a> {
                 Some(NodeKind::Directory { path, .. }) => {
                     return self.dir_children(&places::expand(path, self.home));
                 },
-                Some(NodeKind::Recent { .. }) => {
-                    (Opener::Default, recent_files::get_recent_files_from_xbel(None, None))
-                },
+                Some(NodeKind::Recent { .. }) => (Opener::Default, crate::sys::recent::files()),
                 _ => self.node_recent(path),
             },
             Entry::Listed { path, dir: true } => return self.dir_children(path),
@@ -955,6 +959,27 @@ mod tests {
             assert_eq!(s.node_name(&[0]).as_deref(), Some("Applications"));
             assert_eq!(s.node_name(&[1]).as_deref(), Some("Power"));
         });
+    }
+
+    #[test]
+    fn apps_without_categories_are_listed_directly() {
+        let n = nodes(r#"{"items": [{"type": "apps"}]}"#);
+        let apps: Vec<AppMeta> = ["Notepad", "Calculator"]
+            .iter()
+            .map(|name| AppMeta {
+                name: name.to_string(),
+                ..AppMeta::default()
+            })
+            .collect();
+        let recent = HashSet::new();
+        let s = Sources {
+            nodes: &n,
+            apps: &apps,
+            recent_apps: &recent,
+            list_dir: &fake_dir,
+            home: Path::new("/home/u"),
+        };
+        assert_eq!(s.children(&s.root_entries()[0]), [Entry::App(1), Entry::App(0)]);
     }
 
     #[test]

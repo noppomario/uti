@@ -259,6 +259,11 @@
       "logOut": "Log Out",
       "restart": "Restart",
       "powerOff": "Power Off"
+    },
+    "tray": {
+      "show": "Show uti",
+      "settings": "Settings…",
+      "quit": "Quit"
     }
   }
 }

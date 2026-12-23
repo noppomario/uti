@@ -1,0 +1,171 @@
+//! Desktop integration: what the main window needs beyond GTK
+//!
+//! GTK cannot place a window, keep it above others, watch the clipboard in
+//! the background or see global keys on every platform. Each [`Desktop`]
+//! implementation gets these from its environment: `gnome.rs` from the GNOME
+//! extension and the daemon over D-Bus, `wayland/` from Wayland protocols,
+//! the compositor and the daemon, `windows/` from Win32. Linux picks at run
+//! time, Windows at compile time.
+
+#[cfg(unix)]
+mod daemon;
+#[cfg(unix)]
+mod gnome;
+#[cfg(target_os = "linux")]
+mod wayland;
+#[cfg(windows)]
+pub mod windows;
+
+use crate::config::AppConfig;
+
+/// Keeps `popover` above its window where popovers are separate native
+/// windows (Windows; elsewhere the compositor already does), and gives the
+/// keyboard back when it closes (Hyprland).
+pub fn keep_popover_above(popover: &gtk::Popover) {
+    #[cfg(windows)]
+    windows::keep_popover_above(popover);
+    #[cfg(target_os = "linux")]
+    wayland::return_keyboard(popover);
+}
+
+/// Lets `widget` be dragged while `content` returns something. `on_begin`
+/// gets the drag and where on the widget it was taken.
+pub fn drag_source(
+    widget: &gtk::Widget,
+    content: impl Fn() -> Option<gtk::gdk::ContentProvider> + 'static,
+    on_begin: impl Fn(&gtk::gdk::Drag, (i32, i32)) + 'static,
+    on_end: impl Fn() + 'static,
+) {
+    #[cfg(windows)]
+    windows::drag::source(widget, content, on_begin, on_end);
+    #[cfg(not(windows))]
+    {
+        use gtk::prelude::WidgetExt;
+        let source = gtk::DragSource::builder().actions(gtk::gdk::DragAction::MOVE).build();
+        let hot = std::rc::Rc::new(std::cell::Cell::new((0, 0)));
+        let h = hot.clone();
+        source.connect_prepare(move |_, x, y| {
+            h.set((x as i32, y as i32));
+            content()
+        });
+        source.connect_drag_begin(move |_, drag| on_begin(drag, hot.get()));
+        source.connect_drag_end(move |_, _, _| on_end());
+        widget.add_controller(source);
+    }
+}
+
+/// Shows `popover`, a Launcher level that may lie in another one: on Hyprland
+/// once that one is drawn.
+pub fn open_level(popover: &gtk::Popover) {
+    #[cfg(target_os = "linux")]
+    if wayland::open_when_parent_is_drawn(popover) {
+        return;
+    }
+    gtk::prelude::PopoverExt::popup(popover);
+}
+
+/// Sets the default size of `window` and, where that does not resize a shown
+/// one (Windows, while it is resizable), its size.
+pub fn set_size(window: &gtk::Window, width: i32, height: i32) {
+    gtk::prelude::GtkWindowExt::set_default_size(window, width, height);
+    #[cfg(windows)]
+    windows::resize(window, width, height);
+}
+
+/// Application id; on Linux also the bus name the extension and daemon trust.
+pub const APP_ID: &str = "io.github.noppomario.uti";
+
+/// Type offered by password managers (KeePassXC, KDE) with secrets that
+/// clipboard histories should not keep.
+pub const SECRET_HINT: &str = "x-kde-passwordManagerHint";
+
+/// Something the desktop reports to the app.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DesktopEvent {
+    /// Double Ctrl (or the configured shortcut), or a panel / tray click.
+    Toggle,
+    /// uti was started again, or Show was chosen in the tray menu.
+    Show,
+    /// Settings was chosen in the tray menu.
+    OpenSettings,
+    /// Quit was chosen in the tray menu.
+    Quit,
+    /// Left double click somewhere.
+    DoubleClicked,
+    /// Right press while left is held.
+    LeftRightClicked,
+    /// New clipboard text.
+    ClipboardText(String),
+    /// A click outside the window that its focus may not report: GNOME
+    /// Shell (desktop background, panel) pressed, or on Windows another
+    /// app's window taking the foreground. On other desktops such a click
+    /// takes the focus, which hides the window anyway.
+    ShellPressed,
+    /// The helpers (re)appeared and need the current mouse settings.
+    ServicesAppeared,
+}
+
+/// Window placement, stacking, focus and mouse triggers.
+pub trait Desktop {
+    /// Sets up `window` before it is first shown (realized).
+    fn init_window(&self, _window: &gtk::Window) {}
+
+    /// Prepares showing the hidden window at the pointer; calls `ready` once
+    /// [`Desktop::present`] may run.
+    fn position_at_pointer(&self, ready: Box<dyn FnOnce()>);
+
+    /// Shows and focuses `window`.
+    fn present(&self, window: &gtk::Window);
+
+    /// Shows another window of the app (Settings) in front, with the focus.
+    fn raise(&self, window: &gtk::Window) {
+        gtk::prelude::GtkWindowExt::present(window);
+    }
+
+    /// Whether `window` losing the focus means the user went elsewhere.
+    fn left(&self, _window: &gtk::Window) -> bool {
+        true
+    }
+
+    /// `window` was hidden.
+    fn hidden(&self, _window: &gtk::Window) {}
+
+    /// Whether every copy is reported ([`DesktopEvent::ClipboardText`]).
+    /// Otherwise the app reads the clipboard whenever its window is focused.
+    fn watches_clipboard(&self) -> bool {
+        true
+    }
+
+    /// Answers whether the pointer is over the desktop background.
+    fn pointer_on_desktop(&self, reply: Box<dyn FnOnce(bool)>);
+
+    /// Keeps `window` above other windows, or stops doing so.
+    fn set_above(&self, window: &gtk::Window, above: bool);
+
+    /// Turns the mouse triggers on or off.
+    fn set_mouse_triggers(&self, desktop_double_click: bool, left_right_click: bool);
+}
+
+/// Connects to the desktop; `events` runs on the GTK main thread.
+#[cfg(unix)]
+pub fn connect(
+    app: &adw::Application,
+    _config: &AppConfig,
+    events: impl Fn(DesktopEvent) + Clone + 'static,
+) -> Box<dyn Desktop> {
+    #[cfg(target_os = "linux")]
+    if wayland::wanted(&wayland::current_desktop(), gtk4_layer_shell::is_supported()) {
+        return Box::new(wayland::Wayland::connect(app, events));
+    }
+    Box::new(gnome::Gnome::connect(app, events))
+}
+
+/// Connects to the desktop; `events` runs on the GTK main thread.
+#[cfg(windows)]
+pub fn connect(
+    _app: &adw::Application,
+    config: &AppConfig,
+    events: impl Fn(DesktopEvent) + Clone + 'static,
+) -> Box<dyn Desktop> {
+    Box::new(windows::Win32::connect(config, events))
+}

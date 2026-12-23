@@ -47,6 +47,43 @@ pub fn host(url: &str) -> String {
         .to_string()
 }
 
+/// The Windows path of what follows `file://`: a drive (`/C:/x`) or a
+/// network share (`server/share`).
+fn windows_path(path: &str) -> String {
+    match path.strip_prefix('/') {
+        Some(drive) if drive.as_bytes().get(1) == Some(&b':') => drive.to_string(),
+        Some(_) => path.to_string(),
+        None => format!("//{path}"),
+    }
+}
+
+/// The items of a `CIDA` ("Shell IDList Array", what Explorer drags): how
+/// many (u32), offsets of their folder and of each item (u32), then the ID
+/// lists. Returns each as an ID list from the desktop; `None` if malformed.
+#[cfg(any(windows, test))]
+pub fn id_lists(data: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let number = |at: usize| {
+        let bytes = data.get(at..at.checked_add(4)?)?;
+        usize::try_from(u32::from_le_bytes(bytes.try_into().ok()?)).ok()
+    };
+    // An ID list is a run of IDs, each with its size (u16) first, up to 0.
+    let list = |at: usize| {
+        let mut end = at;
+        loop {
+            let size = data.get(end..end.checked_add(2)?)?;
+            match u16::from_le_bytes(size.try_into().ok()?) {
+                0 => return data.get(at..end),
+                1 => return None,
+                size => end += usize::from(size),
+            }
+        }
+    };
+    let folder = list(number(4)?)?;
+    (0..number(0)?)
+        .map(|i| Some([folder, list(number(8 + 4 * i)?)?, &[0, 0]].concat()))
+        .collect()
+}
+
 /// The node for a dropped URI: a folder as `directory`, the desktop file
 /// of an installed app (`installed` says by desktop id) as `app`, another
 /// file as `file`, anything not local as `url`. `local` says what a
@@ -66,6 +103,11 @@ pub fn node_for(
         });
     };
     let path = percent_encoding::percent_decode_str(path).decode_utf8().ok()?.into_owned();
+    let path = if cfg!(windows) {
+        windows_path(&path)
+    } else {
+        path
+    };
     let saved = places::contract(&path, home);
     match local(&path) {
         Local::Missing => None,
@@ -178,5 +220,34 @@ mod tests {
         assert_eq!(host("https://user@example.com:8080/x?y"), "example.com:8080");
         assert_eq!(host("https://example.com"), "example.com");
         assert_eq!(host("mailto:a@b.org"), "mailto:a@b.org");
+    }
+
+    #[test]
+    fn windows_paths_of_file_uris() {
+        assert_eq!(windows_path("/C:/Users/u/a b.pdf"), "C:/Users/u/a b.pdf");
+        assert_eq!(windows_path("server/share/x"), "//server/share/x");
+        assert_eq!(windows_path("/home/u/x"), "/home/u/x");
+    }
+
+    #[test]
+    fn items_dragged_from_explorer() {
+        let mut data = Vec::new();
+        for number in [2u32, 16, 21, 26] {
+            data.extend(number.to_le_bytes());
+        }
+        data.extend([3, 0, b'C', 0, 0]);
+        data.extend([3, 0, b'a', 0, 0]);
+        data.extend([3, 0, b'b', 3, 0, b'c', 0, 0]);
+        assert_eq!(
+            id_lists(&data).unwrap(),
+            [
+                vec![3, 0, b'C', 3, 0, b'a', 0, 0],
+                vec![3, 0, b'C', 3, 0, b'b', 3, 0, b'c', 0, 0]
+            ]
+        );
+        assert_eq!(id_lists(&data[..data.len() - 1]), None, "cut short");
+        data[26] = 1;
+        assert_eq!(id_lists(&data), None, "an ID smaller than its size");
+        assert_eq!(id_lists(&[255; 40]), None, "offsets outside");
     }
 }

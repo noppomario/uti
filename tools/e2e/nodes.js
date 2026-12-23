@@ -2,10 +2,13 @@
 // nodes.launcher.json: 0 Docs/ (directory), 1 Big/ (205 files), 2 b.txt,
 // 3 example.com, 4 Recent Files, 5 ---, 6 Drop/, 7 Settings.
 
-import GLib from 'gi://GLib';
 import {
     centerOf,
     check,
+    config,
+    data,
+    feature,
+    fileUri,
     finish,
     Input,
     Keys,
@@ -21,16 +24,9 @@ import {
 } from './lib.js';
 
 const ORIGIN = [200, 150];
-const work = GLib.getenv('E2E_WORK');
-const DATA = `${work}/data`;
 const input = new Input();
 
-function read(name) {
-    const [, bytes] = GLib.file_get_contents(`${work}/config/uti/${name}`);
-    return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-const items = () => read('launcher.json').items;
+const items = () => config('launcher.json').items;
 const texts = (depth = 0) => state().levels[depth]?.texts ?? [];
 
 function hover(depth, index) {
@@ -63,6 +59,7 @@ function menuAt(depth, index) {
 const pick = action => pickAt(input, ORIGIN, action);
 const editor = () => state().editor;
 
+feature('names');
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
 showLauncher(input, ORIGIN);
 check(
@@ -70,6 +67,7 @@ check(
     `names default to the file name and host: ${texts()}`,
 );
 
+feature('directory');
 // A directory lists "open this folder", then folders, then files.
 open(0, 0);
 check(
@@ -79,29 +77,34 @@ check(
 snapshot('nodes-directory');
 open(1, 2);
 check(texts(2).join() === 'Open This Folder,,c.txt', `Sub opens as a level: ${texts(2)}`);
-check(opens(2, 2, `file://${DATA}/tree/Docs/Sub/c.txt`), 'a listed file opens with its app');
+check(opens(2, 2, `${fileUri(data)}/tree/Docs/Sub/c.txt`), 'a listed file opens with its app');
 
 open(0, 0);
-check(opens(1, 0, `file://${DATA}/tree/Docs`), '"Open This Folder" opens it');
+check(opens(1, 0, `${fileUri(data)}/tree/Docs`), '"Open This Folder" opens it');
 
+feature('big-directory');
 // Past the cap: the last row says how many are left out.
 open(0, 1);
 const big = texts(1);
 check(big.length === 203 && big.at(-1) === '5 More…', `Big lists 200 and "5 More…": ${big.length} ${big.at(-1)}`);
 snapshot('nodes-more');
 
-check(opens(0, 2, `file://${DATA}/tree/Docs/b.txt`), 'a file node opens with its app');
+feature('open');
+check(opens(0, 2, `${fileUri(data)}/tree/Docs/b.txt`), 'a file node opens with its app');
 check(opens(0, 3, 'https://example.com/page'), 'a link opens with the browser');
 
+feature('recent');
 // Recent files of every app, from the system history.
 open(0, 4);
 check(texts(1).includes('draft.txt'), `Recent Files lists the history: ${texts(1)}`);
 let labels = menuAt(1, 0);
 check(labels.includes('remove-recent'), `recent rows can be removed: ${labels}`);
-input.key(Keys.Escape);
+pick('remove-recent');
+check(waitFor(() => !texts(1).includes('draft.txt')), `and are gone then: ${texts(1)}`);
 input.key(Keys.Escape);
 input.key(Keys.Escape);
 
+feature('listed-file');
 // A listed file: open its folder, copy its path, or add it.
 showLauncher(input, ORIGIN);
 open(0, 0);
@@ -114,6 +117,7 @@ check(
 );
 check(texts()[0] === 'a.pdf', 'and shown');
 
+feature('search');
 // Search finds files and links by name.
 input.key(Keys.Escape);
 input.type('exam');
@@ -122,6 +126,7 @@ check(texts()[0] === 'example.com', `search finds the link: ${texts()}`);
 input.key(Keys.Escape);
 sleep(200);
 
+feature('editors');
 // Editors per kind, beside the popup.
 hover(0, 4);
 input.key(Keys.F2);
@@ -138,10 +143,15 @@ pick('add-directory');
 check(waitFor(() => editor()?.name === 'new-directory'), `Add Folder Link… opens its editor: ${editor()?.name}`);
 check(editor().browse !== null, 'with a file chooser button');
 
+feature('chooser');
 // The file chooser does not hide the unpinned popup or the editor.
 check(!state().pinned, 'unpinned');
+sleep(500); // the editor is where it says once it has been drawn
 input.glide(...centerOf(ORIGIN, editor().browse), 60);
 input.click();
+check(waitFor(() => log().includes('Editor(Dialog(true))')), 'the button opens it');
+// Opens late on a slow machine; on Sway the popup still counts as focused.
+waitFor(() => !state().focused, 4000);
 sleep(1500);
 check(state().visible && editor()?.visible, 'popup and editor stay while choosing');
 snapshot('nodes-chooser');
@@ -149,7 +159,7 @@ input.key(Keys.Escape);
 sleep(1000);
 let s = state();
 check(s.visible && s.editor?.name === 'new-directory', 'and after the chooser closes');
-input.type(`${DATA}/tree/Docs`);
+input.type(`${data}/tree/Docs`);
 input.key(Keys.Enter);
 check(waitFor(() => items()[0].type === 'directory' && items()[0].path.endsWith('/tree/Docs')), 'the folder link is saved');
 snapshot('nodes-new-directory');

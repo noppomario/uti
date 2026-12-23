@@ -4,36 +4,36 @@
 // in launcher.js (0 Files, 1 Dev/, 2 Office/, 3 ---, 4 Settings, 5 ---,
 // 6 Applications, ...).
 
-import GLib from 'gi://GLib';
 import {
     centerOf,
     check,
+    config,
+    configDir,
+    EDITOR,
+    feature,
     finish,
     Input,
     Keys,
     menuActions,
     pick as pickAt,
+    readFile,
     rowCenter,
     showLauncher,
     sleep,
     snapshot,
     state,
     waitFor,
+    WINDOWS,
+    writeFile,
 } from './lib.js';
 
 // Room on the left for the editor.
 const ORIGIN = [600, 150];
-const work = GLib.getenv('E2E_WORK');
-const CONFIG = `${work}/config/uti/launcher.json`;
+const CONFIG = `${configDir}/launcher.json`;
 const input = new Input();
 const ADD = ['add-folder', 'add-separator', 'add-command', 'add-file', 'add-directory', 'add-url', 'all-items'];
 
-function read(path) {
-    const [, bytes] = GLib.file_get_contents(path);
-    return new TextDecoder().decode(bytes);
-}
-
-const items = () => JSON.parse(read(CONFIG)).items;
+const items = () => config('launcher.json').items;
 const texts = (depth = 0) => state().levels[depth]?.texts ?? [];
 const editor = () => state().editor;
 const pick = action => pickAt(input, ORIGIN, action);
@@ -53,6 +53,7 @@ function clickField(name) {
     sleep(200);
 }
 
+feature('more');
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
 let s = showLauncher(input, ORIGIN);
 check(s.levels[0].more === 0, 'no more buttons while unpinned');
@@ -63,6 +64,7 @@ input.key(Keys.Left);
 s = state();
 check(s.pinned && s.levels[0].more === 11, 'pinned rows show their more buttons');
 
+feature('add-separator');
 // Add Separator goes before the row; no submenu.
 let actions = menuAt(0, 4);
 check(
@@ -76,6 +78,7 @@ check(items()[4].type === 'separator' && items()[5].name === 'Settings', 'a sepa
 check(texts()[4] === '' && texts()[5] === 'Settings', 'and shown there');
 check(items().every(i => typeof i.id === 'string' && i.id.length > 0), 'every item is saved with its id');
 
+feature('move-delete');
 // Move Up, then delete the new separator (no Edit on separators).
 menuAt(0, 5);
 pick('move-up');
@@ -85,6 +88,7 @@ check(!actions.includes('edit'), 'a separator has no Edit');
 pick('delete');
 check(items().length === 13 && texts()[5] === '', 'Delete removes the separator');
 
+feature('in-folder');
 // Inside a level: the level stays open after the edit.
 input.glide(...rowCenter(state(), ORIGIN, 0, 1), 60);
 input.click();
@@ -96,23 +100,28 @@ s = state();
 check(items()[1].children[1].name === 'Terminal', 'Move Down inside Dev is saved');
 check(s.levels.length === 2 && s.levels[1].texts[1] === 'Terminal', 'Dev stays open, showing the move');
 
+feature('add-app');
 // Add to Launcher from a generated row: before the node that generated it.
 input.key(Keys.Escape);
 input.glide(...rowCenter(state(), ORIGIN, 0, 6), 60);
 input.click();
 sleep(300);
-const programming = texts(1).indexOf('Programming');
-input.glide(...rowCenter(state(), ORIGIN, 1, programming), 60);
-input.click();
-sleep(300);
-actions = menuAt(2, texts(2).indexOf('E2E Editor'));
+// The Start menu has no categories.
+const depth = WINDOWS ? 1 : 2;
+if (!WINDOWS) {
+    input.glide(...rowCenter(state(), ORIGIN, 1, texts(1).indexOf('Programming')), 60);
+    input.click();
+    sleep(300);
+}
+actions = menuAt(depth, texts(depth).indexOf('E2E Editor'));
 check(actions.join() === 'add-to-launcher', 'a generated app offers Add to Launcher');
 pick('add-to-launcher');
 check(
-    items()[6].type === 'app' && items()[6].desktopId === 'uti-e2e-editor.desktop' && items()[7].type === 'apps',
+    items()[6].type === 'app' && items()[6].desktopId === EDITOR && items()[7].type === 'apps',
     'the app is saved before Applications',
 );
 
+feature('delete-folder');
 // A folder with items asks first.
 input.key(Keys.Escape);
 input.key(Keys.Escape);
@@ -124,6 +133,7 @@ input.key(Keys.Enter);
 sleep(400);
 check(!items().some(i => i.name === 'Office') && !texts().includes('Office'), 'confirming deletes the folder');
 
+feature('rename');
 // F2 opens the editor beside the popup; Enter saves.
 input.glide(...rowCenter(state(), ORIGIN, 0, 0), 60);
 input.key(Keys.F2);
@@ -140,6 +150,7 @@ check(waitFor(() => items()[0].name === 'Docs'), 'the new name is saved');
 check(items()[0].historySource?.path?.endsWith('files.xbel'), 'unchanged fields are kept');
 check(texts()[0] === 'Docs' && editor() === null, 'shown, and the editor is closed');
 
+feature('invalid-link');
 // Esc cancels; an invalid URL cannot be saved.
 menuAt(0, 1);
 pick('add-url');
@@ -157,6 +168,7 @@ const before = state().levels[0].selected;
 input.key(Keys.Up);
 check(state().levels[0].selected === before - 1, `keys are back in the popup: ${before} -> ${state().levels[0].selected}`);
 
+feature('add-command');
 // Unpinned: click into a field and on Save; the popup stays.
 for (let i = 0; i < 30 && state().focus !== 'Search'; i++) input.key(Keys.Up);
 input.key(Keys.Right);
@@ -177,6 +189,7 @@ input.click();
 check(waitFor(() => items()[1].name === 'Tool' && items()[1].command === 'true'), 'Save adds the command before Dev');
 check(state().visible && editor() === null, 'the popup stays, the editor closes');
 
+feature('add-folder');
 // Add Folder… in the empty space below the rows: appended.
 const [, lastY, , lastH] = state().levels[0].rows.at(-1);
 input.glide(ORIGIN[0] + 150, ORIGIN[1] + lastY + lastH + 24, 60);
@@ -190,11 +203,12 @@ input.type('Web');
 input.key(Keys.Enter);
 check(waitFor(() => items().at(-1).name === 'Web'), 'the folder is saved at the end');
 
+feature('broken-file');
 // A broken file is not edited.
-GLib.file_set_contents(CONFIG, '{ broken');
+writeFile(CONFIG, '{ broken');
 actions = menuAt(0, 0);
 check(actions.join() === 'fix-config', 'a broken file only offers to fix it');
 input.key(Keys.Escape);
-check(read(CONFIG) === '{ broken', 'and is left as it is');
+check(readFile(CONFIG) === '{ broken', 'and is left as it is');
 
 finish();

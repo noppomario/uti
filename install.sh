@@ -1,6 +1,7 @@
 #!/bin/bash
 # uti installer for Fedora: enables the COPR repository and installs uti,
-# uti-daemon and uti for GNOME. Updates then come with `dnf upgrade`.
+# uti-daemon and, where GNOME Shell is installed, uti for GNOME. Updates then
+# come with `dnf upgrade`.
 set -euo pipefail
 
 COPR_PROJECT="noppomario/uti"
@@ -16,7 +17,13 @@ echo "[1/4] Enabling COPR repository $COPR_PROJECT (sudo)..."
 sudo dnf -y copr enable "$COPR_PROJECT"
 
 echo "[2/4] Installing packages..."
-pkgs=(uti uti-daemon gnome-shell-extension-uti)
+pkgs=(uti uti-daemon)
+# Other desktops (KDE Plasma, Sway, ...) use the layer shell instead.
+gnome=false
+if rpm -q gnome-shell > /dev/null 2>&1; then
+    gnome=true
+    pkgs+=(gnome-shell-extension-uti)
+fi
 # dnf5 `install` leaves already installed packages (e.g. old release RPMs) as is.
 sudo dnf -y install "${pkgs[@]}"
 sudo dnf -y upgrade "${pkgs[@]}"
@@ -47,7 +54,9 @@ echo "Installation complete."
 if [ "$relogin" = true ]; then
     echo "!! Log out and log back in: the daemon needs the input group. !!"
 fi
-echo "Enable uti for GNOME (after logging back in if it is not found yet):"
-echo "  gnome-extensions enable $EXT_UUID"
+if [ "$gnome" = true ]; then
+    echo "Enable uti for GNOME (after logging back in if it is not found yet):"
+    echo "  gnome-extensions enable $EXT_UUID"
+fi
 echo "Update: sudo dnf upgrade uti"
-echo "Uninstall: sudo dnf remove uti uti-daemon gnome-shell-extension-uti"
+echo "Uninstall: sudo dnf remove ${pkgs[*]}"

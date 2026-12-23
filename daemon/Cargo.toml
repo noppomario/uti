@@ -6,6 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+uti-core = { path = "../core" }
 evdev = { version = "0.13", features = ["tokio"] }
 zbus = { version = "6", default-features = false, features = ["tokio", "service", "proxy"] }
 tokio = { version = "1", features = ["full"] }

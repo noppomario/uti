@@ -20,6 +20,7 @@ BuildRequires:  rust
 BuildRequires:  gcc
 BuildRequires:  pkgconfig(gtk4) >= 4.22
 BuildRequires:  pkgconfig(libadwaita-1) >= 1.9
+BuildRequires:  pkgconfig(gtk4-layer-shell-0)
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  desktop-file-utils
 BuildRequires:  libappstream-glib
@@ -27,13 +28,16 @@ BuildRequires:  libappstream-glib
 # The minimum versions match the gtk4-rs / libadwaita-rs features (gnome_50, v1_9).
 Requires:       gtk4 >= 4.22
 Requires:       libadwaita >= 1.9
+# The popup on KDE Plasma and other layer-shell compositors.
+Requires:       gtk4-layer-shell
 Recommends:     uti-daemon = %{version}-%{release}
-Recommends:     gnome-shell-extension-uti = %{version}-%{release}
+# Only GNOME needs the extension; elsewhere the layer shell does its work.
+Recommends:     (gnome-shell-extension-uti = %{version}-%{release} if gnome-shell)
 
 %description
-GTK4 / libadwaita popup for GNOME with clipboard history, snippets and an
-app launcher. Opened by uti-daemon on double Ctrl; positioned by the
-"uti for GNOME" extension.
+GTK4 / libadwaita popup with clipboard history, snippets and an app
+launcher. Opened by uti-daemon on double Ctrl; positioned by the
+"uti for GNOME" extension on GNOME and by the layer shell on KDE Plasma.
 
 %package -n uti-daemon
 Summary:        uti keyboard daemon for double Ctrl detection

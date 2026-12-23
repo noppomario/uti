@@ -1,63 +1,49 @@
-// Helpers for e2e scenarios: input through Mutter's RemoteDesktop API, the
-// app's GActions, and assertions on its `debug-state` JSON.
+// Helpers for e2e scenarios: input, the app's actions, assertions on its
+// `debug-state` JSON, and other apps to use it with.
 
-import Gio from 'gi://Gio';
-import GLib from 'gi://GLib';
-import System from 'system';
+import {Ctrl, Keys} from './keys.js';
 
-const RD = 'org.gnome.Mutter.RemoteDesktop';
-const APP = 'io.github.noppomario.uti';
-const APP_PATH = '/io/github/noppomario/uti';
+// Node runs them on Windows, gjs elsewhere.
+const os = await import(globalThis.process?.platform === 'win32' ? './windows.js' : './linux.js');
+
+export {Ctrl, Keys};
+export const {action, autostart, createTray, exists, inPath, readFile, remove, running, runUti, setDark, sleep, writeFile} = os;
+
 const BTN_LEFT = 0x110;
 const BTN_RIGHT = 0x111;
-/** Size of the virtual monitor (`run.sh`). */
-const MONITOR = [1400, 900];
+/** Size of a monitor (`run.sh`), without the taskbar (`run-windows.js`). */
+export const MONITOR = (os.env('E2E_MONITOR') ?? '1400x900').split('x').map(Number);
+/** Size of all of them, side by side. */
+const SCREEN = os.env('E2E_SCREEN').split('x').map(Number);
 
-export const Keys = {
-    Up: 0xff52,
-    Down: 0xff54,
-    Left: 0xff51,
-    Right: 0xff53,
-    Enter: 0xff0d,
-    Escape: 0xff1b,
-    Tab: 0xff09,
-    BackSpace: 0xff08,
-    Delete: 0xffff,
-    F2: 0xffbf,
-    Menu: 0xff67,
-    Control: 0xffe3,
-};
+/** The desktop under test: gnome, kwin, sway, hyprland or windows. */
+export const DESKTOP = os.env('E2E_DESKTOP');
+export const WINDOWS = DESKTOP === 'windows';
+/** Whether the popup opens at the pointer here, or centered. */
+export const AT_POINTER = DESKTOP !== 'sway';
 
-const work = GLib.getenv('E2E_WORK');
+/** This scenario's folder. */
+export const work = os.env('E2E_WORK');
+/** Folder with the files of fixtures (`tree/`, `files.xbel`). */
+export const data = `${work}/data`;
+/** Folder of uti's settings, and its history. */
+export const configDir = os.env('E2E_CONFIG');
+export const historyFile = os.env('E2E_HISTORY');
+/** Id of the app "E2E Editor", as `log` and `config` give it. */
+export const EDITOR = os.env('E2E_EDITOR').replaceAll('\\', '/');
+/** The URI of file `path`. */
+export const fileUri = path => (WINDOWS ? `file:///${path}` : `file://${path}`);
 const failures = [];
 
-function call(name, path, iface, method, params = null, type = null) {
-    return Gio.DBus.session.call_sync(
-        name,
-        path,
-        iface,
-        method,
-        params,
-        type ? new GLib.VariantType(type) : null,
-        Gio.DBusCallFlags.NONE,
-        -1,
-        null,
-    );
-}
-
-export function sleep(ms) {
-    GLib.usleep(ms * 1000);
-}
-
 /** Waits until `fn` returns true (polling), or gives up after `ms`. */
-export function waitFor(fn, ms = 5000) {
-    for (let t = 0; t < ms; t += 100) {
+export function waitFor(fn, ms = 5000, every = 100) {
+    for (let t = 0; t < ms; t += every) {
         try {
             if (fn()) return true;
         } catch {
             // Not ready yet.
         }
-        sleep(100);
+        sleep(every);
     }
     return false;
 }
@@ -65,29 +51,13 @@ export function waitFor(fn, ms = 5000) {
 /** Virtual pointer and keyboard. Coordinates are global (monitor) pixels. */
 export class Input {
     constructor() {
-        const [session] = call(RD, '/org/gnome/Mutter/RemoteDesktop', RD, 'CreateSession', null, '(o)')
-            .deepUnpack();
-        this.session = session;
-        this._rd('Start');
-        // Relative motion only (no screencast stream): park in the
-        // bottom-right corner (top-left is GNOME's hot corner). Motion that
-        // would leave the monitor is dropped, so halve the step down to one
-        // pixel, one axis at a time.
-        for (let d = 1024; d >= 1; d /= 2) {
-            for (let i = 0; i < 2; i++) {
-                this._rd('NotifyPointerMotionRelative', new GLib.Variant('(dd)', [d, 0]));
-                this._rd('NotifyPointerMotionRelative', new GLib.Variant('(dd)', [0, d]));
-            }
-        }
-        [this.x, this.y] = [MONITOR[0] - 1, MONITOR[1] - 1];
-    }
-
-    _rd(method, params = null) {
-        call(RD, this.session, `${RD}.Session`, method, params);
+        this.backend = os.createBackend(SCREEN);
+        [this.x, this.y] = [SCREEN[0] - 1, SCREEN[1] - 1];
+        if (DESKTOP !== 'gnome') this.backend.move(this.x, this.y);
     }
 
     _move(x, y) {
-        this._rd('NotifyPointerMotionRelative', new GLib.Variant('(dd)', [x - this.x, y - this.y]));
+        this.backend.move(x, y, this.x, this.y);
         this.x = x;
         this.y = y;
     }
@@ -109,14 +79,14 @@ export class Input {
     }
 
     click() {
-        this._rd('NotifyPointerButton', new GLib.Variant('(ib)', [BTN_LEFT, true]));
-        this._rd('NotifyPointerButton', new GLib.Variant('(ib)', [BTN_LEFT, false]));
+        this.backend.button(BTN_LEFT, true);
+        this.backend.button(BTN_LEFT, false);
         sleep(100);
     }
 
     /** Presses (`down`) or releases the left button. */
     button(down) {
-        this._rd('NotifyPointerButton', new GLib.Variant('(ib)', [BTN_LEFT, down]));
+        this.backend.button(BTN_LEFT, down);
         sleep(50);
     }
 
@@ -137,21 +107,18 @@ export class Input {
     }
 
     rightClick() {
-        this._rd('NotifyPointerButton', new GLib.Variant('(ib)', [BTN_RIGHT, true]));
-        this._rd('NotifyPointerButton', new GLib.Variant('(ib)', [BTN_RIGHT, false]));
+        this.backend.button(BTN_RIGHT, true);
+        this.backend.button(BTN_RIGHT, false);
         sleep(300);
     }
 
     key(keysym) {
-        this._rd('NotifyKeyboardKeysym', new GLib.Variant('(ub)', [keysym, true]));
-        this._rd('NotifyKeyboardKeysym', new GLib.Variant('(ub)', [keysym, false]));
-        sleep(120);
+        this.chord(keysym);
     }
 
     /** Presses `keys` together (`Keys.Control, Keys.Enter`). */
     chord(...keys) {
-        for (const k of keys) this._rd('NotifyKeyboardKeysym', new GLib.Variant('(ub)', [k, true]));
-        for (const k of keys.reverse()) this._rd('NotifyKeyboardKeysym', new GLib.Variant('(ub)', [k, false]));
+        this.backend.keys(keys);
         sleep(120);
     }
 
@@ -160,30 +127,151 @@ export class Input {
     }
 }
 
-/** Activates a GAction of the app (see `register_actions`). */
-export function action(name, param = null) {
-    const params = param === null ? [] : [new GLib.Variant('s', param)];
-    call(
-        APP,
-        APP_PATH,
-        'org.freedesktop.Application',
-        'ActivateAction',
-        new GLib.Variant('(sava{sv})', [name, params, {}]),
-    );
-}
-
 /** The app's Launcher state (`debug-state`). */
 export function state() {
     const path = `${work}/state.json`;
-    GLib.unlink(path);
+    remove(path);
     action('debug-state', path);
-    let text = null;
+    let result = null;
     waitFor(() => {
-        const [ok, bytes] = GLib.file_get_contents(path);
-        if (ok) text = new TextDecoder().decode(bytes);
-        return ok;
-    }, 2000);
-    return JSON.parse(text);
+        result = JSON.parse(readFile(path));
+        return true;
+    }, 2000, 5);
+    if (!result) throw new Error('no answer to debug-state');
+    return result;
+}
+
+/** A tap of evdev key `code`, for `Triggers.devices`. */
+const tap = code => `${code}:1 50 ${code}:0`;
+
+/**
+ * Double Ctrl and the mouse triggers: made on devices that uti or uti-daemon
+ * watches, else (no E2E_DAEMON) the daemon's signals.
+ */
+export class Triggers {
+    constructor() {
+        this.devices = os.createDevices();
+        if (!this.devices) this.daemon = os.fakeDaemon();
+    }
+
+    _signal(name) {
+        this.daemon.emit(name);
+        sleep(100);
+    }
+
+    /** Sends `sequence` (`uinput-device.py`) to the devices. */
+    play(sequence) {
+        this.devices.send(sequence);
+        sleep(100);
+    }
+
+    doubleCtrl(first = Ctrl.Left, second = first) {
+        if (this.devices) this.play(`${tap(first)} 50 ${tap(second)}`);
+        else this._signal('Triggered');
+    }
+
+    /** Left double click where the pointer is. */
+    doubleClick() {
+        if (this.devices) this.play(`${tap(BTN_LEFT)} 50 ${tap(BTN_LEFT)}`);
+        else this._signal('DoubleClicked');
+    }
+
+    /** Right click while the left button is held. */
+    leftRightClick() {
+        if (this.devices) this.play(`${BTN_LEFT}:1 50 ${tap(BTN_RIGHT)} 50 ${BTN_LEFT}:0`);
+        else this._signal('LeftRightClicked');
+    }
+}
+
+/**
+ * Top-left of the shown popup: asked on GNOME and Windows; elsewhere (no
+ * one lists layer surfaces) where uti should have put it, `pointer` or the
+ * center of its monitor. Clicks on rows then tell whether it is there.
+ */
+export function popupOrigin(pointer) {
+    const told = os.windowOrigin(state);
+    if (told) return told;
+    if (AT_POINTER) return pointer;
+    const {size} = state();
+    const left = Math.floor(pointer[0] / MONITOR[0]) * MONITOR[0];
+    return [left + Math.round((MONITOR[0] - size[0]) / 2), Math.round((MONITOR[1] - size[1]) / 2)];
+}
+
+/** Saves the whole screen to <name>.png, where the desktop can. */
+export function screenshot(name) {
+    try {
+        os.screenshot(`${work}/${name}.png`);
+    } catch (e) {
+        // KWin's virtual output draws nothing without a GPU: uti alone.
+        os.print(`     no screenshot: ${e.message}`);
+        snapshot(name);
+    }
+}
+
+/** uti's config file `name`, parsed, with / in paths. */
+export function config(name) {
+    const text = readFile(`${configDir}/${name}`);
+    return JSON.parse(WINDOWS ? text.replaceAll('\\\\', '/') : text);
+}
+
+/** Texts of the saved clipboard history, newest first. */
+export function history() {
+    try {
+        return JSON.parse(readFile(historyFile)).items.map(i => i.text.replaceAll('\r\n', '\n'));
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Starts `text-app` (.js, .ps1): {text(): its area's text, ask(what): see there,
+ * stop()}.
+ */
+export function startTextApp() {
+    const out = `${work}/text-app.json`;
+    remove(out);
+    const app = os.spawnApp('text-app', [out], `${work}/text-app.log`);
+    return {
+        text: () => {
+            let text = null;
+            waitFor(() => {
+                text = JSON.parse(readFile(out));
+                return true;
+            }, 200, 20);
+            return text;
+        },
+        ask: what => {
+            writeFile(`${out}.do`, JSON.stringify(what));
+            waitFor(() => !exists(`${out}.do`));
+        },
+        stop: app.stop,
+    };
+}
+
+/** Changes the settings row titled `title` as if used (`settings.rs`). */
+export function setting(title, value = '') {
+    action('debug-setting', `${title}=${value}`);
+    sleep(300);
+    return log().includes(`DEBUG setting ${title}=${value}: true`);
+}
+
+/** Restarts `name`, uti (by default as at login, hidden) or the daemon (`run.sh`, `run-windows.js`). */
+export function restart(name, args = name === 'uti' ? '--minimized' : '') {
+    const pid = () => readFile(`${work}/${name}.pid`).trim();
+    const old = pid();
+    writeFile(`${work}/restart-${name}`, `${args}\n`);
+    if (name === 'uti') action('quit');
+    else os.run('kill', old);
+    waitFor(() => pid() !== old);
+    if (name === 'uti') waitFor(() => state() !== null, 15000);
+    else sleep(2000);
+}
+
+/** Bares the desktop's background, or starts one: {stop()}. */
+export function startDesktop() {
+    const desktop = os.startDesktop();
+    sleep(2000);
+    return desktop;
 }
 
 /** Center of row `index` of level `depth`, in global pixels. */
@@ -192,55 +280,70 @@ export function rowCenter(s, origin, depth, index) {
     return [origin[0] + x + w / 2, origin[1] + y + h / 2];
 }
 
-/** Lines the app printed so far. */
+/** Lines the app printed so far, with / in paths. */
 export function log() {
-    const [, bytes] = GLib.file_get_contents(GLib.getenv('E2E_LOG'));
-    return new TextDecoder().decode(bytes);
+    const text = readFile(os.env('E2E_LOG'));
+    return WINDOWS ? text.replaceAll('\r\n', '\n').replace(/\\{1,2}(?!")/g, '/') : text;
 }
 
 /**
  * Shows the popup with its top-left at `origin`, gives it keyboard focus and
- * switches to the Launcher tab; returns the state.
+ * switches to the Launcher tab; returns the state. Where the popup opens
+ * centered, `origin` becomes its place there.
  */
 export function showLauncher(input, origin) {
+    waitFor(() => state() !== null, 15000);
     action('hide');
     waitFor(() => !state().visible);
     input.moveTo(...origin);
     action('show');
     waitFor(() => state().visible);
+    // On screen once it has the keyboard; a click before lands beside it.
+    waitFor(() => state().focused, 3000);
     sleep(600);
+    if (!AT_POINTER) origin.splice(0, 2, ...popupOrigin(origin));
     // A shown window may not get keyboard focus here: click its header.
     input.moveTo(origin[0] + 190, origin[1] + 12);
     input.click();
-    waitFor(() => state().active !== undefined && log().includes('active=true'));
+    waitFor(() => state().focused);
     // Clipboard is the first tab.
     for (let i = 0; i < 3 && state().tab !== 'launcher'; i++) input.key(Keys.Right);
+    onTab('launcher');
     return state();
 }
 
+/** Waits for `tab`, and until its page has slid in: rows are where they stay. */
+export function onTab(tab) {
+    const there = waitFor(() => state().tab === tab);
+    sleep(500);
+    return there;
+}
+
 /**
- * Starts `drag-source.js` (another app to drag from) with `items` and finds
+ * Starts `drag-source` (.js, .ps1), another app to drag from, with `items` and finds
  * its window by moving the pointer over the screen. Returns
  * {row(i): center of row i, log(): its output, stop()}.
  */
 export function startDragSource(input, items) {
     const probe = `${work}/probe.json`;
     const out = `${work}/drag-source.log`;
-    GLib.unlink(probe);
-    const [lib] = GLib.filename_from_uri(import.meta.url);
-    const script = GLib.build_filenamev([GLib.path_get_dirname(lib), 'drag-source.js']);
-    const env = GLib.get_environ().concat([`WAYLAND_DISPLAY=${GLib.getenv('E2E_DISPLAY')}`, 'GDK_BACKEND=wayland', 'GTK_A11Y=none']);
-    const argv = ['sh', '-c', 'exec gjs -m "$0" "$1" "$2" >"$3" 2>&1', script, JSON.stringify(items), probe, out];
-    const [, pid] = GLib.spawn_async(null, argv, env, GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.DO_NOT_REAP_CHILD, null);
+    remove(probe);
+    const app = os.spawnApp('drag-source', [JSON.stringify(items), probe], out);
     sleep(2000);
     let origin = null;
     for (let y = 60; y < MONITOR[1] && !origin; y += 40) {
         for (let x = 20; x < MONITOR[0] && !origin; x += 60) {
             input.moveTo(x, y);
-            if (GLib.file_test(probe, GLib.FileTest.EXISTS)) {
+            if (!exists(probe)) continue;
+            sleep(300);
+            // A slow first answer is of a place the pointer has left: go back
+            // for one that is of where it is.
+            for (let back = x; back >= 0 && !origin; back -= 60) {
+                remove(probe);
+                input.moveTo(back + 1, y);
+                if (!waitFor(() => exists(probe), 500)) continue;
                 sleep(100);
-                const [, bytes] = GLib.file_get_contents(probe);
-                const [lx, ly] = JSON.parse(new TextDecoder().decode(bytes));
+                const [lx, ly] = JSON.parse(readFile(probe));
                 origin = [input.x - lx, input.y - ly];
             }
         }
@@ -248,14 +351,28 @@ export function startDragSource(input, items) {
     return {
         origin,
         row: i => [origin[0] + 130, origin[1] + 24 + 48 * i],
-        log: () => new TextDecoder().decode(GLib.file_get_contents(out)[1]),
-        stop: () => GLib.spawn_command_line_sync(`kill ${pid}`),
+        log: () => readFile(out),
+        stop: app.stop,
     };
 }
 
+/** Id of the feature the checks are about (`feature`). */
+let current = null;
+
+/**
+ * Starts the checks of feature `id` of this scenario, listed as
+ * `<scenario>.<id>` in spec.toml: it works when each of them passes.
+ */
+export function feature(id) {
+    current = `${os.env('E2E_SCENARIO')}.${id}`;
+}
+
 export function check(ok, what) {
-    print(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
-    if (!ok) failures.push(what);
+    if (!current) throw new Error(`no feature() before the check: ${what}`);
+    os.print(`${ok ? 'ok  ' : 'FAIL'} [${current}] ${what}`);
+    if (ok) return;
+    failures.push(what);
+    os.failed?.(failures.length);
 }
 
 /**
@@ -286,17 +403,14 @@ export function centerOf(origin, [x, y, w, h]) {
 export function snapshot(name) {
     action('debug-key', 'snap');
     sleep(800);
-    Gio.File.new_for_path(`${work}/last.png`).copy(
-        Gio.File.new_for_path(`${work}/${name}.png`),
-        Gio.FileCopyFlags.OVERWRITE,
-        null,
-        null,
-    );
+    os.copyFile(`${work}/last.png`, `${work}/${name}.png`);
 }
 
+/** Ends the scenario; without it the checks do not count as complete. */
 export function finish() {
     if (failures.length) {
-        print(`${failures.length} failed`);
-        System.exit(1);
+        os.print(`${failures.length} failed`);
+        os.exit(1);
     }
+    os.exit(0);
 }

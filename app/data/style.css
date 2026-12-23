@@ -223,3 +223,16 @@ window.density-minimal .uti-editor-body {
 .uti-footer {
   padding: 6px 12px;
 }
+
+/* Layer-shell popup (KDE Plasma, wlroots): the compositor configures it
+   like a tiled window, which drops the CSD corners and outline. */
+window.uti-popup.uti-layer {
+  border-radius: 15px;
+  box-shadow: inset 0 0 0 1px alpha(black, 0.12);
+}
+
+/* Clicks outside the popup (layer shell, catcher.rs). Not quite transparent:
+   GTK does not map a surface with nothing to draw. */
+window.uti-catcher {
+  background: rgba(0, 0, 0, 0.005);
+}

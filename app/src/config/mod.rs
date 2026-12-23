@@ -156,6 +156,11 @@ pub struct AppConfig {
     /// Mouse launch triggers
     #[serde(default)]
     pub mouse: MouseConfig,
+
+    /// Windows: a shortcut such as `Ctrl+Shift+V` that replaces double Ctrl,
+    /// for PCs whose security software blocks keyboard hooks (read at start)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hotkey: Option<String>,
 }
 
 fn default_clipboard_limit() -> usize {
@@ -169,6 +174,7 @@ impl Default for AppConfig {
             clipboard_history_limit: default_clipboard_limit(),
             language: default_language(),
             mouse: MouseConfig::default(),
+            hotkey: None,
         }
     }
 }
@@ -176,21 +182,16 @@ impl Default for AppConfig {
 impl AppConfig {
     /// Get the path to the config file
     ///
-    /// Returns `~/.config/uti/config.json`
+    /// Returns `~/.config/uti/config.json` (see [`crate::sys::paths`])
     pub fn get_config_path() -> PathBuf {
-        let mut path = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
-        path.push("uti");
-        path.push("config.json");
-        path
+        Self::get_config_dir().join("config.json")
     }
 
     /// Get the path to the config directory
     ///
-    /// Returns `~/.config/uti/`
+    /// Returns `~/.config/uti/` (see [`crate::sys::paths`])
     pub fn get_config_dir() -> PathBuf {
-        let mut path = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
-        path.push("uti");
-        path
+        crate::sys::paths::config_dir()
     }
 
     /// Validate configuration values
@@ -232,6 +233,7 @@ impl AppConfig {
                 },
                 Err(e) => {
                     eprintln!("Failed to parse config file: {}", e);
+                    crate::sys::fs::keep_broken(&path);
                     Self::default()
                 },
             },
@@ -258,7 +260,7 @@ impl AppConfig {
         let contents = serde_json::to_string_pretty(self)
             .map_err(|e| format!("Failed to serialize config: {}", e))?;
 
-        crate::fs::write_atomic(&path, contents.as_bytes())
+        crate::sys::fs::write_atomic(&path, contents.as_bytes())
             .map_err(|e| format!("Failed to write config file: {}", e))?;
 
         println!("Config saved to: {:?}", path);
@@ -310,5 +312,14 @@ mod tests {
         theme.scrollbar = "nope".to_string();
         theme.validate();
         assert_eq!(theme.scrollbar, "overlay");
+    }
+
+    #[test]
+    fn hotkey_is_optional_and_kept_only_when_set() {
+        let config: AppConfig = serde_json::from_str("{}").unwrap();
+        assert_eq!(config.hotkey, None);
+        assert!(!serde_json::to_string(&config).unwrap().contains("hotkey"));
+        let config: AppConfig = serde_json::from_str(r#"{"hotkey": "Ctrl+Shift+V"}"#).unwrap();
+        assert_eq!(config.hotkey.as_deref(), Some("Ctrl+Shift+V"));
     }
 }

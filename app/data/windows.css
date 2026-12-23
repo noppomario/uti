@@ -1,0 +1,27 @@
+/* Windows only (appended to style.css). The font comes from sys/fonts.
+   Text colors of the Windows 11 Settings app: primary text nearly black
+   (90 % in light, white in dark) and secondary text at about 60 %, where
+   libadwaita uses 80 % and 55 %. */
+:root {
+  --window-fg-color: rgb(0 0 0 / 90%);
+  --view-fg-color: rgb(0 0 0 / 90%);
+  --headerbar-fg-color: rgb(0 0 0 / 90%);
+  --sidebar-fg-color: rgb(0 0 0 / 90%);
+  --card-fg-color: rgb(0 0 0 / 90%);
+  --dialog-fg-color: rgb(0 0 0 / 90%);
+  --popover-fg-color: rgb(0 0 0 / 90%);
+  --dim-opacity: 62%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --window-fg-color: #ffffff;
+    --view-fg-color: #ffffff;
+    --headerbar-fg-color: #ffffff;
+    --sidebar-fg-color: #ffffff;
+    --card-fg-color: #ffffff;
+    --dialog-fg-color: #ffffff;
+    --popover-fg-color: #ffffff;
+    --dim-opacity: 79%;
+  }
+}

@@ -17,10 +17,7 @@ pub struct SnippetsStore {
 impl SnippetsStore {
     /// Get storage file path (~/.config/uti/snippets.json)
     pub fn get_storage_path() -> PathBuf {
-        dirs::config_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("uti")
-            .join("snippets.json")
+        crate::sys::paths::config_dir().join("snippets.json")
     }
 
     /// Appends a snippet and returns its new id (duplicates are allowed).
@@ -99,6 +96,7 @@ pub fn load_snippets() -> SnippetsStore {
             },
             Err(e) => {
                 eprintln!("Failed to parse snippets: {}", e);
+                crate::sys::fs::keep_broken(&path);
                 SnippetsStore::default()
             },
         },
@@ -114,7 +112,7 @@ pub fn save_snippets(store: &SnippetsStore) -> Result<(), std::io::Error> {
     let path = SnippetsStore::get_storage_path();
 
     let json = serde_json::to_string_pretty(store)?;
-    crate::fs::write_atomic(&path, json.as_bytes())?;
+    crate::sys::fs::write_atomic(&path, json.as_bytes())?;
     println!("Saved {} snippets to: {:?}", store.items.len(), path);
     Ok(())
 }

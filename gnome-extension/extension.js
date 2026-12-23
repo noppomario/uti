@@ -231,7 +231,8 @@ class ShellService {
         this._watchedActors = new Set();
         this._focusWait = null;
         this._submitTimeoutId = 0;
-        this._lastClipboardText = null;
+        this._clipboardText = null;
+        this._clipboardChange = 0;
         this._pressFilterId = 0;
         this._blockBackgroundPress = false;
         this._appWatchId = 0;
@@ -258,7 +259,7 @@ class ShellService {
             .get_selection()
             .connectObject(
                 'owner-changed',
-                (selection, type) => this._onSelectionOwnerChanged(selection, type),
+                (selection, type, source) => this._onSelectionOwnerChanged(selection, type, source),
                 this
             );
 
@@ -322,7 +323,7 @@ class ShellService {
         this._impl?.unexport();
         this._impl = null;
         this._keyboard = null;
-        this._lastClipboardText = null;
+        this._clipboardText = null;
     }
 
     // --- D-Bus methods ---
@@ -541,15 +542,25 @@ class ShellService {
 
     // --- Clipboard ---
 
-    _onSelectionOwnerChanged(selection, type) {
+    /**
+     * Announces a new copy. When its owner goes away, Mutter offers the text
+     * again from memory, without the other types: neither a new copy nor, for
+     * a password, still marked as one.
+     */
+    _onSelectionOwnerChanged(selection, type, source) {
         if (type !== Meta.SelectionType.SELECTION_CLIPBOARD) return;
-        const mimes = selection.get_mimetypes(Meta.SelectionType.SELECTION_CLIPBOARD);
-        if (mimes.length === 0 || mimes.includes(PASSWORD_HINT_MIME)) return;
+        const change = ++this._clipboardChange;
+        const mimes = selection.get_mimetypes(type);
+        if (mimes.length === 0) return;
 
+        const secret = mimes.includes(PASSWORD_HINT_MIME);
+        const fromMemory = source instanceof Meta.SelectionSourceMemory;
         St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_clipboard, text) => {
-            if (!this._impl || !text || text === this._lastClipboardText) return;
-            this._lastClipboardText = text;
-            this._impl.emit_signal('ClipboardChanged', new GLib.Variant('(s)', [text]));
+            if (!this._impl || !text || change !== this._clipboardChange) return;
+            const again = fromMemory && text === this._clipboardText;
+            this._clipboardText = text;
+            if (!secret && !again)
+                this._impl.emit_signal('ClipboardChanged', new GLib.Variant('(s)', [text]));
         });
     }
 }

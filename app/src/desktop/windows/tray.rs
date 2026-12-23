@@ -1,0 +1,173 @@
+//! Tray icon: left click toggles the window, the right-click menu shows it,
+//! opens Settings or quits (the GNOME extension's panel menu)
+
+use std::cell::{Cell, RefCell};
+
+use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT};
+use windows_sys::Win32::UI::Shell::{
+    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, DestroyMenu, GetCursorPos,
+    GetSystemMetrics, LoadIconW, PostMessageW, RegisterWindowMessageW, SetForegroundWindow,
+    TrackPopupMenu, HICON, IDI_APPLICATION, LR_DEFAULTCOLOR, MF_SEPARATOR, MF_STRING, SM_CXSMICON,
+    TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CONTEXTMENU, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP,
+};
+
+use super::{emit, WM_APP_TRAY};
+use crate::desktop::DesktopEvent;
+use crate::i18n::t;
+use crate::sys::wide;
+
+/// The app icon, decoded by Windows (PNG inside icon resources is allowed).
+const ICON_PNG: &[u8] =
+    include_bytes!("../../../packaging/icons/hicolor/32x32/apps/io.github.noppomario.uti.png");
+
+const ICON_ID: u32 = 1;
+const CMD_SHOW: usize = 1;
+const CMD_SETTINGS: usize = 2;
+const CMD_QUIT: usize = 3;
+
+/// Menu texts in the main window's language, read on the main thread.
+pub struct Labels {
+    show: String,
+    settings: String,
+    quit: String,
+}
+
+impl Labels {
+    /// Texts for the current language.
+    pub fn current() -> Self {
+        Self {
+            show: t("main.tray.show").to_string(),
+            settings: t("main.tray.settings").to_string(),
+            quit: t("main.tray.quit").to_string(),
+        }
+    }
+}
+
+thread_local! {
+    static LABELS: RefCell<Option<Labels>> = const { RefCell::new(None) };
+    static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Adds the icon and keeps `labels` for the menu (desktop thread).
+pub fn init(hwnd: HWND, labels: Labels) {
+    LABELS.set(Some(labels));
+    let name = wide("TaskbarCreated");
+    // SAFETY: NUL-terminated string.
+    TASKBAR_CREATED.set(unsafe { RegisterWindowMessageW(name.as_ptr()) });
+    add(hwnd);
+}
+
+/// Whether `message` says Explorer restarted (the icon must be added again).
+pub fn is_taskbar_created(message: u32) -> bool {
+    let id = TASKBAR_CREATED.get();
+    id != 0 && message == id
+}
+
+/// Adds the icon to the notification area.
+pub fn add(hwnd: HWND) {
+    let mut data = icon_data(hwnd);
+    data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    data.uCallbackMessage = WM_APP_TRAY;
+    data.hIcon = icon();
+    for (dst, src) in data.szTip.iter_mut().zip("uti".encode_utf16()) {
+        *dst = src;
+    }
+    // SAFETY: `data` is fully initialized for NIM_ADD.
+    if unsafe { Shell_NotifyIconW(NIM_ADD, &data) } == 0 {
+        eprintln!("Tray icon failed");
+    }
+}
+
+/// Removes the icon (any thread).
+pub fn remove(hwnd: HWND) {
+    let data = icon_data(hwnd);
+    // SAFETY: identifies our icon by window and id.
+    unsafe { Shell_NotifyIconW(NIM_DELETE, &data) };
+}
+
+/// Handles a tray notification (`lparam` holds the mouse message).
+pub fn notified(hwnd: HWND, lparam: LPARAM) {
+    match lparam as u32 & 0xFFFF {
+        WM_LBUTTONUP => emit(DesktopEvent::Toggle),
+        WM_RBUTTONUP | WM_CONTEXTMENU => menu(hwnd),
+        _ => {},
+    }
+}
+
+fn icon_data(hwnd: HWND) -> NOTIFYICONDATAW {
+    NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: ICON_ID,
+        // SAFETY: all-zero is a valid NOTIFYICONDATAW.
+        ..unsafe { std::mem::zeroed() }
+    }
+}
+
+fn icon() -> HICON {
+    // SAFETY: ICON_PNG is a complete PNG image; the size comes from the system.
+    unsafe {
+        let size = GetSystemMetrics(SM_CXSMICON);
+        let icon = CreateIconFromResourceEx(
+            ICON_PNG.as_ptr(),
+            ICON_PNG.len() as u32,
+            1,
+            0x0003_0000,
+            size,
+            size,
+            LR_DEFAULTCOLOR,
+        );
+        if icon.is_null() {
+            LoadIconW(std::ptr::null_mut(), IDI_APPLICATION)
+        } else {
+            icon
+        }
+    }
+}
+
+/// Shows the right-click menu at the pointer and acts on the choice.
+fn menu(hwnd: HWND) {
+    let command = LABELS.with_borrow(|labels| {
+        let labels = labels.as_ref()?;
+        let items = [
+            (CMD_SHOW, wide(&labels.show)),
+            (CMD_SETTINGS, wide(&labels.settings)),
+            (CMD_QUIT, wide(&labels.quit)),
+        ];
+        // SAFETY: the menu and strings live until the menu is destroyed below.
+        unsafe {
+            let menu = CreatePopupMenu();
+            for (id, text) in &items {
+                if *id == CMD_QUIT {
+                    AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
+                }
+                AppendMenuW(menu, MF_STRING, *id, text.as_ptr());
+            }
+            let mut at = POINT { x: 0, y: 0 };
+            GetCursorPos(&mut at);
+            // Without this the menu stays open when clicking elsewhere.
+            SetForegroundWindow(hwnd);
+            let chosen = TrackPopupMenu(
+                menu,
+                TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                at.x,
+                at.y,
+                0,
+                hwnd,
+                std::ptr::null(),
+            );
+            PostMessageW(hwnd, WM_NULL, 0, 0);
+            DestroyMenu(menu);
+            Some(chosen as usize)
+        }
+    });
+    match command {
+        Some(CMD_SHOW) => emit(DesktopEvent::Show),
+        Some(CMD_SETTINGS) => emit(DesktopEvent::OpenSettings),
+        Some(CMD_QUIT) => emit(DesktopEvent::Quit),
+        _ => {},
+    }
+}

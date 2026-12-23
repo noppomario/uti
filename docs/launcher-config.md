@@ -37,7 +37,7 @@ This document explains how to configure `~/.config/uti/launcher.json`.
 | `file`      | `path`, `name`, `icon`                                  | Opens the file with its default app     |
 | `directory` | `path` (a path or a URI such as `trash:///`), `name`, `icon` | Lists the folder when opened: "Open This Folder", subfolders, then files (hidden files left out, at most 200) |
 | `url`       | `url`, `name`, `icon`                                   | Opens the link with its default app     |
-| `recent`    | `name`                                                  | Recent files of every app               |
+| `recent`    | `name`                                                  | Recent files of every app (Windows: Explorer's)             |
 
 A command shows the icon of the installed app that runs the same program (and, when several
 do, the same arguments); set `icon` to an icon name or an absolute file path to override it.

@@ -49,14 +49,14 @@ impl WindowState {
         self.visible
     }
 
-    /// Double Ctrl / panel click. Ignored while pinned.
+    /// Double Ctrl / panel click. Does not hide the window while pinned.
     pub fn toggle(&mut self, now: Instant) -> Option<WindowCommand> {
-        if self.pinned {
-            None
-        } else if self.visible {
-            self.hide()
-        } else {
+        if !self.visible {
             self.show(now)
+        } else if self.pinned {
+            None
+        } else {
+            self.hide()
         }
     }
 
@@ -89,9 +89,9 @@ impl WindowState {
     }
 
     /// The daemon saw a right press while left was held. Opens the Launcher
-    /// at the pointer, also when already shown; ignored while pinned.
+    /// at the pointer, also when already shown (unless pinned).
     pub fn left_right_clicked(&mut self, now: Instant) -> Option<WindowCommand> {
-        if self.left_right_click && !self.pinned {
+        if self.left_right_click && !(self.visible && self.pinned) {
             self.open(Tab::Launcher, now)
         } else {
             None
@@ -199,6 +199,18 @@ mod tests {
         s.set_pinned(true);
         assert_eq!(s.toggle(at(0)), None);
         assert!(s.is_visible());
+    }
+
+    #[test]
+    fn pinned_window_hidden_by_a_pick_is_shown_again() {
+        let mut s = WindowState::new();
+        s.set_left_right_click(true);
+        s.toggle(at(0));
+        s.set_pinned(true);
+        assert_eq!(s.hide(), Some(Hide));
+        assert_eq!(s.toggle(at(0)), Some(PositionAndPresent(Tab::Clipboard)));
+        s.hide();
+        assert_eq!(s.left_right_clicked(at(0)), Some(PositionAndPresent(Tab::Launcher)));
     }
 
     #[test]

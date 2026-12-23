@@ -25,6 +25,13 @@ impl PaletteCategory {
     pub const ALL: [PaletteCategory; 5] =
         [Self::Basic, Self::Applications, Self::Places, Self::Power, Self::Settings];
 
+    /// The tabs to show: GNOME Settings, the last one, only with `panels`.
+    pub fn shown(panels: &[SettingsPanel]) -> Vec<Self> {
+        let mut shown = Self::ALL.to_vec();
+        shown.retain(|c| *c != Self::Settings || !panels.is_empty());
+        shown
+    }
+
     /// Name in the main window's language.
     pub fn label(self) -> &'static str {
         crate::i18n::t(self.key())
@@ -71,7 +78,7 @@ fn directory(path: &str, name: Option<&str>) -> NodeKind {
 }
 
 /// Home, the user directories, bookmarks (not already listed), the trash
-/// and recent files; paths under home saved with `~`.
+/// (not on Windows, whose recycle bin is no folder) and recent files; paths under home saved with `~`.
 fn places_items(p: &Places) -> Vec<PaletteItem> {
     let (home_name, trash) = (t("main.palette.home"), t("main.palette.trash"));
     let home = Path::new(&p.home);
@@ -88,7 +95,9 @@ fn places_items(p: &Places) -> Vec<PaletteItem> {
         let saved = places::contract(&b.path, home);
         out.push(item(&name, &["folder"], directory(&saved, b.label.as_deref())));
     }
-    out.push(item(trash, &["user-trash"], directory("trash:///", Some(trash))));
+    if cfg!(not(windows)) {
+        out.push(item(trash, &["user-trash"], directory("trash:///", Some(trash))));
+    }
     out.push(item(
         t("main.rows.recentFiles"),
         &["document-open-recent-symbolic"],
@@ -98,7 +107,7 @@ fn places_items(p: &Places) -> Vec<PaletteItem> {
 }
 
 /// A panel of GNOME Settings, from its hidden `gnome-*-panel.desktop` file.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SettingsPanel {
     pub name: String,
     pub icon: Option<String>,
@@ -250,6 +259,13 @@ mod tests {
     }
 
     #[test]
+    fn gnome_settings_tab_needs_panels() {
+        assert!(!PaletteCategory::shown(&[]).contains(&PaletteCategory::Settings));
+        let panel = SettingsPanel::default();
+        assert_eq!(PaletteCategory::shown(&[panel]), PaletteCategory::ALL);
+    }
+
+    #[test]
     fn basic_has_folder_and_separator() {
         let items = items(PaletteCategory::Basic, &[], &[], &Places::default());
         assert_eq!(names(&items), ["New Folder", "Separator"]);
@@ -336,6 +352,10 @@ mod tests {
             ],
         };
         let items = items(PaletteCategory::Places, &[], &[], &places);
+        if cfg!(windows) {
+            assert_eq!(names(&items), ["Home", "Documents", "Data", "Recent Files"]);
+            return;
+        }
         assert_eq!(names(&items), ["Home", "Documents", "Data", "Trash", "Recent Files"]);
         assert_eq!(items[0].kind, directory("~", Some("Home")));
         assert_eq!(items[1].kind, directory("~/Documents", None));

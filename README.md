@@ -30,16 +30,18 @@
 - 🚀 **App Launcher**: Cascading menu of installed apps by category, power actions, folders, files, links and your own commands, with recent files for each app
 - 🔍 **Search**: Filter clipboard history or search system applications in real-time
 - 📌 **Window Pinning**: Pin button keeps the window always-on-top with auto-hide disabled
-- 🖥️ **Panel Menu**: Show/Hide, Settings and more from the GNOME panel (uti for GNOME)
-- 📍 **Cursor Positioning**: Window appears at cursor location on GNOME
+- 🖥️ **Panel Menu**: Show/Hide, Settings and more from the GNOME panel (uti for GNOME) or the tray (KDE Plasma)
+- 📍 **Cursor Positioning**: Window appears at cursor location on GNOME and KDE Plasma
 - 🎨 **Native Look**: GTK4 / libadwaita; follows the system light/dark style and accent color
 - 🔄 **Auto-start**: Optional auto-start on login (Settings)
 
 ## 📋 System Requirements
 
-- **OS**: Linux with systemd (Fedora 44+; the app needs libadwaita 1.9+)
-- **Desktop**: GNOME 50 or 51 on Wayland (recommended), other Wayland/X11 environments (limited)
+- **OS**: Linux with systemd and libadwaita 1.9+ (Fedora 44+, Arch, Ubuntu 26.04+, Debian testing)
+- **Desktop**: GNOME 50 or 51 on Wayland (recommended), KDE Plasma 6.5+, Hyprland
+  (Omarchy) and Sway on Wayland; other Wayland/X11 environments (limited)
 - **Architecture**: x86_64
+- **Windows**: Windows 11 x64, portable zip, Scoop or winget (see [Windows](#-windows))
 
 ## 🚀 Quick Start
 
@@ -51,14 +53,38 @@ curl -fsSL https://raw.githubusercontent.com/noppomario/uti/main/install.sh | ba
 
 After installation, **log out and log back in** (required for input group), then run `uti`.
 
-The installer enables the [COPR repository](https://copr.fedorainfracloud.org/coprs/noppomario/uti/), installs the packages, adds you to the `input` group and enables the daemon. To install manually instead:
+The installer enables the [COPR repository](https://copr.fedorainfracloud.org/coprs/noppomario/uti/), installs the packages (uti for GNOME only where GNOME Shell is installed), adds you to the `input` group and enables the daemon. It works on every Fedora Workstation edition and spin (KDE Plasma, Sway, COSMIC, ...). To install manually instead:
 
 ```bash
 sudo dnf copr enable noppomario/uti
-sudo dnf install uti uti-daemon gnome-shell-extension-uti
+sudo dnf install uti uti-daemon gnome-shell-extension-uti  # leave out the extension outside GNOME
 sudo usermod -aG input $USER
 systemctl --user enable --now uti-daemon.service
 ```
+
+On Fedora Atomic desktops (Silverblue, Kinoite, ...), add the repository file and layer the
+packages, then reboot and continue with the `usermod` and `systemctl` lines above (on Atomic
+the `input` group must first be copied to `/etc/group`:
+`grep -E '^input:' /usr/lib/group | sudo tee -a /etc/group`):
+
+```bash
+sudo curl -fsSLo /etc/yum.repos.d/noppomario-uti.repo \
+  "https://copr.fedorainfracloud.org/coprs/noppomario/uti/repo/fedora-$(rpm -E %fedora)/noppomario-uti-fedora-$(rpm -E %fedora).repo"
+rpm-ostree install uti uti-daemon  # add gnome-shell-extension-uti on Silverblue
+```
+
+On Ubuntu 26.04 or later (Kubuntu, Ubuntu Studio, ...) and Debian testing, download the
+`.deb` files from the [latest release](https://github.com/noppomario/uti/releases/latest) and
+install them with apt (add `gnome-shell-extension-uti_*.deb` on GNOME), then add yourself to
+the `input` group and enable the daemon as above:
+
+```bash
+sudo apt install ./uti_*_amd64.deb ./uti-daemon_*_amd64.deb
+```
+
+On Arch Linux, install `uti` and `uti-daemon` (plus `gnome-shell-extension-uti` on GNOME) from
+the [AUR](https://aur.archlinux.org/pkgbase/uti) (for example `yay -S uti uti-daemon`), then add
+yourself to the `input` group and enable the daemon as above.
 
 <details>
 <summary><strong>GNOME Users</strong></summary>
@@ -91,6 +117,60 @@ gsettings set org.gnome.shell.extensions.uti enable-tray-icon false
 
 </details>
 
+## 🔷 KDE Plasma, Hyprland and Sway
+
+Install `uti` and `uti-daemon` as above (the GNOME extension is not needed). On a Wayland
+session with Plasma 6.5 or later, uti shows the popup as a layer-shell overlay at the pointer
+(found through a short KWin script), watches the clipboard over the data-control protocol, and
+puts a tray icon with Show, Settings and Quit in the system tray (left click toggles).
+Hyprland (Omarchy) gets the same, with the pointer position from Hyprland's IPC. Sway and
+COSMIC open the popup at the center of the screen; a pick, a click elsewhere
+or double Ctrl hides it.
+
+### Hyprland and Omarchy
+
+Install `uti` and `uti-daemon` (AUR or the release's packages). Double Ctrl works as
+everywhere; to toggle the popup with a key binding too, bind `uti --toggle` (it toggles the
+running uti, or starts it shown). Hyprland 0.55 and later read `~/.config/hypr/hyprland.lua`:
+
+```lua
+hl.bind("SUPER + CTRL + V", hl.dsp.exec_cmd("uti --toggle"))
+-- Optional: open and close the popup without animation
+hl.layer_rule({ match = { namespace = "^uti$" }, no_anim = true })
+```
+
+With `hyprland.conf`: `bind = SUPER CTRL, V, exec, uti --toggle`. On Omarchy, put the binding
+in `~/.config/hypr/bindings.lua`; this one takes over Omarchy's clipboard manager key:
+
+```lua
+o.rebind("SUPER + CTRL + V", "Clipboard (uti)", "uti --toggle")
+```
+
+On Omarchy the popup also follows the theme's accent color (Omarchy sets light / dark), the
+tray icon sits in the bar's tray, and Settings > Start at login works through the session's
+XDG autostart.
+
+## 🪟 Windows
+
+Download `uti-<version>-windows-x64-portable.zip` from the
+[latest release](https://github.com/noppomario/uti/releases/latest), extract it anywhere and
+run `uti\uti.exe`. Nothing is installed: settings and history stay in `uti\data` (delete that
+folder to use `%APPDATA%\uti` instead).
+
+With a package manager (per user, no admin rights; settings in `%APPDATA%\uti`):
+
+```powershell
+scoop bucket add uti https://github.com/noppomario/scoop-bucket
+scoop install uti/uti
+# or
+winget install noppomario.uti
+```
+
+- Double Ctrl toggles the popup; the tray icon toggles it on click and has Show, Settings and Quit.
+- If security software blocks the keyboard hook, set `"hotkey": "Ctrl+Shift+V"` (any modifiers
+  plus a key) in `uti\data\config.json` and restart uti.
+- Power actions run at once (no confirmation dialog as on GNOME).
+
 ## 🎯 Why uti?
 
 **Solving the challenges of Wayland environments with modern tooling.**
@@ -118,7 +198,7 @@ gsettings set org.gnome.shell.extensions.uti enable-tray-icon false
 
 ### Basic Operation
 
-1. Press **Ctrl twice quickly** to toggle window visibility; it opens on the Clipboard tab. Optional mouse triggers (Settings > Mouse) open the Launcher tab
+1. Press **Ctrl twice quickly** to toggle window visibility; it opens on the Clipboard tab. Optional mouse triggers (Settings > Mouse) open the Launcher tab. `uti --toggle` toggles it from a key binding or script
 2. Use **←/→** to switch between Clipboard, Snippets, and Launcher tabs
 3. Use **↑/↓** to navigate items, **Enter** to select
 4. Press **1-9** to quickly select an item by its number
@@ -142,8 +222,9 @@ gsettings set org.gnome.shell.extensions.uti enable-tray-icon false
       popup, pinning it while open: drag items onto the Launcher, or pick a category with
       **←/→** and add the selected item before the row with **Enter**
     - While pinned, drag the window's edges to resize it. Each `theme.size` keeps its own
-      size; Settings > Appearance resets the current one
-    - **Note**: Always-on-top requires the "uti for GNOME" extension on GNOME/Wayland. Without the extension, only auto-hide is disabled.
+      size; Settings > Appearance resets the current one. Outside GNOME and Windows, only the
+      right and bottom edges can be dragged
+    - **Note**: Always-on-top requires the "uti for GNOME" extension on GNOME/Wayland. Without the extension, only auto-hide is disabled. On KDE Plasma the popup is always on top.
 
 ### Panel Menu (GNOME)
 
@@ -188,10 +269,11 @@ Configuration file: `~/.config/uti/config.json`
 | `theme.scrollbar` | string | `overlay` | List scrollbar: `overlay` (shown while scrolling), `always`, `hidden` (still scrolls) |
 | `clipboardHistoryLimit` | number | `50` | Max clipboard items to store |
 | `language` | string | `en` | Settings window language: `en` (English), `ja` (日本語) |
-| `mouse.desktopDoubleClick` | boolean | `false` | Show the window on a left double click on the desktop background (needs uti for GNOME; touchpad taps are not detected) |
+| `mouse.desktopDoubleClick` | boolean | `false` | Show the window on a left double click on the desktop background (needs uti for GNOME, or KWin on KDE Plasma; touchpad taps are not detected) |
 | `mouse.leftRightClick` | boolean | `false` | Show the window on a right click while holding left, anywhere. Mice with real buttons only; uti-daemon grabs them and re-emits their events, and the desktop's left long-press menu is disabled |
+| `hotkey` | string | none | Windows only: a shortcut such as `Ctrl+Shift+V` that replaces double Ctrl (read at start) |
 
-Colors follow the system style; `theme.color` and `theme.accentColor` are ignored.
+Colors follow the system style (on Omarchy, the theme's accent); `theme.color` and `theme.accentColor` are ignored.
 
 ### Snippets Data
 
@@ -293,8 +375,8 @@ sudo gpasswd -d $USER input
 
 ## ⚠️ Known Limitations
 
-- **Window appears in dock (non-GNOME)**: Hiding the window from the dash / Alt+Tab requires uti for GNOME.
-- **Window position (non-GNOME)**: On non-GNOME Wayland environments (KDE, Sway, etc.), window always appears at screen center. Enable uti for GNOME for cursor positioning.
+- **Window position (no layer shell)**: Without uti for GNOME (GNOME) or the layer shell (KDE Plasma, Sway, Hyprland, COSMIC), the window appears at screen center and in the task list.
+- **Window position (Sway, COSMIC)**: The popup opens at the center of the screen; only KWin and Hyprland tell uti where the pointer is.
 - **Recent files support**: Only apps that write to `recently-used.xbel` (GTK/GNOME apps) and VSCode are supported. KDE apps and most Electron apps are not supported.
 
 ## 🏗️ Architecture

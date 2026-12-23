@@ -2590,3 +2590,273 @@ than fit had to be scrolled, and long texts were cut.
 
 **Negative**: the window does not follow items added later; a resized list
 may end in a partial row.
+
+## ADR-045
+
+### Windows: the same GTK app with a Win32 desktop layer
+
+**Date**: 2026-12-21
+**Status**: Accepted (updates ADR-007)
+**Decision Makers**: Project team
+
+### Context
+
+uti should run on Windows, including office PCs where nothing can be
+installed. The GTK app already built and started on Windows (gvsbuild, MSVC);
+everything D-Bus provides on Linux (double Ctrl, placement, above, clipboard
+watch, panel menu) was missing. A Slint rewrite was prototyped for
+comparison (PR #253): a single small exe, but a second UI to maintain.
+
+### Decision
+
+- Keep one UI: GTK4 and libadwaita on every platform.
+- Put everything the window needs beyond GTK behind `desktop::Desktop`:
+  `desktop/gnome.rs` (extension and daemon over D-Bus) and
+  `desktop/windows/` (Win32: low-level keyboard and mouse hooks or
+  `RegisterHotKey`, the HWND for placement and focus, a clipboard listener,
+  a tray icon). Linux chooses at run time (room for a Wayland-protocol
+  backend for KDE and wlroots), Windows at compile time.
+- OS services (autostart, paths, files, power) live in `sys/<service>/`
+  with `linux.rs` and `windows.rs`; `#[cfg]` stays at file level.
+- Logic both the daemon and the Windows hooks need (double Ctrl, double
+  click, virtual keys) moves to the `uti-core` crate.
+- Ship Windows as a portable zip (exe, GTK DLLs, icons) built in CI from
+  gvsbuild's prebuilt GTK. A `data` folder next to the exe holds settings
+  and history; without it they go to `%APPDATA%\uti`.
+- `hotkey` in `config.json` replaces the keyboard hook with
+  `RegisterHotKey`, for PCs whose security software flags keyboard hooks.
+
+### Alternatives Considered
+
+1. Slint UI for Windows (PR #253): single exe of about 9 MB, but two UIs.
+2. MSYS2 GTK (GNU target): works, but bundles about twice the DLLs.
+
+### Consequences
+
+**Positive**: one UI and its tests serve both platforms; the GNOME path is
+unchanged in behavior.
+
+**Negative**: a zip of about 15 MB; Windows behavior (IME, focus, HiDPI,
+security software) is only checked on real PCs; the launcher lists GIO's
+registered Windows apps rather than the Start menu.
+
+## ADR-046
+
+### Release channels: Windows zips, Scoop, winget and the AUR
+
+**Date**: 2026-12-21
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+Releases only reached Fedora (COPR). Windows users had to take the zip from a
+CI run, and Arch users (Omarchy included) had nothing.
+
+### Decision
+
+- One release (`release/vX.Y.Z` merge) publishes every channel from
+  `release.yml`; the jobs live in that workflow because a release created with
+  `GITHUB_TOKEN` starts no other workflow.
+- Windows: two zips per release. `-portable` keeps `data\` for copies that
+  run from anywhere; the plain one leaves it out, so package managers, which
+  replace the folder on upgrade, keep settings in `%APPDATA%\uti`.
+- Scoop: an own bucket repository with the Excavator auto-update of
+  ScoopInstaller's BucketTemplate; the release attaches a filled `uti.json`
+  as the first manifest. Scoop installs per user without admin rights.
+- winget: `winget-releaser` (Komac) opens the update PR in winget-pkgs; the
+  first version is submitted by hand. Zip with a portable nested installer.
+- AUR: the release pushes `packaging/aur` (split package like the RPM spec,
+  built from the tag tarball) with an AUR SSH key.
+- Each publisher warns and skips when its secret is missing.
+
+### Alternatives Considered
+
+1. Ubuntu PPA: builds offline with Ubuntu's Rust and needs vendoring; a
+   `.deb` attached to the release is the cheaper route if Ubuntu is wanted.
+2. Homebrew: waits for macOS support.
+3. Scoop manifest in this repository: needs a workflow push to the protected
+   `main`.
+
+### Consequences
+
+**Positive**: a tag reaches Fedora, Windows (zip, Scoop, winget) and Arch.
+
+**Negative**: two more secrets (`WINGET_TOKEN`, `AUR_SSH_PRIVATE_KEY`) and a
+bucket repository to keep; the release jobs only run on a real release.
+
+## ADR-047
+
+### KDE Plasma and other layer-shell compositors: a Wayland desktop layer
+
+**Date**: 2026-12-21
+**Status**: Accepted (extends ADR-045)
+**Decision Makers**: Project team
+
+### Context
+
+Outside GNOME, nothing placed the popup, kept it above, watched the
+clipboard or showed a menu: the extension does that inside GNOME Shell.
+KDE Plasma (6.5+), wlroots compositors, Hyprland and COSMIC all offer the
+layer shell and data control, so one implementation covers them; only the
+pointer position has no common protocol.
+
+### Decision
+
+- Add `desktop/wayland/`, chosen at run time when the compositor has the
+  layer shell and `XDG_CURRENT_DESKTOP` is not GNOME. The daemon client moves
+  to `desktop/daemon.rs`, shared with `gnome.rs`.
+- The popup is a gtk4-layer-shell surface on the overlay layer, placed with
+  margins from the pointer's monitor; without a pointer position it is
+  centered.
+- Clipboard watch: `ext-data-control-v1`, falling back to
+  `wlr-data-control-unstable-v1`, on a separate Wayland connection
+  (wayland-rs) in a thread, so GTK's connection is untouched.
+- Panel menu: a StatusNotifierItem and dbusmenu served with GIO on the
+  app's bus connection, not a crate (ksni would add zbus and an async
+  runtime next to GIO).
+- Pointer position: a `CursorLocator` per compositor. KWin runs a one-shot
+  script that reports `workspace.cursorPos` and whether the desktop is under
+  it; Hyprland answers on its IPC socket; others have none.
+- Keyboard: on demand on KWin (a click elsewhere hides the popup as on
+  GNOME) and Hyprland; exclusive while unpinned elsewhere, because Sway
+  drops an on-demand surface's focus whenever it rearranges layers. Except
+  on KWin, invisible surfaces under the unpinned popup take outside clicks.
+
+### Alternatives Considered
+
+1. Ordinary toplevels with compositor window rules: no placement at the
+   pointer, and each compositor needs its own rules.
+2. ksni for the tray: less code, but a second D-Bus stack.
+
+### Consequences
+
+**Positive**: KDE Plasma gets placement at the pointer, always-on-top,
+clipboard history and a tray icon without an extension; Hyprland too;
+Sway and COSMIC get all but the pointer position.
+
+**Negative**: the app links gtk4-layer-shell on Linux (RPM build and
+runtime dependency); popovers and the item editor on a layer surface, and
+focus with real input, are only checked on a real Plasma session.
+
+## ADR-048
+
+### Debian and Ubuntu: .deb files on the GitHub Release
+
+**Date**: 2026-12-21
+**Status**: Accepted (extends ADR-046)
+**Decision Makers**: Project team
+
+### Context
+
+uti needs GTK 4.22 and libadwaita 1.9 (GNOME 50). Ubuntu 26.04 and Debian
+testing have them; Debian 13 and Ubuntu 24.04 do not. Ubuntu 26.04 ships
+Rust 1.93, older than `rust-toolchain.toml`, so a PPA built with the
+distribution's Rust would not compile uti.
+
+### Decision
+
+- `packaging/deb/build.sh` packages release binaries into `uti`,
+  `uti-daemon` and `gnome-shell-extension-uti` (the same split as the RPM
+  and AUR packages) with `dpkg-deb`; library dependencies come from
+  `dpkg-shlibdeps`, plus the GTK and libadwaita minimums.
+- `release.yml` builds them in `ubuntu:26.04` with rustup and attaches
+  them to the GitHub Release; CI builds and installs them on packaging PRs.
+- Targets: Ubuntu 26.04 and later, Debian testing. Debian 13 stays out
+  until the minimum libraries are lowered.
+
+### Alternatives Considered
+
+1. A Launchpad PPA: builds with the distribution's Rust, too old.
+2. Flatpak: no library problem, but the daemon must be on the host and
+   the launcher would start apps through `flatpak-spawn --host`.
+
+### Consequences
+
+**Positive**: Ubuntu (and its flavors) and Debian testing users install
+with apt from a release download.
+
+**Negative**: no apt repository, so no automatic updates; Debian testing
+gets packages built on Ubuntu, which works while both use the same
+library package names and testing's glibc is not older than Ubuntu's.
+
+## ADR-049
+
+### Omarchy: a toggle command and the theme's accent
+
+**Date**: 2026-12-21
+**Status**: Accepted (extends ADR-047)
+**Decision Makers**: Project team
+
+### Context
+
+Omarchy (Arch with Hyprland) users bind actions to keys in their
+Hyprland config, and Omarchy themes set colors for every app from one
+`colors.toml`. Hyprland 0.55 moved its config to Lua. Omarchy sets GNOME's
+light / dark preference, but nothing libadwaita reads carries the accent.
+
+### Decision
+
+- `uti --toggle` calls the running uti's `toggle` action over D-Bus
+  (`org.freedesktop.Application.ActivateAction`) and exits; without one it
+  starts shown. On Windows the running uti gets a window message instead.
+- On the Wayland path, when `~/.local/state/omarchy/current` (Omarchy 4)
+  or `~/.config/omarchy/current` exists, the theme's `accent` becomes
+  libadwaita's `--accent-bg-color` (text black or white by contrast), and
+  a directory monitor reloads it after a theme switch.
+- The README gives Hyprland (Lua and `hyprland.conf`) and Omarchy bindings.
+
+### Alternatives Considered
+
+1. GApplication remote activation (`register` + `activate_action`): works
+   but warns about unregistering on exit; a direct D-Bus call is quieter.
+2. Honoring `theme.accentColor` from uti's config: one more setting to
+   keep in step with the desktop theme by hand.
+
+### Consequences
+
+**Positive**: one key binding line on Hyprland; the popup matches the
+Omarchy theme and follows switches.
+
+**Negative**: tied to Omarchy's file layout, which changed in 4.0; if it
+moves again, uti falls back to libadwaita's default accent.
+
+## ADR-050
+
+### What "works" means is a list, checked on every desktop before a merge
+
+**Date**: 2026-12-22
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+uti runs on five desktops and as packages, and nobody can try each change
+on all of them by hand. Unit tests cover the UI logic, not what the
+compositor, other apps and the packages make of it.
+
+### Decision
+
+- `tools/e2e/spec.toml` lists every feature. The scenarios use uti as a
+  person would (pointer, keyboard, another app) on GNOME (Fedora 44 and
+  45, Ubuntu), KWin, Sway, Hyprland and Windows, and assert each feature.
+- The merge gate fails unless every feature was checked and works in each
+  environment. What cannot be checked somewhere is listed with the reason.
+- CI time is bounded by running desktops and shares of the scenarios in
+  parallel, only for the environments a change affects. A scenario that
+  fails runs once more, as a busy runner misses delays; the report names it.
+
+### Alternatives Considered
+
+1. A preview channel or "experimental" labels: moves the checking to a few
+   users, who may not report.
+2. Smoke checks only: missed that levels, menus and focus differ by
+   compositor.
+
+### Consequences
+
+**Positive**: a change cannot break one desktop unnoticed; a new feature
+needs a line and a check.
+
+**Negative**: CI takes minutes per change that affects the app; real GPUs,
+physical keyboards and COSMIC stay unchecked.

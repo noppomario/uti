@@ -1,10 +1,12 @@
 # Release: merging a `release/vX.Y.Z` PR (opened by the release skill) tags
 # the merge commit and publishes the release in this same workflow. Tags
 # pushed with GITHUB_TOKEN do not trigger other workflows, so no PAT is
-# needed. A manually pushed `v*` tag runs the release job only.
+# needed. A manually pushed `v*` tag runs every job but `tag`.
 #
-# Packages are built by COPR (packaging/uti.spec); the GitHub Release only
-# carries release notes.
+# After the release: COPR builds the RPMs (packaging/uti.spec), the Windows
+# job attaches the zips and the Scoop manifest, the deb job the .deb files,
+# then winget and the AUR are updated. Each publisher that needs a secret
+# warns and skips when it is not set.
 name: Release
 
 on:
@@ -83,3 +85,109 @@ jobs:
             exit 0
           fi
           curl -fsS -X POST "$COPR_WEBHOOK_URL"
+
+  windows:
+    name: Windows zips
+    needs: [tag, release]
+    if: always() && needs.release.result == 'success'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.tag.outputs.tag || github.ref_name }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - name: GTK
+        id: gtk
+        uses: ./.github/actions/windows-gtk
+        with:
+          token: ${{ github.token }}
+      - run: cargo build --release -p uti --locked
+      - name: Bundle
+        run: |
+          $version = $env:TAG -replace '^v', ''
+          packaging/windows/bundle.ps1 -Gtk ${{ steps.gtk.outputs.gtk }} -Exe target\release\uti.exe -Out dist -Version $version
+          $hash = Get-Content "dist\uti-$version-windows-x64.zip.sha256"
+          (Get-Content -Raw packaging/scoop/uti.json).Replace('@VERSION@', $version).Replace('@SHA256@', $hash) |
+            Set-Content -Encoding utf8NoBOM -NoNewline dist\uti.json
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload $env:TAG (Get-ChildItem dist -File).FullName --clobber -R $env:GITHUB_REPOSITORY
+
+  # Needs a first version in microsoft/winget-pkgs (submitted by hand, see
+  # docs/DEVELOPMENT.md), a fork of it and a classic PAT in
+  # WINGET_TOKEN (scopes public_repo, workflow).
+  winget:
+    name: winget
+    needs: [tag, windows]
+    if: always() && needs.windows.result == 'success'
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.tag.outputs.tag || github.ref_name }}
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+    steps:
+      - if: env.WINGET_TOKEN == ''
+        run: echo "::warning::WINGET_TOKEN is not set; winget was not updated"
+      - if: env.WINGET_TOKEN != ''
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
+        with:
+          identifier: noppomario.uti
+          release-tag: ${{ env.TAG }}
+          installers-regex: '-windows-x64\.zip$'
+          token: ${{ env.WINGET_TOKEN }}
+
+  # Pushes packaging/aur to ssh://aur@aur.archlinux.org/uti.git with the key
+  # in AUR_SSH_PRIVATE_KEY (the AUR account's key).
+  aur:
+    name: AUR
+    needs: [tag, release]
+    if: always() && needs.release.result == 'success'
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      TAG: ${{ needs.tag.outputs.tag || github.ref_name }}
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+    steps:
+      - if: env.AUR_SSH_PRIVATE_KEY == ''
+        run: echo "::warning::AUR_SSH_PRIVATE_KEY is not set; the AUR was not updated"
+      - if: env.AUR_SSH_PRIVATE_KEY != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - if: env.AUR_SSH_PRIVATE_KEY != ''
+        name: Push to the AUR
+        run: packaging/aur/publish.sh "${TAG#v}"
+
+  # Ubuntu 26.04+ / Debian testing: .deb files built on Ubuntu 26.04
+  # (packaging/deb/build.sh) and attached to the release. No secret needed.
+  deb:
+    name: Debian packages
+    needs: [tag, release]
+    if: always() && needs.release.result == 'success'
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.tag.outputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - name: Install build packages
+        run: packaging/deb/install-build-deps.sh
+      - run: cargo build --release --locked -p uti -p uti-daemon
+      - run: packaging/deb/build.sh "${TAG#v}" dist
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          tag_name: ${{ env.TAG }}
+          files: dist/*.deb

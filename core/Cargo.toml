@@ -1,0 +1,9 @@
+[package]
+name = "uti-core"
+version.workspace = true
+edition = "2021"
+license = "MIT"
+publish = false
+description = "uti logic shared by the app and the daemon (no GTK, no OS APIs)"
+
+[dependencies]

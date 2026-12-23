@@ -30,6 +30,9 @@ The app owns state; the daemon and the extension are services it calls.
 - **systemd** for daemon service management
 - User in `input` group for keyboard and mouse access
 
+**KDE Plasma 6.5+ and other layer-shell compositors**: gtk4-layer-shell and
+data control give the popup, clipboard watch and tray icon without an extension.
+
 **Optional**: "uti for GNOME" extension enables the panel menu, cursor positioning, always-on-top, hiding from dash / Alt+Tab, and paste on **GNOME/Wayland**. Without it, window appears at screen center and pin button only disables auto-hide.
 
 ---
@@ -50,8 +53,9 @@ double clicks, and provides virtual keyboard for auto-paste functionality.
 | Service | `uti-daemon.service` (systemd user) |
 
 A tap is a short Ctrl press with no other key in between; two taps within
-300 ms trigger (`daemon/src/detector.rs`). Two left presses within 400 ms are a
-double click (`daemon/src/click.rs`), wherever the pointer is.
+300 ms trigger (`core/src/detector.rs`). Two left presses within 400 ms are a
+double click (`core/src/click.rs`), wherever the pointer is. Both live in
+`uti-core` (`core/`), which the Windows app shares.
 
 While the app enables `SetMouseGrab`, mice with buttons and relative motion (not
 touchpads) are grabbed (`EVIOCGRAB`) and re-emitted through a uinput mirror
@@ -66,7 +70,7 @@ Main application with Clipboard, Snippets and Launcher tabs, plus a settings win
 | Property | Value |
 | -------- | ----- |
 | Toolkit | Rust + gtk4-rs 0.11 + libadwaita 0.9 (`app/`) |
-| Structure | `app.rs` controller (`Msg` loop), `ui.rs`, `editor.rs`, `dbus.rs`, `settings.rs`, `state/` (pure UI logic), `config/` `clipboard/` `snippets/` `launcher/` (data files) |
+| Structure | `app.rs` controller (`Msg` loop), `ui.rs`, `editor.rs`, `settings.rs`, `state/` (pure UI logic), `config/` `clipboard/` `snippets/` `launcher/` (data files), `desktop/` (placement, focus, clipboard watch, global triggers), `sys/` (autostart, paths, files, power) |
 | IPC | D-Bus: owns `io.github.noppomario.uti`, serves `ActivateAction`, calls `Shell1` / `Daemon1` |
 | Config | `~/.config/uti/config.json` |
 | Launcher | `~/.config/uti/launcher.json` |
@@ -144,12 +148,78 @@ sequenceDiagram
 
 ---
 
+## Desktop integration and OS services
+
+`desktop::Desktop` is everything the window needs beyond GTK: show at the
+pointer, keep above, hide from the task list, focus, clipboard watch, double
+Ctrl and mouse triggers, reported to the app as `DesktopEvent`s.
+`desktop/gnome.rs` gets them from the extension and the daemon (D-Bus below),
+`desktop/wayland/` from Wayland protocols, the compositor and the daemon,
+`desktop/windows/` from Win32. On Linux, `desktop::connect` picks `wayland/`
+when the compositor has the layer shell and `XDG_CURRENT_DESKTOP` does not
+name GNOME, else `gnome.rs`. Both use `desktop/daemon.rs` for `Daemon1`. `sys/<service>/` holds `linux.rs` and
+`windows.rs` behind one API, so `#[cfg]` stays at file level.
+
+---
+
+## Linux: KDE Plasma and other layer-shell compositors
+
+No extension: the app does in-process what uti for GNOME does in the Shell.
+
+| Function | How |
+| -------- | --- |
+| Double Ctrl, mouse triggers | uti-daemon, as on GNOME |
+| Placement, above, task lists | gtk4-layer-shell: overlay layer (`uti-layer` class restores the rounded corners), anchored top-left with margins from the pointer's monitor (`state/place.rs`); no anchors (centered) without a pointer position |
+| Focus | KWin activates a layer surface when it starts accepting focus and keeps an on-demand one focused until a click elsewhere; Hyprland activates an on-demand one when mapped; Sway (1.11) drops an on-demand surface's focus on every layer rearrange, so elsewhere the unpinned popup is exclusive. Except on KWin, invisible surfaces under the unpinned popup (`catcher.rs`) take outside clicks, which hide it. A pinned popup is on demand |
+| Pointer position, desktop hit test | `CursorLocator`; KWin: a one-shot script (`workspace.cursorPos`, topmost window under it) loaded through `org.kde.KWin /Scripting`, which reports to `KWinScript1.Report` on the app's bus name; Hyprland: `j/cursorpos`, `j/clients` and `j/monitors` on its IPC socket (desktop = no window of a shown workspace); others (Sway, COSMIC): none |
+| Clipboard watch | `ext-data-control-v1` (else `wlr-data-control-unstable-v1`) on a second Wayland connection in a thread; skips selections marked `x-kde-passwordManagerHint` |
+| Panel menu | StatusNotifierItem (`/StatusNotifierItem`) with a dbusmenu (`/MenuBar`), registered with `org.kde.StatusNotifierWatcher` by object path: left click toggles, menu has Show, Settings, Quit |
+| Accent (Omarchy) | `accent` of `~/.local/state/omarchy/current/theme/colors.toml` (or `~/.config/omarchy/current/...`) as `--accent-bg-color` in a CSS provider (`state/accent.rs`); a directory monitor on `current` reloads it when a theme switch replaces `theme` |
+
+The app links gtk4-layer-shell before GTK, as that library requires; its own
+Wayland connection uses wayland-rs's pure-Rust backend.
+
+---
+
+## Windows (portable)
+
+One process, no daemon and no extension. A thread of `desktop/windows/` owns a
+hidden window and its message loop:
+
+| Function | Win32 |
+| -------- | ----- |
+| Double Ctrl | `WH_KEYBOARD_LL` hook (observes only) fed to `uti-core`; or `RegisterHotKey` with `hotkey` set |
+| Mouse triggers | `WH_MOUSE_LL`, installed only while one is on; swallows the right click of left-held + right click |
+| Clipboard watch | `AddClipboardFormatListener`; skips content marked private (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` = 0) |
+| Placement, above, focus | the GTK window's HWND (`gdk_win32_surface_get_handle`): `SetWindowPos`, `WS_EX_TOOLWINDOW`, `SetForegroundWindow`; focus goes back to the previous window on hide |
+| Desktop hit test | `WindowFromPoint`: Explorer's `Progman` / `WorkerW` |
+| Panel menu | tray icon (`Shell_NotifyIconW`): left click toggles, menu has Show, Settings, Quit |
+| Single instance | a second start finds the hidden window and posts "show" (`NON_UNIQUE` GApplication: no session bus) |
+| Autostart | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value `uti` |
+| Power | `LockWorkStation`, `SetSuspendState`, `ExitWindowsEx`, `shutdown.exe` (no confirmation) |
+
+The launcher lists GIO's registered Windows apps. Paste is not simulated (as
+on Linux, choosing an item copies it). The zip is built from gvsbuild's GTK by
+`packaging/windows/bundle.ps1`; Adwaita's icons ship as one GResource file
+(`sys/icons`), since every extra file slows unpacking under security software.
+The UI font is Noto Sans JP (else Yu Gothic UI) at 10.5 pt: Pango on Windows
+uses only the first family, so the face must cover Japanese. Text colors
+follow the Windows 11 Settings app (`sys/fonts`, `data/windows.css`).
+Installed apps are the Start menu's (the shell's Apps folder, desktop and
+packaged apps), started through the shell (`sys/apps`); GIO's Windows list
+holds file handlers instead.
+`uti.exe --settings` opens Settings, also in a running uti.
+
+---
+
 ## D-Bus Interfaces
 
 | Owner | Bus name | Object path | Interface | Members |
 | ----- | -------- | ----------- | --------- | ------- |
 | uti-daemon | `io.github.noppomario.uti.Daemon` | `/io/github/noppomario/uti/Daemon` | `io.github.noppomario.uti.Daemon1` | signals `Triggered()`, `DoubleClicked()`, `LeftRightClicked()`, methods `Paste(b plain, b submit)`, `SetMouseGrab(b)` |
 | uti | `io.github.noppomario.uti` | `/io/github/noppomario/uti` | `org.freedesktop.Application` | `ActivateAction(s, av, a{sv})`: `toggle`, `show`, `hide`, `settings`, `check-updates`, `quit` |
+| uti (layer shell, KWin) | `io.github.noppomario.uti` | `/io/github/noppomario/uti/KWin` | `io.github.noppomario.uti.KWinScript1` | `Report(s "x y desktop")`, called by uti's KWin script |
+| uti (layer shell) | `io.github.noppomario.uti` | `/StatusNotifierItem`, `/MenuBar` | `org.kde.StatusNotifierItem`, `com.canonical.dbusmenu` | tray icon and its menu |
 | GNOME Extension | `io.github.noppomario.uti.Shell` | `/io/github/noppomario/uti/Shell` | `io.github.noppomario.uti.Shell1` | `PositionAtPointer(b activate)`, `SetAbove(b)`, `Paste(b plain, b submit)`, `PointerOnDesktop() -> b`, `SetBlockBackgroundPress(b)`, signals `ClipboardChanged(s)`, `ShellPressed()` |
 
 All `Daemon1` and `Shell1` methods reject callers that do not own
@@ -181,3 +251,7 @@ tab, everything else the Clipboard tab.
 | `~/.config/uti/snippets.json` | Pinned snippets |
 | `/usr/share/gnome-shell/extensions/uti@noppomario.github.io/` | GNOME extension |
 | `/usr/share/glib-2.0/schemas/org.gnome.shell.extensions.uti.gschema.xml` | Extension settings schema |
+
+On Windows, the files above under `~/.config/uti` and `~/.local/share/uti` are
+in the `data` folder next to `uti.exe` while it exists (portable zip), else in
+`%APPDATA%\uti`.

@@ -15,7 +15,7 @@ Complete setup guide for developing **uti** on Fedora 44.
 ## System Dependencies
 
 ```bash
-sudo dnf install -y cargo gcc gtk4-devel libadwaita-devel rpm-build
+sudo dnf install -y cargo gcc gtk4-devel libadwaita-devel gtk4-layer-shell-devel rpm-build
 ```
 
 `rpm-build` is only needed for packaging.
@@ -100,13 +100,25 @@ gdbus call --session -d io.github.noppomario.uti -o /io/github/noppomario/uti \
   -m org.freedesktop.Application.ActivateAction debug-key '[<"right">]' '{}'
 ```
 
-`just e2e` drives the app in a headless GNOME Shell (private bus, fixtures from
-`tools/e2e/fixtures`): scenarios in `tools/e2e/*.js` move the pointer and type through
-Mutter's RemoteDesktop API and assert on the app's `debug-state` (Launcher levels and row
-positions). Each scenario gets a fresh app and `fixtures/<scenario>.launcher.json` if present;
-power actions and opened files and links only log (`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from
-other apps come from `drag-source.js`, a second GTK app. `E2E_SIZE=minimal just e2e` repeats
-them per `theme.size`; snapshots land in `target/e2e/`. Needs `gnome-shell` and `gjs`; not run in CI.
+`just e2e` drives the app in a headless desktop (private bus, fixtures from
+`tools/e2e/fixtures`): scenarios in `tools/e2e/*.js` move the pointer and type through the
+compositor and assert on the app's `debug-state` (Launcher levels and row positions).
+`text-app.js` is another app to copy from and paste into. `tools/e2e/spec.toml` lists the features
+and says what "works" means: a new one gets a line there and a `feature()` in a scenario, or a
+reason why it cannot be checked. Each scenario gets a
+desktop and app of its own and `fixtures/<scenario>.launcher.json` if present; double Ctrl is
+the daemon's signal, sent by the scenario; power actions and opened files and links only log
+(`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from other apps come from `drag-source.js`.
+`lib.js` is the same everywhere; `linux.js` (gjs) and `windows.js` (Node) do what depends on the
+system. Windows has no D-Bus: scripts write actions to the file `UTI_DEBUG_COMMANDS` names.
+
+`E2E_DESKTOP` picks the desktop: `gnome` (default, with the extension from this
+tree), `kwin`, `sway` or `hyprland` (needs a DRM device).
+`tools/e2e/setup.sh DESKTOP` lists the packages and installs them in a container. `E2E_BIN` checks
+an installed `uti`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending
+its signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses another
+`theme.size`. Results, logs and screenshots land in `target/e2e/` (KWin: uti alone, its virtual
+output renders nothing without a GPU).
 
 `debug-key` skips GTK's key handling, so check these by hand after UI changes, in every
 `theme.size` (Settings > Window Size applies it live):
@@ -133,7 +145,18 @@ them per `theme.size`; snapshots land in `target/e2e/`. Needs `gnome-shell` and 
 ### "gtk4" or "libadwaita-1" not found by pkg-config
 
 ```bash
-sudo dnf install gtk4-devel libadwaita-devel
+sudo dnf install gtk4-devel libadwaita-devel gtk4-layer-shell-devel
+```
+
+### Checking Windows code on Linux
+
+The Windows job in CI builds, tests and bundles the real thing. To type-check
+`#[cfg(windows)]` code locally (no linking), use the GNU target with any
+`gtk4.pc` / `libadwaita-1.pc` that pkg-config accepts:
+
+```bash
+rustup target add x86_64-pc-windows-gnu   # plus mingw64-gcc for the bundled SQLite
+PKG_CONFIG_ALLOW_CROSS=1 cargo clippy -p uti --target x86_64-pc-windows-gnu --all-targets
 ```
 
 ### "permission denied" when running daemon
@@ -157,15 +180,23 @@ Subsequent builds are much faster (<30 seconds for small changes).
 
 ## CI
 
-`ci.yml` runs the `just` recipes; `Select jobs` skips jobs by changed files (docs-only PRs run lint only).
+`ci.yml` runs the `just` recipes; `Select jobs` skips jobs by changed files (docs-only PRs run lint only). Pushes to `main` and a weekly run do everything, so an update of a desktop that breaks uti shows up without a change here. The weekly run and manual ones add GNOME on Fedora Rawhide, which tells early what the next GNOME breaks and never holds up a merge.
 
 | Job | Runs |
 | --- | --- |
 | Rust lint and test | `fedora:44`, `just lint-rust test` |
-| Dependency audit | `just deny` (cargo-deny; also weekly) |
+| Desktop (gnome, fedora44, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:45`, GNOME also in `fedora:44`, Hyprland in Arch (each split over jobs; only GNOME on extension changes) |
+| Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works in each environment; table in the run summary and one PR comment |
+| Dependency audit | `just deny` (cargo-deny) |
 | Docs, workflow and shell lint | `just lint-md lint-gha lint-sh` |
 | Extension lint | `just lint-ext` (on `gnome-extension/` changes) |
 | RPM build | SRPM + RPMs on each COPR Fedora release (packaging-related PRs, pushes to `main`) |
+| Windows lint and test | clippy and tests on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
+| Windows build | the portable zip (`packaging/windows/bundle.ps1`) as an artifact |
+| Desktop (windows) | uti from the zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
+| AUR package | `packaging/aur/PKGBUILD` built in `archlinux:base-devel` (PRs that change `packaging/aur`) |
+| Debian packages | `ubuntu:26.04`: `packaging/deb/build.sh` builds the `.deb` files |
+| Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` (app, daemon, extension and packaging changes) |
 | Merge gate | the only required check: all of the above passed or were skipped |
 
 `codeql.yml` (Code scanning / CodeQL) runs on pushes to `main` and weekly. Actions are pinned by commit SHA; Dependabot (cargo, github-actions) opens grouped PRs monthly after a 7-day cooldown and they are merged by hand.
@@ -211,7 +242,7 @@ gh pr create --base main --fill
 gh pr merge --auto --merge
 ```
 
-When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN`, creates the GitHub Release with git-cliff notes and triggers the COPR build (no PAT needed). Pushing a `vX.Y.Z` tag manually runs the release job only.
+When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN`, creates the GitHub Release with git-cliff notes and triggers the COPR build (no PAT needed), then publishes the [other channels](#other-channels). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
 
 ### Packages (COPR)
 
@@ -223,6 +254,25 @@ GitHub Releases carry release notes only; packages are built by [COPR](https://c
 - Build trigger: the COPR custom webhook URL, stored as the `COPR_WEBHOOK_URL` repository secret (`release.yml` warns if unset)
 - `packaging/make-srpm.sh [outdir] [ref]` builds the SRPM from `ref` (default HEAD; CI and `just rpm`): version from `git describe` (`0.4.0` on a tag, `0.4.0^3.gabc1234` after it), tarball = `git archive` + `cargo vendor`, offline `--locked` build
 - CI's `RPM build` job builds the SRPM and RPMs with Fedora's rust in a matrix of the COPR chroots (`fedora: [44, 45]`; keep both lists in sync); the `Rust lint and test` container follows the development Fedora instead
+
+### Other channels
+
+Jobs of `release.yml` after the release (ADR-046). Each warns and skips when its secret is unset.
+Locally, `packaging/deb/install-build-deps.sh` (as root in an Ubuntu 26.04 container) and
+`packaging/deb/build.sh X.Y.Z dist` after a release build give the same `.deb` files.
+
+| Job | Publishes | Needs |
+|-----|-----------|-------|
+| Windows zips | `uti-X.Y.Z-windows-x64-portable.zip`, `uti-X.Y.Z-windows-x64.zip` (no `data\`, for package managers), their `.sha256` and `uti.json` (Scoop manifest from `packaging/scoop/uti.json`) on the release | - |
+| winget | Update PR for `noppomario.uti` in microsoft/winget-pkgs (`winget-releaser`, Komac) | `WINGET_TOKEN`: classic PAT with `public_repo` and `workflow`; a fork of winget-pkgs; a first version in winget-pkgs |
+| AUR | `packaging/aur` to `aur.archlinux.org/uti.git` (`packaging/aur/publish.sh`) | `AUR_SSH_PRIVATE_KEY`: the private key registered in the AUR account |
+| Debian packages | `uti_X.Y.Z_amd64.deb`, `uti-daemon_X.Y.Z_amd64.deb`, `gnome-shell-extension-uti_X.Y.Z_all.deb` on the release, built in `ubuntu:26.04` with rustup (`packaging/deb/build.sh`, dependencies from `dpkg-shlibdeps`; ADR-048) | - |
+
+One-time setup:
+
+- **Scoop**: create the public repository `noppomario/scoop-bucket` from [ScoopInstaller/BucketTemplate](https://github.com/ScoopInstaller/BucketTemplate) and put the release's `uti.json` in its `bucket/`. Its Excavator workflow updates the manifest from `checkver` / `autoupdate` afterwards.
+- **winget**: submit the first version by hand, for example with [Komac](https://github.com/russellbanks/Komac): `komac new noppomario.uti --version X.Y.Z --urls <uti-X.Y.Z-windows-x64.zip URL>` (installer type zip, nested installer `uti\uti.exe` as portable, command alias `uti`). Once merged, set `WINGET_TOKEN`.
+- **AUR**: claim the `uti` pkgbase with the account's SSH key, then set `AUR_SSH_PRIVATE_KEY`. CI's `AUR package` job builds `packaging/aur` against the latest release on PRs that change it.
 
 ### Local RPM Build
 

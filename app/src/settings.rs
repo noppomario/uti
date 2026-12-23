@@ -10,13 +10,13 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{gio, glib};
 
-use crate::autostart;
 use crate::config::AppConfig;
 use crate::i18n::{tr, LANGUAGES};
 use crate::launcher::{get_launcher_config_path, LauncherFile};
 use crate::snippets::SnippetsStore;
 use crate::state::scrollbar::Scrollbar;
 use crate::state::settings::SettingsPage;
+use crate::sys::autostart;
 
 /// `theme.size` values, in the order the settings window lists them.
 pub const SIZES: [&str; 3] = ["minimal", "normal", "wide"];
@@ -103,6 +103,88 @@ impl SettingsUi {
     }
 }
 
+/// Development aid (`debug-state`, `debug-setting`): the rows as a person
+/// would read and change them.
+impl SettingsUi {
+    /// Calls `f` for each row of every page until it returns `Some`.
+    fn find_row<T>(&self, f: &mut dyn FnMut(&adw::PreferencesRow) -> Option<T>) -> Option<T> {
+        fn walk<T>(
+            widget: &gtk::Widget,
+            f: &mut dyn FnMut(&adw::PreferencesRow) -> Option<T>,
+        ) -> Option<T> {
+            if let Some(row) = widget.downcast_ref::<adw::PreferencesRow>() {
+                return f(row);
+            }
+            let mut child = widget.first_child();
+            while let Some(c) = child {
+                if let Some(found) = walk(&c, f) {
+                    return Some(found);
+                }
+                child = c.next_sibling();
+            }
+            None
+        }
+        walk(self.stack.upcast_ref(), f)
+    }
+
+    /// The open page and the rows of all pages by title, with their value.
+    pub fn debug_state(&self) -> serde_json::Value {
+        let mut rows = serde_json::Map::new();
+        self.find_row(&mut |row| {
+            let value = if let Some(r) = row.downcast_ref::<adw::SwitchRow>() {
+                serde_json::json!(r.is_active())
+            } else if let Some(r) = row.downcast_ref::<adw::ComboRow>() {
+                let item = r.selected_item().and_downcast::<gtk::StringObject>();
+                serde_json::json!(item.map(|s| s.string().to_string()))
+            } else if let Some(r) = row.downcast_ref::<adw::SpinRow>() {
+                serde_json::json!(r.value())
+            } else {
+                serde_json::Value::Null
+            };
+            if row.is_visible() {
+                rows.insert(row.title().to_string(), value);
+            }
+            None::<()>
+        });
+        serde_json::json!({
+            "title": self.window.title().map(|t| t.to_string()),
+            "active": self.window.is_active(),
+            "page": self.page().id(),
+            "rows": rows,
+        })
+    }
+
+    /// Changes the row titled `title` to `value` (the shown option, `true`
+    /// or `false`, a number) through its widget, or presses it.
+    ///
+    /// # Returns
+    ///
+    /// Whether there is such a row and value.
+    pub fn debug_set(&self, title: &str, value: &str) -> bool {
+        self.find_row(&mut |row| {
+            if row.title() != title {
+                return None;
+            }
+            if let Some(r) = row.downcast_ref::<adw::SwitchRow>() {
+                r.set_active(value == "true");
+            } else if let Some(r) = row.downcast_ref::<adw::ComboRow>() {
+                let model = r.model()?;
+                let index = (0..model.n_items()).find(|&i| {
+                    let item = model.item(i).and_downcast::<gtk::StringObject>();
+                    item.is_some_and(|s| s.string() == value)
+                })?;
+                r.set_selected(index);
+            } else if let Some(r) = row.downcast_ref::<adw::SpinRow>() {
+                r.set_value(value.parse().ok()?);
+            } else {
+                row.downcast_ref::<adw::ActionRow>()?.emit_by_name::<()>("activated", &[]);
+            }
+            Some(())
+        })
+        .is_some()
+    }
+}
+
 /// A header bar over a preferences page.
 fn page_view(page: &adw::PreferencesPage) -> adw::ToolbarView {
     let toolbar = adw::ToolbarView::new();
@@ -138,10 +220,10 @@ pub fn populate(
     let autostart_row = adw::SwitchRow::builder()
         .title(t("general.autoStart.label"))
         .subtitle(t("general.autoStart.description"))
-        .active(autostart::is_enabled(&autostart::default_dir()))
+        .active(autostart::is_enabled())
         .build();
     autostart_row.connect_active_notify(|row| {
-        if let Err(e) = autostart::set_enabled(&autostart::default_dir(), row.is_active()) {
+        if let Err(e) = autostart::set_enabled(row.is_active()) {
             eprintln!("Failed to update autostart: {e}");
         }
     });
@@ -463,7 +545,7 @@ fn open_json(
             let created = path
                 .parent()
                 .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| crate::fs::write_atomic(&path, default.as_bytes()));
+                .and_then(|()| crate::sys::fs::write_atomic(&path, default.as_bytes()));
             if let Err(e) = created {
                 eprintln!("Failed to create {}: {e}", path.display());
                 return;
@@ -476,6 +558,9 @@ fn open_json(
 fn open_path(window: &adw::ApplicationWindow, path: &Path) {
     let file = gio::File::for_path(path);
     let shown = path.display().to_string();
+    if crate::sys::dry_open(&shown) {
+        return;
+    }
     gtk::FileLauncher::new(Some(&file)).launch(Some(window), None::<&gio::Cancellable>, move |r| {
         if let Err(e) = r {
             eprintln!("Failed to open {shown}: {e}");
@@ -484,6 +569,9 @@ fn open_path(window: &adw::ApplicationWindow, path: &Path) {
 }
 
 fn open_uri(window: &adw::ApplicationWindow, uri: &'static str) {
+    if crate::sys::dry_open(uri) {
+        return;
+    }
     gtk::UriLauncher::new(uri).launch(Some(window), None::<&gio::Cancellable>, move |r| {
         if let Err(e) = r {
             eprintln!("Failed to open {uri}: {e}");
