@@ -374,7 +374,7 @@ jobs:
   # The .deb files installed on Ubuntu, without what only the build needs, and
   # used in its GNOME: the same scenarios.
   ubuntu-desktop:
-    name: Desktop (ubuntu ${{ matrix.part }}/3)
+    name: Desktop (ubuntu ${{ matrix.part }}/2)
     needs: deb
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -384,7 +384,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2]
     container:
       image: ubuntu:26.04
       options: --privileged -v /dev/input:/dev/input
@@ -408,7 +408,7 @@ jobs:
           E2E_BIN: /usr/bin/uti
           E2E_DAEMON: /usr/bin/uti-daemon
           E2E_JOBS: 3
-          E2E_SHARD: ${{ matrix.part }}/3
+          E2E_SHARD: ${{ matrix.part }}/2
       - name: Upload results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
