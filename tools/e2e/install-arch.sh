@@ -27,7 +27,7 @@ pacman-key --populate archlinux
 id tester >/dev/null 2>&1 || useradd -m tester
 echo 'tester ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/tester
 chmod 440 /etc/sudoers.d/tester
-install_sh() { su tester -c "UTI_PACMAN='$1' setsid bash" <"$root/install.sh" 2>&1; }
+install_sh() { su tester -c "UTI_PACMAN='$1' setsid -w bash" <"$root/install.sh" 2>&1; }
 
 rm -rf /run/systemd/system
 out="$(install_sh "file://$repo")" && fail "runs without systemd"

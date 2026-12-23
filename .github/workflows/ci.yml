@@ -552,7 +552,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.arch == 'true'
     runs-on: ubuntu-latest
-    container: archlinux:base-devel
+    container:
+      image: archlinux:base-devel
+      options: --cap-add SYS_ADMIN # unshare: a build without network
     steps:
       - name: Install git (checkout keeps the history with it)
         run: pacman -Syu --noconfirm --needed git
