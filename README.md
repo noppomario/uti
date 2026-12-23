@@ -41,7 +41,7 @@
 - **Desktop**: GNOME 50 or 51 on Wayland (recommended), KDE Plasma 6.5+, Hyprland
   (Omarchy) and Sway on Wayland; other Wayland/X11 environments (limited)
 - **Architecture**: x86_64
-- **Windows**: Windows 11 x64, portable zip, Scoop or winget (see [Windows](#-windows))
+- **Windows**: Windows 11 x64, portable zip or Scoop (see [Windows](#-windows))
 
 ## 🚀 Quick Start
 
@@ -157,13 +157,11 @@ Download `uti-<version>-windows-x64-portable.zip` from the
 run `uti\uti.exe`. Nothing is installed: settings and history stay in `uti\data` (delete that
 folder to use `%APPDATA%\uti` instead).
 
-With a package manager (per user, no admin rights; settings in `%APPDATA%\uti`):
+With [Scoop](https://scoop.sh/) (per user, no admin rights; settings in `%APPDATA%\uti`):
 
 ```powershell
-scoop bucket add uti https://github.com/noppomario/scoop-bucket
-scoop install uti/uti
-# or
-winget install noppomario.uti
+scoop install https://github.com/noppomario/uti/releases/latest/download/uti.json
+scoop update uti   # later; quit uti first
 ```
 
 - Double Ctrl toggles the popup; the tray icon toggles it on click and has Show, Settings and Quit.

@@ -10,16 +10,5 @@
         }
     },
     "extract_dir": "uti",
-    "shortcuts": [["uti.exe", "uti"]],
-    "checkver": "github",
-    "autoupdate": {
-        "architecture": {
-            "64bit": {
-                "url": "https://github.com/noppomario/uti/releases/download/v$version/uti-$version-windows-x64.zip",
-                "hash": {
-                    "url": "$url.sha256"
-                }
-            }
-        }
-    }
+    "shortcuts": [["uti.exe", "uti"]]
 }

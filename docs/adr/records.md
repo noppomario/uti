@@ -2897,3 +2897,30 @@ fixed without a new version.
 
 **Negative**: Fedora waits for the Windows and Ubuntu builds, and a failure
 there holds back the whole release (the tag exists already).
+
+## ADR-053
+
+### Scoop installs from the release, without a bucket
+
+**Date**: 2026-12-23
+**Status**: Accepted (updates ADR-046)
+**Decision Makers**: Project team
+
+### Context
+
+ADR-046 planned a bucket repository for Scoop: one more repository and
+workflow to keep, and users need git to add a bucket. Scoop also installs
+from the URL of a manifest, remembers it and reads it again for
+`scoop status` and `scoop update`.
+
+### Decision
+
+Users install `releases/latest/download/uti.json`, which every release
+carries. There is no bucket.
+
+### Consequences
+
+**Positive**: nothing to set up or keep in step; an update is there as soon
+as the release is.
+
+**Negative**: `scoop search` does not find uti.
