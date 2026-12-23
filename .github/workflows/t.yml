@@ -1,0 +1,62 @@
+name: winget test
+on:
+  push:
+    branches: [claude/project-thread-15h61l-wingettest]
+permissions: {}
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      UTI_DRY_POWER: "1"
+    steps:
+      - shell: pwsh
+        run: |
+          winget --version
+          winget settings --enable LocalManifestFiles
+          mkdir m | Out-Null
+          @"
+          PackageIdentifier: noppomario.uti
+          PackageVersion: 0.11.1
+          PackageLocale: en-US
+          Publisher: noppomario
+          PackageName: uti
+          License: MIT
+          ShortDescription: test
+          InstallerType: zip
+          NestedInstallerType: portable
+          ArchiveBinariesDependOnPath: false
+          NestedInstallerFiles:
+          - RelativeFilePath: uti\uti.exe
+            PortableCommandAlias: uti
+          Installers:
+          - Architecture: x64
+            InstallerUrl: https://github.com/noppomario/uti/releases/download/v0.11.1/uti-0.11.1-windows-x64.zip
+            InstallerSha256: 428fcb5bd8c01d00ea5a44afd2e07b2c6517715bd2104ce97ca86754cf96e7e2
+          ManifestType: singleton
+          ManifestVersion: 1.10.0
+          "@ | Set-Content m\noppomario.uti.yaml
+          winget validate m
+          winget install --manifest m --scope user --accept-source-agreements --accept-package-agreements --disable-interactivity
+          echo "exit $LASTEXITCODE"
+      - if: always()
+        shell: pwsh
+        run: |
+          $p = "$env:LOCALAPPDATA\Microsoft\WinGet"
+          Get-ChildItem $p\Links | Format-List Name, LinkType, Target
+          Get-ChildItem $p\Packages -Recurse -Filter uti.exe | ForEach-Object { $_.FullName; "zone:"; Get-Content $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue }
+          (Get-ChildItem $p\Packages -Recurse -File).Count
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter "*uti*" | Select-Object FullName
+          [Environment]::GetEnvironmentVariable("Path","User")
+          # With and without the link
+          foreach ($exe in @("$p\Links\uti.exe", (Get-ChildItem $p\Packages -Recurse -Filter uti.exe | Select-Object -First 1).FullName)) {
+            if (-not (Test-Path $exe)) { "missing $exe"; continue }
+            $pr = Start-Process $exe -PassThru
+            Start-Sleep 12
+            $pr.Refresh()
+            "$exe exited=$($pr.HasExited) code=$($pr.ExitCode)"
+            Get-Process uti -ErrorAction SilentlyContinue | Select-Object Id, Path | Format-List
+            Get-Process uti -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 2
+          }
+          exit 0
