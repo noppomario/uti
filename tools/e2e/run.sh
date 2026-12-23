@@ -61,7 +61,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   }
   # What a failed scenario ($1) logged.
   report() {
-    for log in stderr shell uti; do
+    for log in stderr shell uti text-app drag-source; do
       [[ -f "$work/$1/$log.log" ]] || continue
       echo "-- $1: $log.log"
       grep -vE "msg=DebugState|^> |xkbcomp|xdg-desktop-portal|dbus-daemon|^$" "$work/$1/$log.log" | grep -vE "^\[[ 0-9.]+\]" | tail -150 || true
