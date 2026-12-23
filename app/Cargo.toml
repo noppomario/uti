@@ -15,7 +15,7 @@ serde_json = "1"
 dirs = "7"
 percent-encoding = "2"
 quick-xml = { version = "0.42", features = ["serialize"] }
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 uuid = { version = "1", features = ["v4"] }
 
@@ -37,7 +37,7 @@ windows = { version = "0.101", default-features = false, features = [
     "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",
 ] }
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_System_DataExchange",
