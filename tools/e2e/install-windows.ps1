@@ -61,3 +61,5 @@ try {
     Get-Uti | Stop-Process -Force
     Stop-Process $server
 }
+# Not the exit code of the refused installation.
+exit 0
