@@ -269,7 +269,7 @@ Locally, `packaging/deb/install-build-deps.sh` (as root in an Ubuntu 26.04 conta
 | Job | Publishes | Needs |
 |-----|-----------|-------|
 | Windows zips | `uti-X.Y.Z-windows-x64-portable.zip`, `uti-X.Y.Z-windows-x64.zip` (no `data\`, for package managers), their `.sha256` and `uti.json` (Scoop manifest from `packaging/scoop/uti.json`, installed and updated by its `releases/latest` URL; ADR-053) on the release | - |
-| winget | Update PR for `noppomario.uti` in microsoft/winget-pkgs (`winget-releaser`, Komac) | `WINGET_TOKEN`: classic PAT with `public_repo` and `workflow`; a fork of winget-pkgs; a first version in winget-pkgs |
+| winget | Pull request for `noppomario.uti` in microsoft/winget-pkgs from `packaging/winget` (`packaging/winget/publish.ps1`, Komac) | `WINGET_TOKEN`: classic PAT with `public_repo` and `workflow`; a fork of winget-pkgs in the same account |
 | AUR | `packaging/aur` to `aur.archlinux.org/uti.git` (`packaging/aur/publish.sh`) | `AUR_SSH_PRIVATE_KEY`: the private key registered in the AUR account |
 | Debian packages | `uti_X.Y.Z_amd64.deb`, `uti-daemon_X.Y.Z_amd64.deb`, `gnome-shell-extension-uti_X.Y.Z_all.deb` on the release, built in `ubuntu:26.04` (`packaging/deb/build.sh`; ADR-048) | - |
 | Ubuntu PPA | One signed source package per supported Ubuntu release from 26.04 on to `ppa:noppomario/uti` (`packaging/deb/ppa.sh`), built by Launchpad from the same `packaging/deb/debian` (ADR-051) | `PPA_GPG_PRIVATE_KEY`; the repository variable `PPA` for another archive |
@@ -277,7 +277,7 @@ Locally, `packaging/deb/install-build-deps.sh` (as root in an Ubuntu 26.04 conta
 
 One-time setup:
 
-- **winget**: submit the first version by hand, for example with [Komac](https://github.com/russellbanks/Komac): `komac new noppomario.uti --version X.Y.Z --urls <uti-X.Y.Z-windows-x64.zip URL>` (installer type zip, nested installer `uti\uti.exe` as portable, command alias `uti`). Once merged, set `WINGET_TOKEN` and add `winget install noppomario.uti` to the README.
+- **winget**: fork microsoft/winget-pkgs, set `WINGET_TOKEN` and run `release.yml` by hand for the latest tag. The first pull request asks its author to accept Microsoft's contributor license agreement. CI's `winget package` job installs `packaging/winget` with the latest release on PRs that change it. Once winget has it, add `winget install noppomario.uti` to the README.
 - **AUR**: claim the `uti` pkgbase with the account's SSH key, then set `AUR_SSH_PRIVATE_KEY`. New accounts are closed since June 2026; `packaging/aur/publish.sh X.Y.Z --check` in an `archlinux:base-devel` container builds what would be pushed.
 - **PPA**: create a [Launchpad](https://launchpad.net/) account and its PPA `uti`, and enable arm64 under "Change details" if wanted. Create a GPG key without passphrase for this alone (its name and email are published in the packages), send it to `keyserver.ubuntu.com`, register its fingerprint in the account, then set `PPA_GPG_PRIVATE_KEY` to `gpg --armor --export-secret-keys <fingerprint>`. The next uti release covers new Ubuntu releases by itself.
 - **Open Build Service**: create the account `noppomario` with "Sign Up" on [build.opensuse.org](https://build.opensuse.org/), with a password used nowhere else (OBS has no tokens for uploading, so CI signs in with it), and log in there once, then set `OBS_USERNAME` and `OBS_PASSWORD`. The job creates the project. The name of the account is in `install.sh` and the README (`home:noppomario:uti`). arm64 is not possible there: its Arch Linux is x86_64 only.

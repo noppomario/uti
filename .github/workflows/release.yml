@@ -9,7 +9,8 @@
 # Service (Arch Linux) are updated; each warns and skips when its secret is not set.
 #
 # Run by hand (workflow_dispatch) it updates one of those channels again for
-# a published release; the AUR gets the packaging files of the chosen branch.
+# a published release; the PPA gets the packaging files of the tag, the others
+# those of the chosen branch.
 name: Release
 
 on:
@@ -181,20 +182,19 @@ jobs:
     if: >-
       !cancelled() && needs.tag.result == 'success' &&
       (needs.release.result == 'success' || inputs.channel == 'winget')
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     env:
       TAG: ${{ needs.tag.outputs.tag }}
-      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
     steps:
-      - if: env.WINGET_TOKEN == ''
+      - if: env.GITHUB_TOKEN == ''
         run: echo "::warning::WINGET_TOKEN is not set; winget was not updated"
-      - if: env.WINGET_TOKEN != ''
-        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
+      - if: env.GITHUB_TOKEN != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          identifier: noppomario.uti
-          release-tag: ${{ env.TAG }}
-          installers-regex: '-windows-x64\.zip$'
-          token: ${{ env.WINGET_TOKEN }}
+          persist-credentials: false
+      - if: env.GITHUB_TOKEN != ''
+        run: ./packaging/winget/publish.ps1 $env:TAG.TrimStart("v")
 
   # Pushes packaging/aur to ssh://aur@aur.archlinux.org/uti.git with the key
   # in AUR_SSH_PRIVATE_KEY (the AUR account's key).

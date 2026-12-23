@@ -1,0 +1,68 @@
+# Usage: packaging/winget/publish.ps1 VERSION [-Check]
+#
+# Fills in the version and the checksum of the released zip. Default: opens the
+# pull request in microsoft/winget-pkgs with the token in $env:GITHUB_TOKEN
+# (release.yml). -Check: installs, starts, upgrades and uninstalls the package
+# on this machine instead (ci.yml; needs admin rights).
+param(
+    [Parameter(Mandatory)] [string] $Version,
+    [switch] $Check
+)
+$ErrorActionPreference = "Stop"
+
+$release = "https://github.com/noppomario/uti/releases/download/v$Version"
+$hash = (Invoke-RestMethod "$release/uti-$Version-windows-x64.zip.sha256").Trim().ToUpper()
+
+function New-Manifest([string] $PackageVersion) {
+    $dir = Join-Path ([IO.Path]::GetTempPath()) "winget-uti-$PackageVersion"
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    foreach ($file in Get-ChildItem $PSScriptRoot -Filter *.yaml) {
+        (Get-Content -Raw $file).
+            Replace('PackageVersion: "@VERSION@"', "PackageVersion: `"$PackageVersion`"").
+            Replace('@VERSION@', $Version).Replace('@SHA256@', $hash) |
+            Set-Content -NoNewline -Encoding utf8NoBOM (Join-Path $dir $file.Name)
+    }
+    $dir
+}
+
+function Invoke-Checked([string] $Command) {
+    & $Command @args | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "$Command $args failed ($LASTEXITCODE)" }
+}
+
+$agree = "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity"
+$manifest = New-Manifest $Version
+Invoke-Checked winget validate $manifest --disable-interactivity
+
+if (-not $Check) {
+    Invoke-Checked winget install --id russellbanks.Komac --version 2.17.2 --exact @agree
+    $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" +
+        [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + $env:Path
+    Invoke-Checked komac sync-fork
+    Invoke-Checked komac submit $manifest --yes
+    return
+}
+
+function Test-Start {
+    $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" + $env:Path
+    $exe = (Get-Command uti).Source
+    # As typed in a terminal. Start-Process would wait at Windows' warning: files
+    # from a local manifest are marked as downloaded, those from winget are not.
+    & $exe
+    Start-Sleep 5
+    $running = @(Get-Process uti -ErrorAction SilentlyContinue | Where-Object Path -eq $exe)
+    if (-not $running) { throw "uti does not run after 'uti'" }
+    Write-Host "Runs: $exe"
+    $running | Stop-Process -Force
+    $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+}
+
+Invoke-Checked winget settings --enable LocalManifestFiles
+Invoke-Checked winget install --manifest (New-Manifest "0.0.1") @agree
+Test-Start
+Invoke-Checked winget install --manifest $manifest @agree
+Test-Start
+Invoke-Checked winget uninstall --manifest $manifest --disable-interactivity
+if (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter uti.exe) {
+    throw "uti.exe is still there after uninstalling"
+}
