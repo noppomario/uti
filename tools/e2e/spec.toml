@@ -68,7 +68,7 @@ scaled = 23
 screens = 14
 settings = 24
 snippet-edit = 18
-tray = 10
+tray = 14
 
 [basics]
 start = "starts hidden and answers"
@@ -235,7 +235,7 @@ left-right = "right click while holding left opens the Launcher, only when turne
 desktop-double-click = "a double click on the desktop, not on apps, opens the Launcher, only when turned on"
 
 [tray]
-icon = "uti is in the panel or tray"
+icon = "uti is in the panel or tray, on GNOME until its setting or the extension is turned off"
 toggle = "it shows and hides the popup"
 menu = "its menu shows the popup and Settings, in front"
 quit = "its menu ends uti"

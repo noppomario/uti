@@ -12,7 +12,7 @@ Toggled by double Ctrl. Components:
 - `gnome-extension/` - "uti for GNOME": positioning, always-on-top, clipboard watch,
   panel menu (D-Bus `Shell1` service)
 - `tools/` - what the merge gate runs: `ci/` (which jobs, containers), `e2e/` (uti used like a person
-  would, on every desktop; `spec.toml` lists what works), `readme/`, `stores/`, `types/`
+  would, on every desktop; `spec.toml` lists what works), `readme/`, `stores/`
 - `packaging/` - COPR, PPA, Arch (OBS), winget, Scoop, zip; `install.sh` picks the repository
 - `docs/` - see below; screenshots of the README in `docs/assets/`
 
