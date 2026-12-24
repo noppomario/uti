@@ -38,6 +38,9 @@ setting() { as_user "gsettings get org.gnome.shell $1"; }
 docker build -q -t uti-first-setup --build-arg IMAGE="${2:-ubuntu:26.04}" - >/dev/null <<'EOF'
 ARG IMAGE
 FROM $IMAGE
+# archive.ubuntu.com can be very slow; the first mirror is next to GitHub's runners.
+RUN printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\n' > /etc/apt/mirrors.txt && \
+  sed -i 's|^URIs: .*|URIs: mirror+file:/etc/apt/mirrors.txt|' /etc/apt/sources.list.d/ubuntu.sources
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   curl systemd systemd-sysv dbus-user-session libpam-systemd sudo dconf-gsettings-backend dconf-service \
   libglib2.0-bin gnome-shell
