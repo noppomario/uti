@@ -138,7 +138,7 @@ feature('rename');
 input.glide(...rowCenter(state(), ORIGIN, 0, 0), 60);
 input.key(Keys.F2);
 check(waitFor(() => editor()?.name === 'edit-command'), 'F2 opens the command in the editor');
-let e = editor();
+const e = editor();
 check(e.fields.name.focus && e.fields.name.text === 'Files', `the name has the focus: ${JSON.stringify(e.fields.name)}`);
 check(e.fields.history.text !== '' && e.fields.historyValue.text.endsWith('files.xbel'), 'the history is shown');
 check(state().visible && state().levels[0].texts[0] === 'Files', 'the popup stays');

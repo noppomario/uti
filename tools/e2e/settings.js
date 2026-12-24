@@ -6,7 +6,6 @@ import {
     check,
     config,
     configDir,
-    exists,
     feature,
     finish,
     historyFile,

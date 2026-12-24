@@ -48,8 +48,12 @@ class Summary(unittest.TestCase):
         self.assertEqual(self.problems("one", "ok   [a.first] x\n"), [("a.second", "not checked")])
 
     def test_not_in_the_list(self):
-        self.assertEqual(self.problems("two", "ok   [a.first] x\nok   [b.only] y\nok   [b.new] z\n"), [("b.new", "not in spec.toml")])
-        self.assertEqual(self.problems("two", "ok   [a.first] x\nok   [b.only] y\nok   z\n"), [("run", "not in spec.toml")])
+        self.assertEqual(
+            self.problems("two", "ok   [a.first] x\nok   [b.only] y\nok   [b.new] z\n"), [("b.new", "not in spec.toml")]
+        )
+        self.assertEqual(
+            self.problems("two", "ok   [a.first] x\nok   [b.only] y\nok   z\n"), [("run", "not in spec.toml")]
+        )
 
     def test_a_second_try_does_not_count(self):
         text = "ok   [a.first] x\nok   [a.second] y\nretry [a.first] x\n"

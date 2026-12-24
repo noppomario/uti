@@ -24,7 +24,7 @@ KEYS = (30, 46, 47, 29, 97)
 
 
 def create(name, product, keys, axes=()):
-    device = open("/dev/uinput", "wb", buffering=0)
+    device = open("/dev/uinput", "wb", buffering=0)  # noqa: SIM115 (open for as long as the device exists)
     fcntl.ioctl(device, UI_SET_EVBIT, EV_KEY)
     for key in keys:
         fcntl.ioctl(device, UI_SET_KEYBIT, key)

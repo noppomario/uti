@@ -150,10 +150,10 @@ impl WindowState {
 
     /// Such a popover closed; `active` is whether the window has focus
     /// again (not when the click that closed it went to another window).
-    /// Checked only once the last one is closed.
+    /// Nothing happens before the last one is closed.
     pub fn popover_closed(&mut self, active: bool) -> Option<WindowCommand> {
         self.grabbing_popovers = self.grabbing_popovers.saturating_sub(1);
-        if active || self.grabbing_popovers > 0 {
+        if active {
             None
         } else {
             self.focus_lost()
@@ -324,7 +324,7 @@ mod tests {
         s.show(at(0));
         assert_eq!(s.shell_pressed(at(100)), None);
         assert!(s.is_visible());
-        assert_eq!(s.shell_pressed(at(600)), Some(Hide));
+        assert_eq!(s.shell_pressed(at(0) + SHOW_GRACE), Some(Hide));
     }
 
     #[test]

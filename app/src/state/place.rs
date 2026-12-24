@@ -127,6 +127,17 @@ mod tests {
     }
 
     #[test]
+    fn layer_margins_start_at_the_corner_of_the_monitor() {
+        let second = Rect {
+            left: 1920,
+            top: 100,
+            right: 3840,
+            bottom: 1180,
+        };
+        assert_eq!(layer_margins((2000, 300), (400, 500), (0, 0), second), (80, 200));
+    }
+
+    #[test]
     fn layer_margins_keep_the_window_inside() {
         assert_eq!(layer_margins((1900, 1030), (400, 500), (0, 0), AREA), (1520, 540));
     }

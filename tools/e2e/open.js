@@ -76,6 +76,7 @@ if (triggers.devices) {
     }
     feature('triple-ctrl');
     triggers.play(Array(3).fill(`${L}:1 40 ${L}:0`).join(' 60 '));
+    waitFor(visible);
     sleep(600);
     check(visible(), 'three quick taps open it once');
     hide();

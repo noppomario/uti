@@ -333,12 +333,10 @@ impl Tree {
         if !row.selectable {
             return None;
         }
-        // Reaching a deeper level keeps the child the pointer moved into.
-        if self.pending.is_some_and(|p| p.depth < depth) {
-            self.pending = None;
-        }
         self.active = depth;
         self.levels[depth].selected = Some(index);
+        // Every way out of here replaces what waits on another level, so
+        // reaching an open child in time keeps it.
         if self.child_open(depth, index) {
             self.pending = None;
             return None;
@@ -656,6 +654,54 @@ mod tests {
         t.leave(1);
         t.leave(0);
         assert_eq!(t.hover_elapsed(tok), None);
+    }
+
+    #[test]
+    fn leaving_another_level_keeps_the_pending_hover() {
+        let mut t = tree(&[L, F]);
+        let token = t.hover(0, 1).unwrap();
+        t.leave(1);
+        assert!(t.hover_elapsed(token).is_some());
+    }
+
+    #[test]
+    fn a_menu_drops_the_pending_hover() {
+        let mut t = tree(&[L, F]);
+        let token = t.hover(0, 1).unwrap();
+        t.cancel_pending();
+        assert_eq!(t.hover_elapsed(token), None);
+    }
+
+    #[test]
+    fn hovering_in_a_child_closes_only_what_is_deeper() {
+        let mut t = entered();
+        t.push(1, 1, vec![L], false);
+        let token = t.hover(1, 3).unwrap();
+        assert_eq!(t.hover_elapsed(token), None);
+        assert_eq!((t.depth(), t.active()), (1, 1));
+    }
+
+    #[test]
+    fn closing_all_levels_returns_to_the_root() {
+        let mut t = entered();
+        t.close_all();
+        assert_eq!((t.depth(), t.active()), (0, 0));
+    }
+
+    #[test]
+    fn levels_know_the_row_they_belong_to() {
+        let mut t = tree(&[L, F]);
+        t.push(0, 1, vec![L], false);
+        assert_eq!((t.owner(0), t.owner(1), t.owner(2)), (None, Some(1), None));
+    }
+
+    #[test]
+    fn a_root_selection_is_restored() {
+        let mut t = tree(&[L, S, L]);
+        t.select_root(2);
+        assert_eq!(t.selected(0), Some(2));
+        t.select_root(1);
+        assert_eq!(t.selected(0), Some(2), "separators cannot be selected");
     }
 
     #[test]

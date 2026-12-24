@@ -2,6 +2,7 @@
 # focus; writes its text to $Out on every change and does what $Out.do asks.
 param([Parameter(Mandatory)] [string] $Out)
 $ErrorActionPreference = "Stop"
+. "$PSScriptRoot/retry.ps1"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System;
@@ -14,8 +15,8 @@ $form = [Windows.Forms.Form]@{ Text = "text app"; WindowState = "Maximized" }
 $box = [Windows.Forms.TextBox]@{ Dock = "Fill"; Multiline = $true; MaxLength = 0 }
 $form.Controls.Add($box)
 function Save {
-    $json = ConvertTo-Json -Compress $box.Text.Replace("`r`n", "`n")
-    [IO.File]::WriteAllText($Out, $json)
+    $json = ConvertTo-Json -Compress -InputObject $box.Text.Replace("`r`n", "`n")
+    Retry { [IO.File]::WriteAllText($Out, $json) }
 }
 $box.add_TextChanged({ Save })
 # The .NET Framework's text box has no Ctrl+A.
@@ -30,7 +31,7 @@ $form.add_Shown({
 $timer = [Windows.Forms.Timer]@{ Interval = 50 }
 $timer.add_Tick({
     if (-not (Test-Path "$Out.do")) { return }
-    $ask = [IO.File]::ReadAllText("$Out.do") | ConvertFrom-Json
+    $ask = Retry { [IO.File]::ReadAllText("$Out.do") } | ConvertFrom-Json
     $has = $ask.PSObject.Properties.Name
     if ($has -contains "text") { $box.Text = $ask.text.Replace("`n", "`r`n") }
     if ($has -contains "secret") {
@@ -45,7 +46,7 @@ $timer.add_Tick({
         # Maximized without a border it covers the taskbar.
         $form.WindowState = "Maximized"
     }
-    [IO.File]::Delete("$Out.do")
+    Retry { [IO.File]::Delete("$Out.do") }
 })
 $timer.Start()
 [Windows.Forms.Application]::Run($form)

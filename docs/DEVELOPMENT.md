@@ -194,13 +194,15 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | Job | Runs |
 | --- | --- |
 | Rust lint and test | `fedora:44`, `just lint-rust test` |
+| Tests notice changes | `just mutants` ([cargo-mutants](https://mutants.rs/): `cargo install --locked cargo-mutants`) breaks `core/` and `app/src/state/` in one place after the other; a test has to fail each time. Pull requests: the changed lines; weekly: everything |
+| Published versions | weekly: the stores that the README installs from have the latest release (`tools/stores/stores.py`, with a list of those that have no uti yet) |
 | Desktop (gnome, fedora44, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:45`, GNOME also in `fedora:44`, Hyprland in Arch (each split over jobs) |
 | Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works at the first try in each environment; table in the run summary and one PR comment |
 | Dependency audit | `just deny` (cargo-deny) |
-| Docs, workflow and shell lint | `just lint-md lint-gha lint-sh lint-notes test-tools` |
+| Docs and tools lint | `just lint-md lint-gha lint-sh lint-tools lint-notes test-tools`: also that the docs name files, recipes, jobs and options that exist |
 | Extension lint | `just lint-ext` |
 | RPM build | SRPM + RPMs on each COPR Fedora release |
-| Windows lint and test | clippy and tests on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
+| Windows lint and test | clippy, tests and PSScriptAnalyzer on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
 | Windows build | the zips of a release (`packaging/windows/bundle.ps1`) with the workflow `release.yml` calls too: `build-windows.yml` |
 | Desktop (windows) | uti from the portable zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
 | Arch packages | `archlinux:base-devel`: `packaging/obs/publish.sh --check` builds the packages without network |
@@ -261,7 +263,7 @@ When the PR merges, `release.yml` builds the Windows zips and `.deb` files, chec
 
 ### Packages (COPR)
 
-The RPMs are built by [COPR](https://copr.fedorainfracloud.org/coprs/noppomario/uti/) (`noppomario/uti`, chroot `fedora-44-x86_64`). `packaging/uti.spec` builds `uti`, `uti-daemon` and `gnome-shell-extension-uti` (noarch).
+The RPMs are built by [COPR](https://copr.fedorainfracloud.org/coprs/noppomario/uti/) (`noppomario/uti`). `packaging/uti.spec` builds `uti`, `uti-daemon` and `gnome-shell-extension-uti` (noarch).
 
 - COPR package: source type SCM, committish `main`, SRPM method `make_srpm`, spec `packaging/uti.spec`. Project setting "Generate AppStream metadata" is on, so GNOME Software lists uti as an app. Do not enable COPR's GitHub push integration.
 - `.copr/Makefile` builds the latest `vX.Y.Z` tag on `main`, not the branch tip, so a leaked webhook URL cannot publish unreleased code

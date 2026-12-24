@@ -60,7 +60,7 @@ impl DoubleTapDetector {
             (State::Tapped { at }, KeyEvent::CtrlDown) => (
                 State::CtrlHeld {
                     since: now,
-                    previous_tap: (now - at < DOUBLE_TAP_INTERVAL).then_some(at),
+                    previous_tap: Some(at),
                 },
                 false,
             ),

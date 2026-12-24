@@ -25,8 +25,9 @@ const EVDEV = {
 };
 for (const [first, row] of [[2, '1234567890'], [16, 'qwertyuiop'], [30, 'asdfghjkl'], [44, 'zxcvbnm']])
     [...row].forEach((ch, i) => { EVDEV[ch.codePointAt(0)] = first + i; });
-[[12, '-='], [26, '[]'], [39, ";'`"], [43, '\\'], [51, ',./']].forEach(([first, row]) =>
-    [...row].forEach((ch, i) => { EVDEV[ch.codePointAt(0)] = first + i; }));
+[[12, '-='], [26, '[]'], [39, ";'`"], [43, '\\'], [51, ',./']].forEach(([first, row]) => {
+    [...row].forEach((ch, i) => { EVDEV[ch.codePointAt(0)] = first + i; });
+});
 /** Characters typed with Shift: the key each is on. */
 const SHIFTED = Object.fromEntries([
     ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(ch => [ch, ch.toLowerCase()]),

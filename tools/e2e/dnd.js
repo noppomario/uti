@@ -34,7 +34,7 @@ showLauncher(input, ORIGIN);
 const before = JSON.stringify(items());
 
 drag(0, 4, at(0, 0, 0.2));
-let s = state();
+const s = state();
 check(s.visible && JSON.stringify(items()) === before, 'unpinned: no drag, the popup stays');
 
 feature('reorder');
@@ -68,7 +68,7 @@ drag(0, 1, at(0, find(0, 'Office')), {
     },
 });
 check(mid.drop?.into === find(0, 'Office') + 1, `the folder row is highlighted: ${JSON.stringify(mid.drop)}`);
-let office = items().find(i => i.name === 'Office');
+const office = items().find(i => i.name === 'Office');
 check(names(office.children).join() === 'Writer,Files', `Files went to the end of Office: ${names(office.children)}`);
 check(!texts().includes('Files'), 'and left the root');
 
@@ -87,8 +87,9 @@ check(mid.levels.length === 2 && mid.levels[1].texts[0] === 'Terminal', 'holding
 input.glide(...at(1, 0, 0.2), 300, 15);
 sleep(200);
 input.button(false);
-sleep(700);
 const dev = () => items().find(i => i.name === 'Dev');
+waitFor(() => names(dev().children)[0] === 'Settings');
+sleep(700);
 check(names(dev().children)[0] === 'Settings', `Settings dropped first in Dev: ${names(dev().children)}`);
 check(state().levels.length === 2, 'Dev stays open after the drop');
 
