@@ -97,10 +97,13 @@ fn basics() {
     sleep(300);
 
     uti.feature("apps");
-    open();
-    input.key(Key::Right);
-    input.key(Key::Right);
-    uti.check(uti.on_tab("launcher"), "Right goes to Launcher");
+    let open_launcher = || {
+        open();
+        input.key(Key::Right);
+        input.key(Key::Right);
+        uti.on_tab("launcher")
+    };
+    uti.check(open_launcher(), "Right goes to Launcher");
     let lists = |level, text: &str| wait_for(5000, || uti.entries(level).iter().any(|t| t == text));
     uti.click_entry(POINTER, 0, "Applications");
     if uti.desktop == Desktop::Windows {
@@ -121,9 +124,9 @@ fn basics() {
     uti.screenshot("basics-apps");
 
     uti.feature("type-to-search");
-    while uti.state().levels.len() > 1 {
-        input.key(Key::Escape);
-    }
+    triggers.double_ctrl();
+    uti.hidden();
+    open_launcher();
     input.type_text("e2e edito");
     uti.check(
         wait_for(2000, || uti.entries(0) == ["E2E Editor"]),
