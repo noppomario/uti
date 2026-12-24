@@ -44,6 +44,12 @@ feature's name in `README.md`, `docs/`, `app/packaging/` (metainfo) and the text
   what the code or a check says by itself.
 - A decision that a later reader would question has an ADR; one that is overturned says so.
 
+## Purpose and security
+
+- A new feature or option fits [PRODUCT](docs/PRODUCT.md), and what it needs is worth it there.
+- The threat model in [SECURITY](SECURITY.md) still holds: new input from outside is on its list, and
+  nothing it accepts is reported again.
+
 ## Look
 
 The comment with the results of the desktops lists the pictures that differ from main, with a page to
