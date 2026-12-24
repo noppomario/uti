@@ -37,9 +37,17 @@ feature('toggle');
 tray.click();
 check(waitFor(visible), 'it shows the popup');
 sleep(800);
-tray.click();
-check(waitFor(() => !visible()), 'and hides it');
+if (DESKTOP === 'gnome') {
+    // The menu takes the focus: the popup is gone before one can choose.
+    tray.open();
+    check(waitFor(() => !visible()), 'opening the menu hides it');
+    tray.close();
+} else {
+    tray.click();
+    check(waitFor(() => !visible()), 'and hides it');
+}
 sleep(400);
+check(!visible(), 'it stays hidden');
 
 feature('menu');
 const labels = tray.labels();

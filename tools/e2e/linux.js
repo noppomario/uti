@@ -388,9 +388,17 @@ class PanelButton {
         return this._eval('return button.menu._getMenuItems().filter(i => i.label?.text).map(i => i.label.text);');
     }
 
+    open() {
+        this._eval('button.menu.open(); return true;');
+    }
+
+    close() {
+        this._eval('button.menu.close(); return true;');
+    }
+
     choose(label) {
-        this._eval(`button.menu.open();
-            button.menu._getMenuItems().find(i => i.label?.text === ${JSON.stringify(label)}).activate(null);
+        this.open();
+        this._eval(`button.menu._getMenuItems().find(i => i.label?.text === ${JSON.stringify(label)}).activate(null);
             return true;`);
     }
 }
