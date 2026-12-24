@@ -5,7 +5,7 @@
   "type": "module",
   "devDependencies": {
     "@girs/gnome-shell": "51.0.1",
-    "@types/node": "22.20.8",
+    "@types/node": "26.6.12",
     "@girs/gtk4layershell-1.0": "5.6.0",
     "typescript": "7.1.2"
   }
