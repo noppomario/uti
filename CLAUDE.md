@@ -11,9 +11,10 @@ Toggled by double Ctrl. Components:
 - `daemon/` - `uti-daemon`: evdev double-Ctrl and mouse triggers (needs `input` group)
 - `gnome-extension/` - "uti for GNOME": positioning, always-on-top, clipboard watch,
   panel menu (D-Bus `Shell1` service)
-- `e2e/` - `uti-e2e`: scenarios that use uti like a person would, tests of `cargo test`
+- `e2e/` - `uti-e2e`: scenarios that use uti like a person would, tests of `cargo test`; the program
+  that runs them on Windows
 - `tools/` - what the merge gate runs: `ci/` (which jobs, containers), `e2e/` (runs the scenarios on
-  every desktop; `spec.toml` lists what works), `readme/`, `stores/`
+  every desktop of Linux; `spec.toml` lists what works), `readme/`, `stores/`
 - `packaging/` - COPR, PPA, Arch (OBS), winget, Scoop, zip; `install.sh` picks the repository
 - `docs/` - see below; screenshots of the README in `docs/assets/`
 

@@ -23,7 +23,8 @@ const ADD_EDITOR: &str = r#"
     }"#;
 
 fn powershell(script: &str) -> String {
-    run("powershell.exe", &["-NoProfile", "-Command", script]).trim().into()
+    let options = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script];
+    run("powershell.exe", &options).trim().into()
 }
 
 /// `path` with slashes, for JSON and links.
@@ -39,6 +40,14 @@ fn retry(mut change: impl FnMut() -> io::Result<()>) {
         last.is_ok()
     });
     last.expect("a change of files");
+}
+
+/// Removes `folder`, if it is there.
+fn remove(folder: &Path) {
+    retry(|| match fs::remove_dir_all(folder) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    });
 }
 
 struct Runner {
@@ -63,10 +72,7 @@ impl Runner {
     fn prepare(&self, name: &str, work: &Path) -> io::Result<()> {
         let (data, settings) = (work.join("data"), self.app.join("data"));
         for folder in [work, &settings] {
-            retry(|| match fs::remove_dir_all(folder) {
-                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                other => other,
-            });
+            remove(folder);
         }
         retry(|| fs::create_dir_all(&settings));
         fs::create_dir_all(data.join("tree/Docs/Sub"))?;
@@ -206,10 +212,13 @@ impl Runner {
         for picture in (1..=3).map(|i| work.join(format!("fail-{i}.png"))).filter(|p| p.exists()) {
             let text = picture.with_extension("txt");
             let paths = [picture.display().to_string(), text.display().to_string()];
-            run("certutil", &["-f", "-encode", &paths[0], &paths[1]]);
-            println!("::group::{}", paths[0]);
-            println!("{}", fs::read_to_string(&text).expect("the picture as text"));
-            println!("::endgroup::");
+            // An empty one, of a scenario that took too long, cannot be encoded.
+            let encoded = Command::new("certutil").args(["-f", "-encode"]).args(&paths).output();
+            if encoded.is_ok_and(|out| out.status.success()) {
+                println!("::group::{}", paths[0]);
+                println!("{}", fs::read_to_string(&text).unwrap_or_default());
+                println!("::endgroup::");
+            }
         }
     }
 
@@ -226,6 +235,7 @@ impl Runner {
             self.report(name);
             let kept = self.out.join(format!("first-try-{name}"));
             fs::write(kept.with_extension("log"), &first).expect("the first results");
+            remove(&kept); // of an earlier run
             retry(|| fs::rename(self.out.join(name), &kept));
             again = self.scenario(name);
             let retried: String = failed(&first)
@@ -283,6 +293,7 @@ pub fn main() {
         monitor: set_screen(1600, 900),
         editor: powershell(ADD_EDITOR),
     };
+    assert!(!runner.editor.is_empty(), "the Start menu does not list E2E Editor");
     println!(
         "{} on {}",
         scenarios.split_whitespace().collect::<Vec<_>>().join(" "),
