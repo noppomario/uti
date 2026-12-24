@@ -1,7 +1,8 @@
 # uti
 
 Clipboard history, snippets and launcher popup for GNOME (Fedora 44, GNOME 50, Wayland) and
-Windows (portable zip), toggled by double Ctrl. Components:
+Windows 11 (portable zip); also packaged for Ubuntu and Arch, and used on KDE, Sway and Hyprland.
+Toggled by double Ctrl. Components:
 
 - `app/` - GTK4 / libadwaita app (`uti`); pure, unit-tested UI logic in `app/src/state/`;
   desktop integration in `app/src/desktop/` (`gnome.rs`, `wayland/`, `windows/`), OS services in
@@ -10,10 +11,15 @@ Windows (portable zip), toggled by double Ctrl. Components:
 - `daemon/` - `uti-daemon`: evdev double-Ctrl detection, uinput paste (needs `input` group)
 - `gnome-extension/` - "uti for GNOME": positioning, always-on-top, paste, clipboard watch,
   panel menu (D-Bus `Shell1` service)
+- `tools/` - what the merge gate runs: `ci/` (which jobs, containers), `e2e/` (uti used like a person
+  would, on every desktop; `spec.toml` lists what works), `readme/`, `stores/`, `types/`
+- `packaging/` - COPR, PPA, Arch (OBS), winget, Scoop, zip; `install.sh` picks the repository
+- `docs/` - see below; screenshots of the README in `docs/assets/`
 
 Details: [ARCHITECTURE](docs/ARCHITECTURE.md) (components, D-Bus, file locations),
 [DEVELOPMENT](docs/DEVELOPMENT.md) (setup, CI, release, packaging),
-[README](README.md) (usage, config files). Past decisions and their reasons: [docs/adr/](docs/adr/).
+[README](README.md) (usage, config files). Rules for one part are in
+`.claude/rules/`. Past decisions and their reasons: [docs/adr/](docs/adr/).
 
 ## Commands
 
@@ -21,9 +27,10 @@ Tools: Rust via rustup (`rust-toolchain.toml`), everything else via mise (`mise.
 `mise.lock`). One-time: `mise install && just setup`.
 
 ```bash
-just ci          # lint + deny + test: same checks as CI; run before committing
-just fmt         # cargo fmt + biome + rumdl --fix
+just ci          # lint, deny and tests; run before committing. The gate adds packages and desktops
+just fmt         # format everything
 just test        # cargo test --workspace
+just e2e FILE    # a scenario of tools/e2e in a headless desktop; pictures in target/e2e/
 just run         # app in a config sandbox (app/run-dev.sh)
 just rpm         # SRPM + RPMs into dist/ (once: sudo dnf builddep packaging/uti.spec)
 just bump X.Y.Z  # set the release version (used by the release skill)
@@ -33,8 +40,8 @@ just bump X.Y.Z  # set the release version (used by the release skill)
 
 - English only in code, comments, docs and commit messages. Terminal output ASCII only.
 - No personal information in commits or files.
-- TDD: write the failing test first. Widgets are not unit-tested: put UI logic in
-  `app/src/state/` (no GTK types) and test it there; `app.rs` / `ui.rs` only apply state.
+- TDD: write the failing test first. UI logic goes in `app/src/state/` (no GTK types), with unit
+  tests; `app.rs` / `ui.rs` only apply state, and scenarios in `tools/e2e/` check what the user sees.
 - Rust doc comments on public items; no comments that restate the code.
 - Recipes fail when a tool is missing (point to `mise install`); never skip checks silently.
 - Docs are concise and not duplicated: one fact lives in one file.
@@ -49,4 +56,4 @@ just bump X.Y.Z  # set the release version (used by the release skill)
   the lefthook commit-msg hook. pre-commit formats staged files; pre-push runs
   `just lint-rust test`.
 - Releases: the release skill opens `release/vX.Y.Z`; merging it tags the release and
-  triggers the COPR build (`release.yml`).
+  publishes it everywhere (`release.yml`).

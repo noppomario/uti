@@ -92,7 +92,7 @@ just run          # ./app/run-dev.sh [--reset]
 
 - `UTI_DEBUG_SNAPSHOT=file.png`: render the main or settings window to PNG after it is shown;
   with `UTI_DEBUG_KEYS`, `debug-key '[<"snap">]'` renders the main window with its open
-  Launcher levels
+  Launcher levels, `snap-settings` the settings window
 - `UTI_DEBUG_KEYS=1`: add a `debug-key` action that injects a key press:
 
 ```bash
@@ -118,7 +118,9 @@ tree), `kwin`, `sway` or `hyprland` (needs a DRM device).
 `tools/e2e/setup.sh DESKTOP` lists the packages and installs them in a container. `E2E_BIN` checks
 an installed `uti`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending
 its signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses another
-`theme.size`. Results, logs and screenshots land in `target/e2e/` (KWin: uti alone, its virtual
+`theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`). `look.js` takes such
+pictures in every size, color and language, the same bytes each time, so `tools/e2e/look.py` can list on
+a pull request what looks different from main. Results, logs and screenshots land in `target/e2e/` (KWin: uti alone, its virtual
 output renders nothing without a GPU).
 
 `debug-key` skips GTK's key handling, so check these by hand after UI changes, in every
@@ -200,8 +202,8 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | Tests notice changes | `just mutants` ([cargo-mutants](https://mutants.rs/): `cargo install --locked cargo-mutants`) breaks `core/` and `app/src/state/` in one place after the other; a test has to fail each time. Pull requests: the changed lines; weekly: everything |
 | Published versions | weekly: the stores that the README installs from have the latest release (`tools/stores/stores.py`, with a list of those that have no uti yet) |
 | Desktop (gnome, fedora44, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:45`, GNOME also in `fedora:44`, Hyprland in Arch (each split over jobs) |
-| Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works at the first try in each environment, and, when all of them ran, unless some scenario used each operation of the app; table in the run summary and one PR comment |
-| Docs and tools lint | `just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes test-tools`: also that the docs name files, recipes, jobs and options that exist |
+| Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works at the first try in each environment, and, when all of them ran, unless some scenario used each operation of the app; table in the run summary and one PR comment, with the pictures that differ from main's |
+| Docs and tools lint | `just lint-md lint-ext lint-js lint-gha lint-sh lint-tools lint-notes test-tools`: also that the JavaScript uses names that exist, by GNOME Shell's types and those in `tools/types`, and that the docs name files, recipes, jobs and options that exist |
 | RPM build | SRPM + RPMs on each COPR Fedora release |
 | Windows lint and test | clippy, tests and PSScriptAnalyzer on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
 | Windows build | the zips of a release (`packaging/windows/bundle.ps1`) with the workflow `release.yml` calls too: `build-windows.yml` |

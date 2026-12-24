@@ -58,7 +58,7 @@ for (const row of [
     'Edit snippets.json', 'Add Items', 'Edit launcher.json', 'Reset to Default', 'Version', 'Check for Updates', 'GitHub',
 ])
     check(rows.includes(row), `has "${row}"`);
-screenshot('settings-general');
+screenshot('settings-general', true);
 
 feature('autostart');
 check(settings().rows['Launch at Login'] === false && !autostart(), 'off at first');
@@ -67,7 +67,9 @@ check(/uti(\.exe")? --minimized/.test(autostart()), `hidden: ${autostart()}`);
 check(setting('Launch at Login', 'false') && autostart() === null, 'off again');
 
 feature('size');
-for (const [label, id, width] of [['Minimal', 'minimal', 300], ['Wide', 'wide', 500], ['Normal', 'normal', 320]]) {
+/** @type {[string, string, number][]} */
+const sizes = [['Minimal', 'minimal', 300], ['Wide', 'wide', 500], ['Normal', 'normal', 320]];
+for (const [label, id, width] of sizes) {
     check(setting('Window Size', label), `${label} chosen`);
     showPopup();
     check(waitFor(() => state().size[0] === width), `${label}: ${state().size}`);
@@ -98,7 +100,7 @@ feature('color');
 for (const dark of [true, false]) {
     setDark(dark);
     check(waitFor(() => state().dark === dark), `${dark ? 'dark' : 'light'} as soon as the system is`);
-    screenshot(`settings-${dark ? 'dark' : 'light'}`);
+    screenshot(`settings-${dark ? 'dark' : 'light'}`, true);
 }
 
 feature('language');
@@ -106,7 +108,7 @@ open();
 check(setting('Display Language', 'Japanese'), 'Japanese chosen');
 check(waitFor(() => settings().title === 'uti 設定' && 'ウィンドウサイズ' in settings().rows), `Settings is in Japanese: ${settings().title}`);
 check(state().tabTips.join() === 'クリップボード,スニペット,ランチャー', `and the popup: ${state().tabTips}`);
-screenshot('settings-japanese');
+screenshot('settings-japanese', true);
 restart('uti');
 check(state().tabTips[0] === 'クリップボード', 'also after a restart');
 open();
@@ -147,7 +149,7 @@ const before = JSON.stringify(items());
 open();
 setting('Reset to Default');
 sleep(600);
-screenshot('settings-reset');
+screenshot('settings-reset', true);
 check(JSON.stringify(items()) === before, 'asks first');
 input.key(Keys.Escape);
 sleep(600);

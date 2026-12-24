@@ -189,7 +189,8 @@
       "clipboardBody": "Copied text appears here",
       "snippets": "No Snippets",
       "snippetsBody": "Right-click a clipboard item or press S to add it",
-      "launcher": "No Apps"
+      "launcher": "No Apps",
+      "noMatch": "No Results"
     },
     "more": "More (Menu)",
     "pin": "Keep on Top",

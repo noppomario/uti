@@ -107,6 +107,9 @@ function findMainWindow() {
     return null;
 }
 
+/** The panel button and its menu. */
+const ownUi = new WeakSet();
+
 /**
  * Whether `actor` is part of uti for GNOME's own panel button or its menu.
  *
@@ -114,7 +117,7 @@ function findMainWindow() {
  * @returns {boolean}
  */
 function isOwnUi(actor) {
-    for (let a = actor; a; a = a.get_parent()) if (a._utiOwnUi) return true;
+    for (let a = actor; a; a = a.get_parent()) if (ownUi.has(a)) return true;
     return false;
 }
 
@@ -150,7 +153,9 @@ function isPointerOnDesktop() {
     if (Main.overview.visible) return false;
     const [x, y] = global.get_pointer();
     const actor = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, y);
-    for (let a = actor; a; a = a.get_parent()) {
+    /** @type {Clutter.Actor | null} */
+    let a = actor;
+    for (; a; a = a.get_parent()) {
         if (isBackground(a)) return true;
         if (a instanceof Meta.WindowActor)
             return a.get_meta_window()?.get_window_type() === Meta.WindowType.DESKTOP;
@@ -212,9 +217,9 @@ function activateAppAction(action) {
         Gio.DBusCallFlags.NONE,
         -1,
         null,
-        (conn, res) => {
+        (_conn, res) => {
             try {
-                conn.call_finish(res);
+                Gio.DBus.session.call_finish(res);
             } catch (e) {
                 console.warn(`[uti] ActivateAction(${action}) failed: ${e.message}`);
             }
@@ -273,7 +278,7 @@ class ShellService {
         this._pressFilterId = Clutter.Event.add_filter(global.stage, (event, actor) => {
             if (event.type() !== Clutter.EventType.BUTTON_PRESS) return Clutter.EVENT_PROPAGATE;
             if (!isOwnUi(actor) && !isClientWindow(actor) && findMainWindow())
-                this._impl?.emit_signal('ShellPressed', null);
+                this._impl?.emit_signal('ShellPressed', new GLib.Variant('()', []));
             // Holding left on the background opens GNOME's long-press menu,
             // which steals focus from a left-held + right click.
             if (
@@ -336,7 +341,7 @@ class ShellService {
         this._checkCaller(invocation, () => {
             const win = findMainWindow();
             const rect = win?.get_frame_rect();
-            if (win && rect.width > 0 && rect.height > 0) {
+            if (win && rect && rect.width > 0 && rect.height > 0) {
                 this._placeMainWindow(win, activate);
             } else {
                 // The frame rect is 0x0 until the first frame; move then.
@@ -396,10 +401,13 @@ class ShellService {
             Gio.DBusCallFlags.NONE,
             -1,
             null,
-            (conn, res) => {
+            (_conn, res) => {
+                /** @type {string | null} */
                 let owner = null;
                 try {
-                    [owner] = conn.call_finish(res).deepUnpack();
+                    [owner] = /** @type {[string]} */ (
+                        Gio.DBus.session.call_finish(res).deepUnpack()
+                    );
                 } catch {
                     // App not running: nobody is allowed.
                 }
@@ -497,7 +505,7 @@ class ShellService {
         }
 
         const timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PASTE_FOCUS_TIMEOUT_MS, () => {
-            this._focusWait.timeoutId = 0;
+            if (this._focusWait) this._focusWait.timeoutId = 0;
             this._cancelFocusWait();
             console.warn('[uti] Focus did not leave uti; paste aborted');
             return GLib.SOURCE_REMOVE;
@@ -577,8 +585,8 @@ const UtiIndicator = GObject.registerClass(
         _init() {
             super._init(0.0, 'uti', false);
             // Clicks on our own UI must not count as clicks outside uti.
-            this._utiOwnUi = true;
-            this.menu.actor._utiOwnUi = true;
+            ownUi.add(this);
+            ownUi.add(this.menu.actor);
 
             this.add_child(
                 new St.Icon({
@@ -588,18 +596,22 @@ const UtiIndicator = GObject.registerClass(
             );
 
             this._addAction('Show/Hide', () => activateAppAction('toggle'));
-            this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+            this._addItem(new PopupMenu.PopupSeparatorMenuItem());
             this._addAction('Settings', () => activateAppAction('settings'));
             this._addAction('Check for Updates', () => activateAppAction('check-updates'));
             this._addAction('GitHub', () => this._openGitHub());
-            this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+            this._addItem(new PopupMenu.PopupSeparatorMenuItem());
             this._addAction('Quit', () => activateAppAction('quit'));
         }
 
         _addAction(label, callback) {
             const item = new PopupMenu.PopupMenuItem(label);
             item.connect('activate', callback);
-            this.menu.addMenuItem(item);
+            this._addItem(item);
+        }
+
+        _addItem(item) {
+            /** @type {PopupMenu.PopupMenu} */ (this.menu).addMenuItem(item);
         }
 
         _openGitHub() {
@@ -630,16 +642,16 @@ export default class UtiExtension extends Extension {
     }
 
     disable() {
-        this._settings.disconnectObject(this);
+        this._settings?.disconnectObject(this);
         this._settings = null;
         this._indicator?.destroy();
         this._indicator = null;
-        this._service.disable();
+        this._service?.disable();
         this._service = null;
     }
 
     _syncIndicator() {
-        const enabled = this._settings.get_boolean('enable-tray-icon');
+        const enabled = this._settings?.get_boolean('enable-tray-icon');
         if (enabled && !this._indicator) {
             this._indicator = new UtiIndicator();
             Main.panel.addToStatusArea(this.uuid, this._indicator);

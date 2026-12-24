@@ -216,16 +216,27 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # the commits of main
           persist-credentials: false
-      - name: Download the results
+      - name: Download the results, and those of main
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download ${{ github.run_id }} -p 'results-*' || true
+          DESKTOPS: ${{ needs.changes.outputs.desktops }}
+          JOBS: ${{ needs.changes.outputs.jobs }}
+        run: |
+          # Every environment with a job has to have results.
+          expected=$(jq -r 'map(.name) | unique | join(" ")' <<< "$DESKTOPS")
+          [[ $JOBS != *'"ubuntu-desktop"'* ]] || expected="$expected ubuntu"
+          [[ $JOBS != *'"windows-desktop"'* ]] || expected="$expected windows"
+          echo "EXPECTED=$expected" >> "$GITHUB_ENV"
+          gh run download ${{ github.run_id }} -p 'results-*' &
+          # shellcheck disable=SC2086
+          [[ $GITHUB_EVENT_NAME != pull_request ]] || python3 tools/e2e/look.py fetch main $expected ||
+            echo "::warning::The pictures of main are not all there"
+          wait
       - name: Compare with tools/e2e/spec.toml
         id: compare
         env:
-          DESKTOPS: ${{ needs.changes.outputs.desktops }}
-          JOBS: ${{ needs.changes.outputs.jobs }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           # results-<desktop>[-<shard>] into <desktop>
@@ -234,13 +245,11 @@ jobs:
             mkdir -p "results/${name%-[0-9]}"
             cp -r "$d/." "results/${name%-[0-9]}/"
           done
-          # Every environment with a job has to have results.
-          expected=$(jq -r 'map(.name) | unique | join(" ")' <<< "$DESKTOPS")
-          [[ $JOBS != *'"ubuntu-desktop"'* ]] || expected="$expected ubuntu"
-          [[ $JOBS != *'"windows-desktop"'* ]] || expected="$expected windows"
           status=0
           # shellcheck disable=SC2086
-          python3 tools/e2e/summary.py results $expected > table.md || status=$?
+          python3 tools/e2e/summary.py results $EXPECTED > table.md || status=$?
+          mkdir -p main
+          [[ $GITHUB_EVENT_NAME != pull_request ]] || python3 tools/e2e/look.py compare results main look.html > look.md
           echo "status=$status" >> "$GITHUB_OUTPUT"
           {
             echo "<!-- desktop-results -->"
@@ -249,7 +258,24 @@ jobs:
             cat table.md
             echo
             echo "Screenshots and logs: \`results-*\` under Artifacts of [the run]($RUN)."
-          } | tee summary.md >> "$GITHUB_STEP_SUMMARY"
+          } > summary.md
+      # A page that opens in the browser as it is.
+      - name: Upload what looks different
+        id: look
+        if: hashFiles('look.html') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: look.html
+          archive: false
+      - name: Report
+        env:
+          LOOK: ${{ steps.look.outputs.artifact-url }}
+        run: |
+          if [ -f look.md ]; then
+            { echo; cat look.md; } >> summary.md
+            [ -z "$LOOK" ] || printf '\n[Before and after](%s)\n' "$LOOK" >> summary.md
+          fi
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Comment on the PR
         # Forks and Dependabot get a read-only token.
         if: >-
@@ -283,7 +309,7 @@ jobs:
         with:
           version: 2026.11.8
           install_args: aqua:casey/just aqua:rvben/rumdl aqua:rhysd/actionlint aqua:koalaman/shellcheck aqua:astral-sh/ruff aqua:biomejs/biome
-      - run: just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes test-tools
+      - run: just lint-md lint-ext lint-js lint-gha lint-sh lint-tools lint-notes test-tools
 
   # Builds the SRPM from this commit with the script COPR uses (COPR itself
   # builds the latest tag), then the RPMs offline with Fedora's rust, so spec

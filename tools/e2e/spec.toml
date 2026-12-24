@@ -28,6 +28,7 @@ windows = "Windows"
 # Scenarios for some environments only.
 [where]
 hotkey = ["windows"]
+look = ["sway", "windows"] # in the others uti draws the same
 screens = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # the runner has one screen,
 scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # at 100%
 
@@ -50,13 +51,14 @@ scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] 
 [seconds]
 apps-power = 51
 basics = 21
-clipboard = 60
+clipboard = 66
 dnd = 27
 edit = 30
 external = 30
 hotkey = 7
 launcher = 36
-mouse = 19
+look = 62
+mouse = 21
 nodes = 55
 open = 55
 palette = 27
@@ -141,6 +143,12 @@ listed-file = "a listed file can be added, its folder opened and its path copied
 search = "search finds files and links by name"
 editors = "files, links and folder links have editors of their own"
 chooser = "the file chooser keeps the unpinned popup and the editor"
+
+[look]
+popup = "each tab and an open folder in every window size, light and dark, in English and Japanese, with short and long texts"
+menus = "the menu of an item and its editor, in both languages"
+settings = "every page of Settings, light and dark, in both languages"
+empty = "a tab without rows says so, also when a search finds nothing"
 
 [palette]
 open = "All Items... opens the palette left of the popup and pins it"

@@ -49,8 +49,9 @@ pub fn cascade_hints() -> &'static str {
 }
 
 /// Empty-state page shown as the list placeholder.
-pub fn empty_page(tab: Tab) -> adw::StatusPage {
+pub fn empty_page(tab: Tab, searching: bool) -> adw::StatusPage {
     let (icon, title, description) = match tab {
+        _ if searching => ("edit-find-symbolic", t("main.empty.noMatch"), ""),
         Tab::Clipboard => {
             ("edit-paste-symbolic", t("main.empty.clipboard"), t("main.empty.clipboardBody"))
         },

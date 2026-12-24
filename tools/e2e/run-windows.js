@@ -165,7 +165,7 @@ for (const name of scenarios) {
     const started = Date.now();
     const result = join(out, `${name}.txt`);
     let ok = true;
-    for (let i = 0; ok && i < (process.env.E2E_REPEAT ?? 1); i++) ok = await runScenario(name, editor, monitor);
+    for (let i = 0; ok && i < Number(process.env.E2E_REPEAT ?? 1); i++) ok = await runScenario(name, editor, monitor);
     if (!ok) {
         status = 1;
         const first = readFileSync(result, 'utf8');

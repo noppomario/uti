@@ -6,6 +6,7 @@ import {execFileSync, spawn} from 'node:child_process';
 import {
     copyFileSync,
     existsSync,
+    mkdirSync,
     openSync,
     readFileSync,
     renameSync,
@@ -13,7 +14,7 @@ import {
     writeFileSync,
     writeSync,
 } from 'node:fs';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {Worker} from 'node:worker_threads';
 import {evdevCodes, Keys} from './keys.js';
 
@@ -34,6 +35,7 @@ export const readFile = path => readFileSync(path, 'utf8');
 
 /** Replaces file `path` in one step. */
 export function writeFile(path, text) {
+    mkdirSync(dirname(path), {recursive: true});
     writeFileSync(`${path}.new`, text);
     // The reader of the old one may have it open.
     for (let i = 0; ; i++) {
@@ -138,6 +140,12 @@ export function windowOrigin(state) {
     const [dx, dy] = state().offset;
     return [Math.round(x + dx), Math.round(y + dy)];
 }
+
+/** No service there works for uti. */
+export const strangerCan = () => [];
+
+/** Titles of the windows Alt+Tab offers: not told here. */
+export const switcher = () => null;
 
 /** Saves the whole screen to `path` (.png or .jpg). */
 export function screenshot(path) {

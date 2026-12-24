@@ -7,7 +7,7 @@ import {Ctrl, Keys} from './keys.js';
 const os = await import(globalThis.process?.platform === 'win32' ? './windows.js' : './linux.js');
 
 export {Ctrl, Keys};
-export const {action, autostart, createTray, exists, inPath, readFile, remove, running, runUti, setDark, sleep, writeFile} = os;
+export const {action, autostart, createTray, exists, inPath, readFile, remove, running, runUti, setDark, sleep, strangerCan, switcher, writeFile} = os;
 
 const BTN_LEFT = 0x110;
 const BTN_RIGHT = 0x111;
@@ -146,7 +146,11 @@ export class Input {
     }
 }
 
-/** The app's Launcher state (`debug-state`). */
+/**
+ * What the app shows (`debug-state`).
+ *
+ * @returns {import('../types/state.d.ts').State}
+ */
 export function state() {
     const path = `${work}/state.json`;
     remove(path);
@@ -216,14 +220,16 @@ export function popupOrigin(pointer) {
     return [left + Math.round((MONITOR[0] - size[0]) / 2), Math.round((MONITOR[1] - size[1]) / 2)];
 }
 
-/** Saves the whole screen to <name>.png, where the desktop can. */
-export function screenshot(name) {
+/**
+ * Saves the whole screen to <name>.png; where the desktop cannot, uti alone:
+ * the popup or, with `settings`, the Settings window.
+ */
+export function screenshot(name, settings = false) {
     try {
         os.screenshot(`${work}/${name}.png`);
     } catch (e) {
-        // KWin's virtual output draws nothing without a GPU: uti alone.
         os.print(`     no screenshot: ${e.message}`);
-        snapshot(name);
+        snapshot(name, settings);
     }
 }
 
@@ -437,11 +443,17 @@ export function centerOf(origin, [x, y, w, h]) {
     return [origin[0] + x + w / 2, origin[1] + y + h / 2];
 }
 
-/** Saves a PNG of the window and its open levels to target/e2e/<name>.png. */
-export function snapshot(name) {
-    action('debug-key', 'snap');
-    sleep(800);
-    os.copyFile(`${work}/last.png`, `${work}/${name}.png`);
+/**
+ * Saves uti alone, the popup with its open levels or (`settings`) the Settings
+ * window, to <name>.look.png, once nothing moves in it. look.py compares those
+ * of look.js with the ones of main: they have to show the same each time.
+ */
+export function snapshot(name, settings = false) {
+    const last = `${work}/last.png`;
+    remove(last);
+    action('debug-key', settings ? 'snap-settings' : 'snap');
+    if (!waitFor(() => exists(last), 15000, 20)) throw new Error(`no picture for ${name}`);
+    os.copyFile(last, `${work}/${name}.look.png`);
 }
 
 /** Ends the scenario; without it the checks do not count as complete. */

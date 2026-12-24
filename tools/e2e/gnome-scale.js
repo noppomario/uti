@@ -4,6 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 const NAME = 'org.gnome.Mutter.DisplayConfig';
+/** @returns {any} */
 const call = (method, params, type) =>
     Gio.DBus.session.call_sync(NAME, '/org/gnome/Mutter/DisplayConfig', NAME, method, params, type && new GLib.VariantType(type), 0, -1, null);
 
