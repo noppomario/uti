@@ -51,14 +51,14 @@ scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] 
 [seconds]
 apps-power = 51
 basics = 21
-clipboard = 60
+clipboard = 66
 dnd = 27
 edit = 30
 external = 30
 hotkey = 7
 launcher = 36
 look = 62
-mouse = 19
+mouse = 21
 nodes = 55
 open = 55
 palette = 27

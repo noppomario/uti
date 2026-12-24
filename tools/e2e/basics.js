@@ -19,6 +19,8 @@ import {
     sleep,
     startTextApp,
     state,
+    strangerCan,
+    switcher,
     Triggers,
     waitFor,
     WINDOWS,
@@ -38,6 +40,7 @@ const ctrl = letter => input.chord(Keys.Control, letter.codePointAt(0));
 feature('start');
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
 const triggers = new Triggers();
+check(strangerCan().length === 0, `its helpers answer to uti only: ${strangerCan()}`);
 const other = startTextApp();
 check(waitFor(() => other.text() === ''), 'the other app is shown');
 sleep(1000);
@@ -65,6 +68,8 @@ sleep(800);
 screenshot('basics-clipboard');
 const origin = popupOrigin(POINTER);
 if (AT_POINTER) check(origin.join() === POINTER.join(), `at the pointer: ${origin}`);
+const titles = switcher();
+if (titles) check(titles.join() === 'text app', `Alt+Tab does not offer it: ${titles}`);
 
 feature('pick-key');
 // Pick the older copy with the keyboard and paste it.

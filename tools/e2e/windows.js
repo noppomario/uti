@@ -141,6 +141,12 @@ export function windowOrigin(state) {
     return [Math.round(x + dx), Math.round(y + dy)];
 }
 
+/** No service there works for uti. */
+export const strangerCan = () => [];
+
+/** Titles of the windows Alt+Tab offers: not told here. */
+export const switcher = () => null;
+
 /** Saves the whole screen to `path` (.png or .jpg). */
 export function screenshot(path) {
     input().send('screenshot', path);

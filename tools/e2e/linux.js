@@ -227,6 +227,39 @@ export function windowOrigin() {
     );
 }
 
+/**
+ * What other programs than uti may do through the services that press keys,
+ * hold the mouse and raise windows for uti; should be nothing.
+ */
+export function strangerCan() {
+    const shell = 'io.github.noppomario.uti.Shell';
+    /** @type {[string, string, GLib.Variant][]} */
+    const calls = [];
+    if (env('E2E_DAEMON')) calls.push([DAEMON, 'SetMouseGrab', new GLib.Variant('(b)', [false])]);
+    if (DESKTOP === 'gnome')
+        calls.push(
+            [shell, 'Paste', new GLib.Variant('(bb)', [false, false])],
+            [shell, 'SetAbove', new GLib.Variant('(b)', [false])],
+        );
+    return calls
+        .filter(([name, method, params]) => {
+            try {
+                call(name, `/${name.replaceAll('.', '/')}`, `${name}1`, method, params);
+                return true;
+            } catch (e) {
+                if (!String(e).includes('AccessDenied')) throw e;
+                return false;
+            }
+        })
+        .map(([, method]) => method);
+}
+
+/** Titles of the windows Alt+Tab offers, where the compositor tells (GNOME); else null. */
+export function switcher() {
+    if (DESKTOP !== 'gnome') return null;
+    return shellEval('global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(w => !w.skip_taskbar).map(w => w.title)');
+}
+
 /** Saves the whole screen to PNG `path`; throws where it cannot. */
 export function screenshot(path) {
     if (DESKTOP === 'gnome') {
