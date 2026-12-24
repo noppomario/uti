@@ -146,7 +146,7 @@ jobs:
     container:
       # Hyprland is not in Fedora; Arch has the version Omarchy uses.
       image: >-
-        ${{ fromJSON('{"arch": "docker.io/library/archlinux:latest",
+        ${{ fromJSON('{"arch": "public.ecr.aws/docker/library/archlinux:latest",
         "fedora44": "registry.fedoraproject.org/fedora:44",
         "fedora45": "registry.fedoraproject.org/fedora:45",
         "rawhide": "registry.fedoraproject.org/fedora:rawhide"}')[matrix.os] }}
@@ -362,7 +362,7 @@ jobs:
     if: contains(fromJSON(needs.changes.outputs.jobs), 'ppa')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    container: ubuntu:26.04
+    container: public.ecr.aws/docker/library/ubuntu:26.04
     steps:
       - name: Use the mirror next to the runner
         run: |
@@ -392,7 +392,7 @@ jobs:
       matrix:
         part: [1, 2, 3]
     container:
-      image: ubuntu:26.04
+      image: public.ecr.aws/docker/library/ubuntu:26.04
       options: --privileged -v /dev/input:/dev/input
     steps:
       - name: Use the mirror next to the runner
@@ -449,7 +449,7 @@ jobs:
     uses: ./.github/workflows/install.yml
     with:
       system: ubuntu
-      image: ubuntu:26.04
+      image: public.ecr.aws/docker/library/ubuntu:26.04
       artifact: release-deb
 
   install-arch:
@@ -459,7 +459,7 @@ jobs:
     uses: ./.github/workflows/install.yml
     with:
       system: arch
-      image: archlinux:base-devel
+      image: public.ecr.aws/docker/library/archlinux:base-devel
       artifact: packages-arch
 
   windows-test:
@@ -572,7 +572,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     container:
-      image: archlinux:base-devel
+      image: public.ecr.aws/docker/library/archlinux:base-devel
       options: --cap-add SYS_ADMIN # unshare: a build without network
     steps:
       - name: Install git (checkout keeps the history with it)

@@ -121,6 +121,13 @@ class Workflows(unittest.TestCase):
                 # A called workflow has the limits of its own jobs.
                 self.assertRegex(text, r"(?m)^    (timeout-minutes: \d+|uses: \./.*)$", f"{workflow.name}: {job}")
 
+    def test_containers_come_from_registries_without_a_login(self):
+        # Docker Hub turns some runners away.
+        for workflow in WORKFLOWS.glob("*.yml"):
+            for image in re.findall(r"^ +(?:container|image): ([^\s>{$]+)", workflow.read_text(), re.MULTILINE):
+                self.assertRegex(image, r"^[\w-]+(\.[\w-]+)+/", workflow.name)
+            self.assertNotIn("docker.io", workflow.read_text(), workflow.name)
+
     def test_a_release_is_built_as_rehearsed(self):
         ci, release = job_texts("ci.yml"), job_texts("release.yml")
         for job in "windows", "deb":
