@@ -54,6 +54,9 @@ class Select(unittest.TestCase):
     def test_the_scoop_manifest_is_part_of_the_windows_build(self):
         self.assertIn("windows", jobs.select(["packaging/scoop/uti.json"]))
 
+    def test_a_weekly_check_runs_when_it_changes(self):
+        self.assertIn("stores", jobs.jobs(jobs.select(["tools/stores/stores.py"])))
+
     def test_every_rule_is_about_a_file(self):
         files = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split(
             "\n"
