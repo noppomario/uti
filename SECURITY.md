@@ -48,6 +48,8 @@ of uti can already run programs as the user.
 
 - The history is not encrypted: a key that uti can read without asking is one for every program of the
   user.
+- On GNOME, uti for GNOME announces a copy on the session bus (`ClipboardChanged`), where every program
+  of the user can listen: it tells them what the history does. What is marked as secret is not announced.
 - The `input` group on Linux, as above. The alternative, a daemon as root, would put more at risk.
 - On KDE Plasma any program can answer uti's question where the pointer is. At worst the popup opens
   in another place.
