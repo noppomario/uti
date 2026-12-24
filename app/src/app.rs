@@ -3042,6 +3042,7 @@ impl App {
             "snippets": self.debug_snippets(),
             "query": self.ui.search.text().to_string(),
             "searchShown": self.ui.search_bar.is_search_mode(),
+            "dialog": root.visible_dialog().is_some(),
             // What the page says instead of rows.
             "message": self.ui.lists.get(&self.nav.tab()).and_then(|list| {
                 let page = list.first_child().and_downcast::<adw::StatusPage>()?;

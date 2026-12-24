@@ -1,0 +1,130 @@
+//! What uti shows, as its action `debug-state` tells.
+
+use crate::Rect;
+use serde::Deserialize;
+use serde_json::{Map, Value};
+use std::collections::HashMap;
+
+/// The popup, and the other windows of uti. Places are in the popup.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct State {
+    pub visible: bool,
+    /// Has the keyboard.
+    pub focused: bool,
+    /// Has the pointer.
+    pub hovered: bool,
+    pub size: [f64; 2],
+    /// Where the window starts in its surface, inside the shadow.
+    pub offset: [f64; 2],
+    pub pinned: bool,
+    pub tab: String,
+    /// All tab buttons together.
+    pub tabs: Rect,
+    pub tab_tips: Vec<String>,
+    /// The part with the keyboard.
+    pub focus: String,
+    pub clipboard: List,
+    pub snippets: List,
+    /// The lists of the Launcher.
+    pub levels: Vec<List>,
+    /// The one with the keyboard.
+    pub active: usize,
+    /// What the tab says instead of rows.
+    pub message: Option<String>,
+    pub query: String,
+    pub search_shown: bool,
+    /// Whether the menu of a row is open.
+    pub menu: bool,
+    pub menu_items: Vec<MenuItem>,
+    pub drag: bool,
+    pub drop: Option<Spot>,
+    pub editor: Option<Editor>,
+    pub palette: Option<Palette>,
+    /// Whether it asks something.
+    pub dialog: bool,
+    pub scrollbar: Option<String>,
+    pub dark: bool,
+    pub settings: Option<Settings>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct List {
+    pub texts: Vec<String>,
+    pub rows: Vec<Rect>,
+    pub selected: Option<usize>,
+    /// The row that a list of the Launcher belongs to.
+    pub owner: Option<usize>,
+    /// How many rows show the button of their menu.
+    #[serde(default)]
+    pub more: usize,
+}
+
+impl List {
+    /// The place of the row `text`.
+    pub fn find(&self, text: &str) -> Option<usize> {
+        self.texts.iter().position(|t| t == text)
+    }
+
+    pub fn has(&self, text: &str) -> bool {
+        self.find(text).is_some()
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MenuItem {
+    pub action: String,
+    pub rect: Rect,
+    pub sensitive: bool,
+}
+
+/// Where a dragged row would go.
+#[derive(Debug, Deserialize)]
+pub struct Spot {
+    /// The level of the Launcher, or the name of another list.
+    pub list: Value,
+    pub line: Option<f64>,
+    pub into: Option<usize>,
+}
+
+/// The editor of an item.
+#[derive(Debug, Deserialize)]
+pub struct Editor {
+    pub name: String,
+    pub visible: bool,
+    pub fields: HashMap<String, Field>,
+    pub save: Rect,
+    pub browse: Option<Rect>,
+    pub valid: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Field {
+    pub text: String,
+    pub rect: Rect,
+    pub focus: bool,
+}
+
+/// "Add Items".
+#[derive(Debug, Deserialize)]
+pub struct Palette {
+    pub visible: bool,
+    pub category: usize,
+    pub selected: Option<usize>,
+    pub texts: Vec<String>,
+    pub rows: Vec<Rect>,
+    pub tabs: Vec<Rect>,
+    pub close: Rect,
+}
+
+/// The Settings window.
+#[derive(Debug, Deserialize)]
+pub struct Settings {
+    pub title: String,
+    pub active: bool,
+    pub page: String,
+    /// Titles and values.
+    pub rows: Map<String, Value>,
+    /// Whether it asks something.
+    pub dialog: bool,
+}

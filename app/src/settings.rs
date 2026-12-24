@@ -148,6 +148,7 @@ impl SettingsUi {
             "active": self.window.is_active(),
             "page": self.page().id(),
             "rows": rows,
+            "dialog": self.window.visible_dialog().is_some(),
         })
     }
 
@@ -329,6 +330,7 @@ pub fn populate(
         adw::PreferencesGroup::builder().description(t("launcher.editor.hint")).build();
     let launcher_invalid = adw::ActionRow::builder()
         .title(t("launcher.editor.invalid"))
+        .use_markup(false)
         .css_classes(["error"])
         .visible(false)
         .build();
@@ -508,6 +510,7 @@ fn link_row(
 fn command_row(title: &str, command: &'static str, copy_label: &str) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(title)
+        .use_markup(false)
         .subtitle(command)
         .subtitle_selectable(true)
         .build();

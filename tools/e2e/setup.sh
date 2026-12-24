@@ -11,8 +11,8 @@ case "$ID" in
   fedora)
     case "$desktop" in
       gnome) packages=(gnome-shell gnome-control-center) ;;
-      kwin) packages=(kwin-wayland libglvnd-gles python3-pywayland plasma-wayland-protocols-devel) ;;
-      sway) packages=(sway wtype grim python3-pywayland) ;;
+      kwin) packages=(kwin-wayland libglvnd-gles) ;;
+      sway) packages=(sway wtype grim) ;;
       *) echo "no packages for $desktop on Fedora" >&2; exit 1 ;;
     esac
     # minrate and timeout: leave a slow mirror for another one; one has taken 10 minutes.
@@ -24,7 +24,7 @@ case "$ID" in
   arch)
     [[ "$desktop" == hyprland ]] || { echo "no packages for $desktop on Arch" >&2; exit 1; }
     pacman -Syu --noconfirm --needed git gcc pkgconf rustup gtk4 libadwaita gtk4-layer-shell \
-      wayland gjs dbus python python-pywayland adwaita-icon-theme adwaita-fonts mesa \
+      wayland gjs dbus python adwaita-icon-theme adwaita-fonts mesa \
       hyprland wtype grim
     ;;
   ubuntu)

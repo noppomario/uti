@@ -261,6 +261,7 @@ pub fn node_editor(
             let icon = entry("launcher.editor.icon", &opt(&icon));
             let app_row = adw::ActionRow::builder()
                 .title(t("launcher.editor.app"))
+                .use_markup(false)
                 .subtitle(app.map_or(desktop_id.clone(), |a| a.name.clone()))
                 .build();
             let (n, i) = (name.clone(), icon.clone());

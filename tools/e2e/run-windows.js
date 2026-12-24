@@ -99,19 +99,14 @@ async function runScenario(name, editor, monitor) {
     };
     keep(['--minimized']);
 
-    const output = openSync(result, 'w');
-    // The scenarios of e2e/ (Rust) write their checks themselves.
-    const rust = existsSync(join(here, `../../e2e/tests/scenarios/${name}.rs`));
-    const command = rust
-        ? [process.env.E2E_TEST, '--ignored', '--exact', `${name}::${name}`, '--nocapture']
-        : [process.execPath, join(here, `${name}.js`)];
-    const scenario = spawn(command[0], command.slice(1), {
+    writeFileSync(result, '');
+    const test = name.replaceAll('-', '_');
+    const scenario = spawn(process.env.E2E_TEST, ['--ignored', '--exact', `${test}::${test}`, '--nocapture'], {
         env: {
             ...env,
             E2E_DESKTOP: 'windows',
             E2E_SCREEN: monitor,
             E2E_MONITOR: monitor,
-            E2E_SCENARIO: name,
             E2E_WORK: slashes(work),
             E2E_CONFIG: slashes(settings),
             E2E_HISTORY: slashes(join(settings, 'clipboard.json')),
@@ -122,7 +117,7 @@ async function runScenario(name, editor, monitor) {
             E2E_RESULTS: result,
             E2E_SCRIPTS: here,
         },
-        stdio: ['ignore', rust ? 'ignore' : output, openSync(join(work, 'stderr.log'), 'w')],
+        stdio: ['ignore', 'ignore', openSync(join(work, 'stderr.log'), 'w')],
     });
     const status = await Promise.race([
         new Promise(done => {
@@ -164,7 +159,7 @@ if (!scenarios.length) {
     scenarios = execFileSync('python', [join(here, 'summary.py'), '--scenarios', 'windows', values.shard], {encoding: 'utf8'}).trim().split(/\s+/);
 }
 mkdirSync(out, {recursive: true});
-const monitor = powershell('-File', join(here, 'windows-input.ps1'), '-Size', '1600x900');
+const monitor = powershell('-File', join(here, 'screen-size.ps1'), '1600x900');
 const editor = addEditor();
 console.log(`${scenarios.join(' ')} on ${monitor}, E2E Editor is ${editor}`);
 let status = 0;

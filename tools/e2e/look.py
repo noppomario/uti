@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finds the pictures of look.js that look different from the ones of main. They
+"""Finds the pictures of the scenario look that look different from the ones of main. They
 show the same each time, so any other byte is a change; whether it is meant is
 for the review to say. Pictures of other scenarios are left out: there the
 pointer moves, and a row or button is still lit, or not yet.

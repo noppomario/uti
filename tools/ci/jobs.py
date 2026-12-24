@@ -70,14 +70,14 @@ RULES = [
     (r"\.github/workflows/(release|build-(windows|deb))\.yml$|tools/ci/(test_)?release\.py$", UBUNTU | WINDOWS),
     (r"LICENSE$", {"package", "arch", "deb", "windows"}),
     # The end-to-end checks.
-    (r"tools/e2e/(windows\.js|run-windows\.js|.*\.ps1)$", WINDOWS),
-    (r"tools/e2e/(gnome-scale|linux|text-app|desktop-app|drag-source)\.js$", DESKTOPS | UBUNTU),
+    (r"tools/e2e/(run-windows\.js|.*\.ps1)$", WINDOWS),
+    (r"tools/e2e/.*\.js$", DESKTOPS | UBUNTU),
     (r"e2e/src/windows\.rs$", {"rust"} | WINDOWS),
     (r"e2e/(src/linux\.rs$|protocols/)", {"rust"} | DESKTOPS | UBUNTU),
     (r"e2e/", {"rust"} | DESKTOPS | UBUNTU | {"windows", "windows-desktop"}),
     # Also the packages of the Rust jobs (tools/ci/images.py).
     (r"tools/e2e/setup\.sh$", RUST | DESKTOPS | UBUNTU),
-    (r"tools/e2e/(.*\.sh$|.*-(input|device)\.py$|protocols/)", DESKTOPS | UBUNTU),
+    (r"tools/e2e/.*\.sh$", DESKTOPS | UBUNTU),
     (r"tools/e2e/", DESKTOPS | UBUNTU | {"windows", "windows-desktop"}),
 ]
 # Pull requests reuse the caches that main writes: rust-cache and GTK.
