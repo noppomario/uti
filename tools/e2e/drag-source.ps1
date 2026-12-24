@@ -2,6 +2,7 @@
 # as Explorer and browsers offer them.
 param([Parameter(Mandatory)] [string] $ItemsJson, [Parameter(Mandatory)] [string] $Probe)
 $ErrorActionPreference = "Stop"
+. "$PSScriptRoot/retry.ps1"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -TypeDefinition @'
 using System;
@@ -63,7 +64,7 @@ foreach ($item in (ConvertFrom-Json $ItemsJson)) {
     $row = [Windows.Forms.Label]@{ Text = $item.label; Top = $top; Width = 260; Height = 48; TextAlign = "MiddleCenter"; Tag = $item.formats }
     $row.add_MouseMove({
         param($row, $mouse)
-        [IO.File]::WriteAllText($Probe, "[$($mouse.X), $($row.Top + $mouse.Y)]")
+        Retry { [IO.File]::WriteAllText($Probe, "[$($mouse.X), $($row.Top + $mouse.Y)]") }
         if ($mouse.Button -ne "Left") { return }
         Write-Host "drag-begin"
         $effect = $row.DoDragDrop((Get-Data $row.Tag), "Copy, Move")
