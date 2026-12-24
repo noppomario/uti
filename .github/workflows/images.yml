@@ -1,6 +1,6 @@
 name: Containers
 
-# The ready containers of ci.yml (tools/ci/images.py): when what they install
+# The ready containers of ci.yml (tools/src/images.rs): when what they install
 # changed, and weekly before the run of everything, for updates of the
 # distributions. Pull requests build them only to try it.
 on:
@@ -9,7 +9,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/images.yml
-      - tools/ci/images.py
+      - tools/src/images.rs
       - tools/ci/setup.sh
       - tools/ci/Dockerfile
       - tools/e2e/setup.sh
@@ -32,11 +32,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/tools
       - id: names
         env:
           WHICH: ${{ contains(fromJSON('["push", "pull_request"]'), github.event_name) && 'missing' || 'all' }}
         run: |
-          names=$(python3 tools/ci/images.py "$WHICH")
+          names=$(uti-tools images "$WHICH")
           echo "names=$names" | tee -a "$GITHUB_OUTPUT"
 
   build:
@@ -56,6 +57,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/tools
       - name: Log in
         if: github.event_name != 'pull_request'
         env:
@@ -63,7 +65,7 @@ jobs:
         run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
       - name: Build
         if: github.event_name == 'pull_request'
-        run: python3 tools/ci/images.py build ${{ matrix.name }}
+        run: uti-tools images build ${{ matrix.name }}
       - name: Build and publish
         if: github.event_name != 'pull_request'
-        run: python3 tools/ci/images.py build ${{ matrix.name }} --push
+        run: uti-tools images build ${{ matrix.name }} --push

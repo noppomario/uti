@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs what a job of ci.yml needs in a container of a plain distribution.
 # images.yml keeps the results as ready containers, in which this does nothing.
-# Usage: tools/ci/setup.sh ENVIRONMENT (a name in images.py)
+# Usage: tools/ci/setup.sh ENVIRONMENT (a name in tools/src/images.rs)
 set -euo pipefail
 
 environment="${1:?usage: setup.sh ENVIRONMENT}"

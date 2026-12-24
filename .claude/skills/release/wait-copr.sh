@@ -7,7 +7,6 @@ set -euo pipefail
 version="$1"
 deadline=$(($(date +%s) + ${2:-120} * 60))
 repo="noppomario/uti"
-copr="https://copr.fedorainfracloud.org/api_3/build/list?ownername=noppomario&projectname=uti&limit=5"
 
 while (($(date +%s) < deadline)); do
   pr_state=$(gh pr view "release/v$version" --repo "$repo" --json state --jq .state 2>/dev/null || echo UNKNOWN)
@@ -16,14 +15,7 @@ while (($(date +%s) < deadline)); do
     exit 1
   fi
   if [[ "$pr_state" == "MERGED" ]]; then
-    build=$(curl -fsS "$copr" | python3 -c '
-import json, sys
-v = sys.argv[1]
-for b in json.load(sys.stdin)["items"]:
-    if ((b.get("source_package") or {}).get("version") or "").startswith(v + "-"):
-        print(b["id"], b["state"])
-        break
-' "$version" || true)
+    build=$(cargo run -q -p uti-tools --locked -- copr "$version" || true)
     read -r id state <<<"${build:-none none}"
     case "$state" in
       succeeded)

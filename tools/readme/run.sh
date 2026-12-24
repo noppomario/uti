@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Does what README.md says, as a new user: installs uti with the script,
 # removes it, installs it by hand. The commands come from README.md as they
-# stand (blocks.toml); the hosts they use are replaced by standin.py, with the
-# packages in PKG_DIR.
+# stand (blocks.toml); the hosts they use are replaced by Caddy, with the
+# packages in PKG_DIR (repository.sh).
 # Usage: tools/readme/run.sh fedora|ubuntu|arch IMAGE PKG_DIR (needs docker)
 set -euo pipefail
 
@@ -13,6 +13,8 @@ pkgs=$(realpath "${3:?$usage}")
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 box="uti-readme-$$"
+tools=(cargo run -q --manifest-path "$root/Cargo.toml" -p uti-tools --locked --)
+! command -v uti-tools >/dev/null || tools=(uti-tools)
 # GNOME, except on Arch, where Omarchy is the one that counts.
 desktop=GNOME
 [[ $system != arch ]] || desktop=Hyprland
@@ -20,7 +22,7 @@ desktop=GNOME
 fail() {
   echo "FAIL $*" >&2
   as_user 'systemctl --user status uti-daemon.service; journalctl --user -n 30' >&2 || true
-  docker exec "$box" cat /tmp/standin.log >&2 || true
+  docker exec "$box" cat /tmp/caddy.log >&2 || true
   exit 1
 }
 in_box() { docker exec "$box" "$@"; }
@@ -36,7 +38,7 @@ answers=y
 [[ $system != fedora ]] || answers=$'y\n1'
 step() {
   local commands
-  commands=$(python3 "$here/blocks.py" show "$system" "$1")
+  commands=$("${tools[@]}" readme show "$system" "$1")
   echo "-- $1" >&2
   echo "$commands" >&2
   as_user "yes $(printf '%q' "$answers") 2>/dev/null | timeout 180 bash -ec $(printf '%q' "$commands")" 2>&1 |
@@ -86,7 +88,7 @@ check_installed() {
   ok "$1: packages, group, service, extension, and the daemon runs after the next login"
 }
 
-# A ready one (tools/ci/images.py) comes from the Dockerfile, too.
+# A ready one (tools/src/images.rs) comes from the Dockerfile, too.
 if [[ $image == ghcr.io/* ]]; then
   docker pull -q "$image" >/dev/null
   docker tag "$image" "uti-readme-$system"
@@ -96,21 +98,16 @@ else
 fi
 trap 'docker rm -f "$box" >/dev/null' EXIT
 docker run -d --name "$box" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp:exec \
-  -v "$pkgs:/pkgs:ro" -v "$root:/src:ro" "uti-readme-$system" >/dev/null
+  -v "$(mise which caddy):/usr/local/bin/caddy:ro" -v "$pkgs:/pkgs:ro" -v "$root:/src:ro" "uti-readme-$system" >/dev/null
 for _ in $(seq 60); do
   state=$(in_box systemctl is-system-running 2>/dev/null || true)
   [[ $state != running && $state != degraded ]] || break
   sleep 0.5
 done
-docker exec -d "$box" bash -c "/src/tools/readme/repository.sh $system >/tmp/standin.log 2>&1"
-for _ in $(seq 60); do
-  ! in_box grep -q '^serving' /tmp/standin.log 2>/dev/null || break
-  sleep 0.5
-done
-in_box grep '^serving' /tmp/standin.log || fail "the stand-in does not start"
+in_box /src/tools/readme/repository.sh "$system" || fail "the stand-in does not start"
 login
 
-script=$(python3 "$here/blocks.py" show "$system" script)
+script=$("${tools[@]}" readme show "$system" script)
 if out=$(in_box bash -c "$script" 2>&1); then fail "the script runs as root: $out"; fi
 ok "root is refused"
 
@@ -132,7 +129,7 @@ out=$(step script) || fail "script again: $out"
 [[ $out == *"Start uti and press Ctrl twice"* && $out != *"Adding tester"* ]] || fail "script again: $out"
 ok "the script again changes nothing"
 
-for name in $(python3 "$here/blocks.py" list "$system"); do
+for name in $("${tools[@]}" readme list "$system"); do
   case "$name" in
     script) ;;
     remove)

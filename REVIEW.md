@@ -57,10 +57,10 @@ see them. The gate does not judge them:
 
 - Each listed picture is meant to change, and the new one looks right. None is listed that the change
   has nothing to do with.
-- A new widget or state is in a picture: `tools/e2e/look.js` takes them in each `theme.size`, light and
+- A new widget or state is in a picture: the scenario `look` takes them in each `theme.size`, light and
   dark, in both languages.
 - Look at the pictures. If the page cannot be opened, take them yourself on both commits (`just e2e
-  tools/e2e/look.js`, `target/e2e/look/*.look.png`), or say in the review that the look was not checked.
+  look`, `target/e2e/look/*.look.png`), or say in the review that the look was not checked.
 
 ## Systems
 

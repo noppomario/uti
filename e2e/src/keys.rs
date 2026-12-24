@@ -9,24 +9,36 @@ pub enum Key {
     Right,
     Enter,
     Escape,
+    Tab,
+    BackSpace,
+    Delete,
+    F2,
+    /// Opens the menu of what is selected.
+    Menu,
     Char(char),
 }
 
+impl From<char> for Key {
+    fn from(ch: char) -> Self {
+        Self::Char(ch)
+    }
+}
+
 /// Evdev code of the left Ctrl key.
-pub const CTRL: u16 = 29;
+pub const LEFT_CTRL: u16 = 29;
+pub const RIGHT_CTRL: u16 = 97;
 /// Evdev code of the left Shift key.
 pub const SHIFT: u16 = 42;
 
 /// The keys that type characters: the code of the first, then them without
 /// and with Shift.
-const ROWS: [(u16, &str, &str); 7] = [
+const ROWS: [(u16, &str, &str); 6] = [
     (2, "1234567890-=", "!@#$%^&*()_+"),
     (16, "qwertyuiop[]", "QWERTYUIOP{}"),
     (30, "asdfghjkl;'`", "ASDFGHJKL:\"~"),
     (43, "\\", "|"),
     (44, "zxcvbnm,./", "ZXCVBNM<>?"),
     (57, " ", " "),
-    (15, "\t", "\t"),
 ];
 
 impl Key {
@@ -39,6 +51,11 @@ impl Key {
             Key::Right => vec![106],
             Key::Enter => vec![28],
             Key::Escape => vec![1],
+            Key::Tab => vec![15],
+            Key::BackSpace => vec![14],
+            Key::Delete => vec![111],
+            Key::F2 => vec![60],
+            Key::Menu => vec![127],
             Key::Char(ch) => ROWS
                 .iter()
                 .find_map(|&(first, plain, shifted)| {

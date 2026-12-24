@@ -8,7 +8,7 @@ Complete setup guide for developing **uti** on Fedora 44.
 
 - **OS**: Fedora 44 (GNOME 50/Wayland). Ubuntu cannot build the app (no libadwaita 1.9); CI builds in a `fedora:44` container.
 - **Rust**: Install [rustup](https://rustup.rs/); `rust-toolchain.toml` pins the version (Fedora 44's rust, used by COPR/RPM builds) with `rustfmt` and `clippy`
-- **mise**: Install [mise](https://mise.jdx.dev/); `mise.toml` + `mise.lock` pin just, lefthook, biome, cargo-deny, rumdl and actionlint
+- **mise**: Install [mise](https://mise.jdx.dev/); `mise.toml` + `mise.lock` pin just, lefthook, biome, cargo-deny, rumdl, actionlint, shellcheck and Caddy (the hosts in `tools/readme/`)
 
 ---
 
@@ -100,30 +100,30 @@ gdbus call --session -d io.github.noppomario.uti -o /io/github/noppomario/uti \
   -m org.freedesktop.Application.ActivateAction debug-key '[<"right">]' '{}'
 ```
 
-`just e2e` drives the app in a headless desktop (private bus, fixtures from
-`tools/e2e/fixtures`): scenarios move the pointer and type through the compositor and assert on the
-app's `debug-state` (Launcher levels and row positions). They are tests in Rust
-(`e2e/tests/scenarios/`), those not moved yet JavaScript (`tools/e2e/*.js`); `just e2e basics` runs
-one. They wait until a check is true, never for a time that should be enough.
+`just e2e` drives the app in a headless desktop (private bus, fixtures from `tools/e2e/fixtures`):
+scenarios move the pointer and type through the compositor and assert on the app's `debug-state`
+(Launcher levels and row positions). They are tests in Rust (`e2e/tests/scenarios/`);
+`just e2e basics` runs one. They wait until a check is true, never for a time that should be enough.
 `text-app.js` is another app to copy from and paste into. `tools/e2e/spec.toml` lists the features
 and says what "works" means: a new one gets a line there and a `feature()` in a scenario, or a
 reason why it cannot be checked. It also names the enums of the app's operations (messages, menu
-entries, keys): the logs of the scenarios have to show each variant at least once. Each scenario gets a
-desktop and app of its own and `fixtures/<scenario>.launcher.json` if present; double Ctrl is
+entries, keys): the logs of the scenarios have to show each variant at least once. Each scenario
+gets a desktop and app of its own and `fixtures/<scenario>.launcher.json` if present; double Ctrl is
 the daemon's signal, sent by the scenario; power actions and opened files and links only log
 (`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from other apps come from `drag-source.js`.
-`e2e/src/lib.rs` is the same everywhere; `linux.rs` and `windows.rs` do what depends on the system
-(for JavaScript `lib.js`, `linux.js` with gjs and `windows.js` with Node). Windows has no D-Bus: scripts write actions to the file `UTI_DEBUG_COMMANDS` names.
+`e2e/src/lib.rs` is the same everywhere; `linux.rs` and `windows.rs` do what depends on the system.
+Windows has no D-Bus: actions go to the file that `UTI_DEBUG_COMMANDS` names.
 
-`E2E_DESKTOP` picks the desktop: `gnome` (default, with the extension from this
-tree), `kwin`, `sway` or `hyprland` (needs a DRM device).
-`tools/e2e/setup.sh DESKTOP` lists the packages and installs them in a container. `E2E_BIN` checks
-an installed `uti` with the scenarios built as `E2E_TEST`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending
-its signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses another
-`theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`). `look.js` takes such
-pictures in every size, color and language, the same bytes each time, so `tools/e2e/look.py` can list on
-a pull request what looks different from main. Results, logs and screenshots land in `target/e2e/` (KWin: uti alone, its virtual
-output renders nothing without a GPU).
+`E2E_DESKTOP` picks the desktop: `gnome` (default, with the extension from this tree), `kwin`,
+`sway` or `hyprland` (needs a DRM device). `tools/e2e/setup.sh DESKTOP` lists the packages and
+installs them in a container. `E2E_BIN` checks an installed `uti` with the scenarios built as
+`E2E_TEST`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending its
+signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses
+another `theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`). The
+scenario `look` takes such pictures in every size, color and language, the same bytes each time, so
+`uti-tools` (`tools/src/look.rs`) can list on a pull request what looks different from main. Results, logs and
+screenshots land in `target/e2e/` (KWin: uti alone, its virtual output renders nothing without a
+GPU).
 
 `debug-key` skips GTK's key handling, so check these by hand after UI changes, in every
 `theme.size` (Settings > Window Size applies it live):
@@ -188,12 +188,12 @@ Subsequent builds are much faster (<30 seconds for small changes).
 
 `ci.yml` runs the `just` recipes. A green `Merge gate` is meant to be enough to merge (ADR-056):
 
-- `Select jobs` picks the jobs by changed files from the rules in `tools/ci/jobs.py`; docs-only PRs run lint only. A file without a rule gets every job. The gate compares the jobs that were needed with those that passed, so a job skipped by mistake closes it.
+- `Select jobs` picks the jobs by changed files from the rules in `tools/src/jobs.rs`; docs-only PRs run lint only. A file without a rule gets every job. The gate compares the jobs that were needed with those that passed, so a job skipped by mistake closes it.
 - What no check sees is up to the review before the merge: [REVIEW.md](../REVIEW.md), in the `merge` skill.
 - A scenario that fails counts as failed even if it passes when it runs again alone. Find the cause; `Re-run failed jobs` is for trouble outside uti, such as a mirror.
 - Every job has a time limit, two to three times what it usually takes. `just test-tools` checks this and the rules.
 - A push to `main` checks nothing again if the merged branch had all of `main`, except to write the caches when what they depend on changed. Otherwise it runs everything.
-- Linux jobs run in containers that have their packages (`ghcr.io/noppomario/uti/ci`), built by `images.yml` from `tools/ci/images.py` when those change and weekly. Without a matching one they start from the plain distribution, as the weekly run and release PRs always do: slower, same result.
+- Linux jobs run in containers that have their packages (`ghcr.io/noppomario/uti/ci`), built by `images.yml` from `tools/src/images.rs` when those change and weekly. Without a matching one they start from the plain distribution, as the weekly run and release PRs always do: slower, same result.
 - When a push to `main` or the weekly run fails, it opens the issue "CI fails on main".
 
 The weekly run does everything, so an update of a desktop that breaks uti shows up without a change here. It and manual ones run each scenario three times, to find those that fail now and then, and add GNOME on Fedora Rawhide, which tells early what the next GNOME breaks and never holds up a merge.
@@ -202,20 +202,20 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | --- | --- |
 | Rust lint and test | `fedora:44`, `just deny lint-rust test` |
 | Tests notice changes | `just mutants` ([cargo-mutants](https://mutants.rs/): `cargo install --locked cargo-mutants`) breaks `core/` and `app/src/state/` in one place after the other; a test has to fail each time. Pull requests: the changed lines; weekly: everything |
-| Published versions | weekly: the stores that the README installs from have the latest release (`tools/stores/stores.py`, with a list of those that have no uti yet) |
+| Published versions | weekly: the stores that the README installs from have the latest release (`tools/src/stores.rs`, with a list of those that have no uti yet) |
 | Desktop (gnome, fedora44, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:45`, GNOME also in `fedora:44`, Hyprland in Arch (each split over jobs) |
 | Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works at the first try in each environment, and, when all of them ran, unless some scenario used each operation of the app; table in the run summary and one PR comment, with the pictures that differ from main's |
 | Docs and tools lint | `just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes test-tools`: also that the docs name files, recipes, jobs and options that exist |
 | RPM build | SRPM + RPMs on each COPR Fedora release |
 | Windows lint and test | clippy, tests and PSScriptAnalyzer on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
 | Windows build | the zips of a release (`packaging/windows/bundle.ps1`) with the workflow `release.yml` calls too: `build-windows.yml` |
-| Desktop (windows) | uti from the portable zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
+| Desktop (windows) | uti from the portable zip, used on `windows-latest`'s desktop: `e2e/src/run_windows.rs` |
 | Arch packages | `archlinux:base-devel`: `packaging/obs/publish.sh --check` builds the packages without network |
 | winget package | installs, starts, updates and uninstalls `packaging/winget` with the latest release on Windows |
 | Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files (`build-deb.yml`, as `release.yml`) |
 | PPA source packages | `packaging/deb/ppa.sh` assembles them, unsigned |
-| Release rehearsal | the files of the two builds and the notes are what a release needs: `tools/ci/release.py`, as `release.yml` before it publishes |
-| Installation (Fedora, Ubuntu, Arch) | the command blocks of `README.md` as they stand there, for a new user with systemd: the script, up to a running daemon after the next login, the removal, the installation by hand (`tools/readme/run.sh`). The hosts are replaced by a local server with signed repositories of this run's packages. `tools/readme/blocks.toml` lists every block; one without an entry fails |
+| Release rehearsal | the files of the two builds and the notes are what a release needs: `tools/src/release.rs`, as `release.yml` before it publishes |
+| Installation (Fedora, Ubuntu, Arch) | the command blocks of `README.md` as they stand there, for a new user with systemd: the script, up to a running daemon after the next login, the removal, the installation by hand (`tools/readme/run.sh`). The hosts are replaced by Caddy with signed repositories of this run's packages. `tools/readme/blocks.toml` lists every block; one without an entry fails |
 | Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` |
 | Merge gate | the only required check: every job that `Select jobs` picked passed |
 
@@ -265,7 +265,7 @@ gh pr create --base main --fill
 
 The first section of `CHANGELOG.md` is the release notes, written for users of the last published version: what they can do now, which bugs they had are gone, known issues, and a link to all changes. No tests, CI or fixes of things never released. `just lint-notes` checks that it is about the version in `Cargo.toml`.
 
-When the PR merges, `release.yml` builds the Windows zips and `.deb` files, checks them (`tools/ci/release.py`), tags the merge commit with `GITHUB_TOKEN` (no PAT needed), publishes the GitHub Release with the files, `install.sh` and the first section of `CHANGELOG.md`, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is tagged or published: re-run the failed jobs, or merge the fix from a new branch `release/vX.Y.Z` of the same name. After the tag, release the next patch version instead; write its notes from the last published one. To update COPR, winget, the AUR, the PPA or the Open Build Service again later, run the workflow by hand with the tag and the channel (the PPA gets the packaging files of the tag, the others those of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
+When the PR merges, `release.yml` builds the Windows zips and `.deb` files, checks them (`tools/src/release.rs`), tags the merge commit with `GITHUB_TOKEN` (no PAT needed), publishes the GitHub Release with the files, `install.sh` and the first section of `CHANGELOG.md`, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is tagged or published: re-run the failed jobs, or merge the fix from a new branch `release/vX.Y.Z` of the same name. After the tag, release the next patch version instead; write its notes from the last published one. To update COPR, winget, the AUR, the PPA or the Open Build Service again later, run the workflow by hand with the tag and the channel (the PPA gets the packaging files of the tag, the others those of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
 
 ### Packages (COPR)
 

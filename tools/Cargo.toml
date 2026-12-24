@@ -1,0 +1,16 @@
+[package]
+name = "uti-tools"
+version.workspace = true
+edition = "2021"
+license = "MIT"
+publish = false
+description = "What decides in CI: which jobs run, and whether their results are good"
+
+# Only what uti itself is built with: this is built before anything else in CI.
+[dependencies]
+regex = "1"
+serde_json = "1"
+toml = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+tempfile = "3"

@@ -12,12 +12,10 @@ setup: (_need "lefthook")
     lefthook install
 
 # Format everything in place
-fmt: (_need "biome") (_need "rumdl") (_need "ruff")
+fmt: (_need "biome") (_need "rumdl")
     cargo fmt --all
     cd gnome-extension && biome check --write .
     rumdl check --fix .
-    ruff check --fix tools
-    ruff format tools
 
 # rustfmt check and clippy (warnings are errors)
 lint-rust:
@@ -41,10 +39,8 @@ lint-gha: (_need "actionlint") (_need "shellcheck")
 lint-sh: (_need "shellcheck")
     shellcheck $(git grep -lIE '^#!.*[/ ](ba)?sh( |$)') packaging/aur/PKGBUILD packaging/aur/uti-daemon.install
 
-# The scripts of CI and of the end-to-end checks
-lint-tools: (_need "ruff") (_need "biome")
-    ruff check tools
-    ruff format --check tools
+# The apps next to uti in the end-to-end checks
+lint-tools: (_need "biome")
     cd tools && biome lint --error-on-warnings .
 
 # The first section of CHANGELOG.md is about the version in Cargo.toml
@@ -58,18 +54,15 @@ deny: (_need "cargo-deny")
     cargo deny --log-level error check
 
 test:
-    cargo test --workspace --locked
+    cargo test --workspace --exclude uti-tools --locked
 
 # Changes the code in one place at a time: a test has to fail (.cargo/mutants.toml)
 mutants *args: (_need "cargo-mutants")
     cargo mutants --package uti-core --package uti -j$(nproc) --no-shuffle {{args}}
 
-# The scripts that decide in CI: job selection, merge gate, end-to-end results
+# What decides in CI (job selection, merge gate, results), and that the docs are true
 test-tools:
-    python3 -m unittest discover -s tools/ci
-    python3 -m unittest discover -s tools/e2e
-    python3 -m unittest discover -s tools/readme
-    python3 -m unittest discover -s tools/stores
+    cargo test -p uti-tools --locked
 
 # End-to-end checks in a headless desktop (default GNOME; see tools/e2e/run.sh)
 e2e *args:

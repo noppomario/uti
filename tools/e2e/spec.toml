@@ -1,8 +1,7 @@
 # What "uti works" means: every feature below, on every environment. The
 # "Results by desktop" job fails, and with it the merge gate, unless all
-# checks of each one passed (summary.py). [scenario] is
-# e2e/tests/scenarios/<scenario>.rs or tools/e2e/<scenario>.js, its keys the
-# feature() calls there.
+# checks of each one passed (tools/src/results.rs). [scenario] is
+# e2e/tests/scenarios/<scenario>.rs, its keys the feature() calls there.
 
 # Environments, by the name of their results.
 [environments]
@@ -50,26 +49,26 @@ scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] 
 
 # How long each takes about, one at a time, to share them out evenly.
 [seconds]
-apps-power = 51
-basics = 11
-clipboard = 66
-dnd = 27
-edit = 30
-external = 30
+apps-power = 14
+basics = 10
+clipboard = 26
+dnd = 18
+edit = 21
+external = 14
 hotkey = 7
-launcher = 36
-look = 62
-mouse = 10
-nodes = 55
-open = 55
-palette = 27
-pin = 14
-resize = 24
-scaled = 23
-screens = 14
-settings = 24
-snippet-edit = 18
-tray = 14
+launcher = 15
+look = 49
+mouse = 7
+nodes = 27
+open = 17
+palette = 16
+pin = 10
+resize = 10
+scaled = 9
+screens = 8
+settings = 13
+snippet-edit = 11
+tray = 6
 
 [basics]
 start = "starts hidden and answers"

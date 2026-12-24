@@ -28,9 +28,5 @@ Thumbs.db
 .claude/**/*.secret
 .claude/**/*.private
 
-# Python
-__pycache__/
-*.py[cod]
-
 # Skill packages (generated)
 *.skill

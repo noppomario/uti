@@ -148,6 +148,7 @@ impl SettingsUi {
             "active": self.window.is_active(),
             "page": self.page().id(),
             "rows": rows,
+            "dialog": self.window.visible_dialog().is_some(),
         })
     }
 
@@ -329,6 +330,7 @@ pub fn populate(
         adw::PreferencesGroup::builder().description(t("launcher.editor.hint")).build();
     let launcher_invalid = adw::ActionRow::builder()
         .title(t("launcher.editor.invalid"))
+        .use_markup(false)
         .css_classes(["error"])
         .visible(false)
         .build();
@@ -440,7 +442,10 @@ pub fn populate(
         );
     }
     let split = adw::NavigationSplitView::new();
-    let content = adw::NavigationPage::builder().child(&stack).build();
+    let content = adw::NavigationPage::builder()
+        .title(t(&format!("sections.{}", page.id())))
+        .child(&stack)
+        .build();
     let (st, sp, c, l) = (stack.clone(), split.clone(), content.clone(), lang.to_owned());
     sidebar.connect_row_selected(move |_, row| {
         let Some(p) = row.and_then(|r| SettingsPage::ALL.get(r.index() as usize)) else {
@@ -508,9 +513,11 @@ fn link_row(
 fn command_row(title: &str, command: &'static str, copy_label: &str) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(title)
-        .subtitle(command)
+        .use_markup(false)
         .subtitle_selectable(true)
         .build();
+    // Not in the builder, which would still read it as markup.
+    row.set_subtitle(command);
     let copy = gtk::Button::builder()
         .icon_name("edit-copy-symbolic")
         .tooltip_text(copy_label)

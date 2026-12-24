@@ -324,6 +324,8 @@ struct App {
     palette_category: usize,
     /// Next token of a drag from another app leaving a list.
     drag_token: u64,
+    /// How many drags of uti's rows have begun.
+    drags: Rc<Cell<u32>>,
     /// Open the palette once the popup is shown (from Settings).
     palette_pending: bool,
     /// Levels closed during a drag, unparented once it ends (the dragged
@@ -502,6 +504,7 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         settings: None,
         drag: None,
         drag_token: 0,
+        drags: Rc::default(),
         palette: None,
         editor: None,
         palette_category: 0,
@@ -821,6 +824,9 @@ impl App {
                 let action = self.nav.tree_mut().click(depth, index);
                 self.tree_action(action)
             },
+            // Windows tells of the pointer during a drag too: `drag_motion`
+            // says what opens and closes then.
+            Msg::TreeHover(..) | Msg::TreeLeave(_) if self.drag.is_some() => None,
             Msg::TreeHover(depth, index) => {
                 let Some(tree) = self.nav.pointer_tree() else {
                     return;
@@ -911,9 +917,12 @@ impl App {
                 }
                 self.show_drop(None);
                 // In case the source row is gone and never reports the end.
-                let t = self.tx.clone();
+                // Another drag may have begun by then.
+                let (t, drag, drags) = (self.tx.clone(), self.drags.get(), self.drags.clone());
                 glib::timeout_add_local_once(std::time::Duration::from_millis(500), move || {
-                    send(&t, Msg::DragEnd)
+                    if drags.get() == drag {
+                        send(&t, Msg::DragEnd);
+                    }
                 });
                 None
             },
@@ -1257,7 +1266,9 @@ impl App {
 
     /// Shows or hides the search bar for `theme.size`.
     fn sync_search_bar(&self) {
-        let has_query = self.tabs.get(&self.nav.tab()).is_some_and(|d| !d.query.is_empty());
+        // The entry tells of what is typed only after a moment.
+        let has_query = !self.ui.search.text().is_empty()
+            || self.tabs.get(&self.nav.tab()).is_some_and(|d| !d.query.is_empty());
         let show = self.size().show_search(self.nav.focus() == Focus::Search, has_query);
         if self.ui.search_bar.is_search_mode() != show {
             self.ui.search_bar.set_search_mode(show);
@@ -1659,6 +1670,7 @@ impl App {
 
     /// A row drag started: remember what it carries.
     fn drag_begin(&mut self, list: DropList, index: usize) {
+        self.drags.set(self.drags.get() + 1);
         let payload = match list {
             DropList::Launcher(d) => self
                 .level_entries(d)
@@ -3042,6 +3054,7 @@ impl App {
             "snippets": self.debug_snippets(),
             "query": self.ui.search.text().to_string(),
             "searchShown": self.ui.search_bar.is_search_mode(),
+            "dialog": root.visible_dialog().is_some(),
             // What the page says instead of rows.
             "message": self.ui.lists.get(&self.nav.tab()).and_then(|list| {
                 let page = list.first_child().and_downcast::<adw::StatusPage>()?;
@@ -3352,7 +3365,6 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
     // made the window transparent and square.
     root.add_css_class("uti-popup");
     root.add_css_class(size.css_class());
-    search_bar.set_key_capture_widget(Some(&root));
 
     // Resizable while pinned, but still a popup: a double click on the header
     // or a drag to the top edge would maximize it.
@@ -3434,7 +3446,7 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let t = tx.clone();
     let (search_k, root_k, menu_k) = (search.clone(), root.clone(), menu.clone());
-    let (search_bar_k, stack_k) = (search_bar.clone(), stack.clone());
+    let (search_bar_k, stack_k, toolbar_k) = (search_bar.clone(), stack.clone(), toolbar.clone());
     keys.connect_key_pressed(move |controller, key, _, state| {
         if menu_k.is_visible() {
             return glib::Propagation::Proceed;
@@ -3443,26 +3455,41 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
             send(&t, Msg::FocusSearch);
             return glib::Propagation::Stop;
         }
-        let Some(k) = ui::map_key(key, state) else {
-            // A GtkSearchBar only takes typed text while it is hidden.
-            let on_list =
-                gtk::prelude::GtkWindowExt::focus(&root_k).is_some_and(|w| w.is_ancestor(&stack_k));
-            if on_list && search_bar_k.is_search_mode() && key != gdk::Key::space {
-                if let Some(text) = search_k.delegate().and_downcast::<gtk::Text>() {
-                    if controller.forward(&text) {
-                        text.grab_focus_without_selecting();
-                        return glib::Propagation::Stop;
-                    }
-                }
-            }
-            return glib::Propagation::Proceed;
+        let focus = gtk::prelude::GtkWindowExt::focus(&root_k);
+        let on_list = focus.as_ref().is_some_and(|w| w.is_ancestor(&stack_k));
+        // Not in a dialog.
+        let in_popup = focus.as_ref().is_none_or(|w| w.is_ancestor(&toolbar_k));
+        let in_search = focus.is_some_and(|w| w.is_ancestor(&search_k) || w == search_k);
+        // Not left to GtkSearchBar: GTK drops keys for an entry that has the
+        // focus but is not laid out yet, the second letter of a fast typist.
+        let type_there = || {
+            let text = search_k.delegate().and_downcast::<gtk::Text>();
+            let Some(text) = text.filter(|text| controller.forward(text)) else {
+                return glib::Propagation::Proceed;
+            };
+            search_bar_k.set_search_mode(true);
+            text.grab_focus_without_selecting();
+            glib::Propagation::Stop
         };
-        let typing = gtk::prelude::GtkWindowExt::focus(&root_k)
-            .is_some_and(|w| w.is_ancestor(&search_k) || w == search_k)
+        let appearing = in_search && !search_k.is_mapped();
+        let Some(k) = ui::map_key(key, state) else {
+            let starts = in_popup && !in_search && ui::starts_search(key, state);
+            // Also Home or Ctrl+V, for the entry that is seen.
+            let edits = on_list && search_bar_k.is_search_mode() && key != gdk::Key::space;
+            return if appearing || starts || edits {
+                type_there()
+            } else {
+                glib::Propagation::Proceed
+            };
+        };
+        let typing = in_search
             && matches!(
                 k,
                 Key::Digit(_) | Key::AddSnippet | Key::Up | Key::Delete | Key::Menu | Key::Rename
             );
+        if typing && appearing {
+            return type_there();
+        }
         if typing {
             return glib::Propagation::Proceed;
         }

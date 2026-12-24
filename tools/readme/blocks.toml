@@ -1,7 +1,7 @@
 # What is done with every command block of README.md: `on` names the systems
 # (run.sh) that run it, in the order of this file; `skip` says why it cannot
 # be run. A block without an entry, or an entry without a block, fails
-# test_blocks.py. `block` is the heading or summary before it, `number` counts
+# the tests of tools/src/blocks.rs. `block` is the heading or summary before it, `number` counts
 # the blocks below the same one.
 
 [[blocks]]
@@ -72,4 +72,4 @@ skip = "winget has no package before the first release there; packaging/winget/p
 [[blocks]]
 block = "Windows 11"
 number = 2
-skip = "installs the published release: its manifest is checked by tools/ci/release.py"
+skip = "installs the published release: its manifest is checked by tools/src/release.rs"
