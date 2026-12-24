@@ -245,8 +245,18 @@ wait_for_display() {
 }
 
 app='' shell='' system_bus='' daemon=''
-trap 'cp "$XDG_RUNTIME_DIR"/hypr/*/hyprland.log "$work/" 2>/dev/null || true
-  kill $app $daemon $shell $system_bus 2>/dev/null || true' EXIT
+finish() {
+  cp "$XDG_RUNTIME_DIR"/hypr/*/hyprland.log "$work/" 2>/dev/null || true
+  # shellcheck disable=SC2086  # empty for what did not start
+  kill $app $daemon $shell $system_bus 2>/dev/null || true
+  # Nothing else in a container collects its exit, and until then it keeps two
+  # of the 50 X11 displays that GNOME Shell tries.
+  if [[ -n $shell ]]; then
+    timeout 10 tail --pid="$shell" -f /dev/null || kill -9 "$shell" 2>/dev/null || true
+    wait "$shell" 2>/dev/null || true
+  fi
+}
+trap finish EXIT
 case "$desktop" in
   gnome) start_gnome ;;
   kwin) start_kwin ;;

@@ -31,7 +31,8 @@ RUST = {"rust", "mutants"}
 INSTALL = {"install-fedora", "package", "install-ubuntu", "deb", "install-arch", "arch"}
 # Every change: they take seconds.
 ALWAYS = {"changes", "lint"}
-# Not on pull requests: what they check changes without a change here.
+# On pull requests only for a change of the check itself: what they check
+# changes without a change here.
 WEEKLY = {"rawhide", "stores"}
 EVERYTHING = RUST | DESKTOPS | UBUNTU | WINDOWS | INSTALL | {"ppa", "winget"}
 
@@ -40,7 +41,8 @@ EVERYTHING = RUST | DESKTOPS | UBUNTU | WINDOWS | INSTALL | {"ppa", "winget"}
 RULES = [
     (r"docs/|\.claude/|(?!README)[^/]+\.md$|\.(gitignore|editorconfig|markdownlint\.json)$|lefthook\.yml$", set()),
     (r"\.github/(dependabot|workflows/codeql)\.yml$|app/run-dev\.sh$", set()),
-    (r"ruff\.toml$|tools/(biome\.json$|stores/)", set()),
+    (r"ruff\.toml$|tools/biome\.json$", set()),
+    (r"tools/stores/", {"stores"}),
     (r"\.cargo/mutants\.toml$", {"mutants"}),
     (r"PSScriptAnalyzerSettings\.psd1$", {"windows-test"}),
     # Logic without GTK: changed in places to see a test fail.

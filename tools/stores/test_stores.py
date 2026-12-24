@@ -30,6 +30,7 @@ def answers(version):
         "api_3/package": json.dumps(
             {"builds": {"latest_succeeded": {"source_package": {"version": f"{version}-1"}}}}
         ).encode(),
+        "api.launchpad.net": b"{}",
         "Packages.gz": gzip.compress(package.encode()),
         "home_noppomario_uti_Arch.db": database("uti-daemon-9-1", f"uti-{version}-1"),
         f"/uti/{version}/noppomario.uti.yaml": b"PackageIdentifier: noppomario.uti",
@@ -59,6 +60,12 @@ class Stores(unittest.TestCase):
     def test_a_missing_store(self):
         self.assertEqual(len(self.problems({})), len(stores.STORES))
         self.assertEqual(self.problems({}, pending=frozenset(stores.STORES)), [])
+
+    def test_a_ppa_that_does_not_exist(self):
+        def get(url):
+            self.assertNotIn("launchpadcontent", url)
+
+        self.assertIsNone(stores.ppa(get, []))
 
     def test_a_pending_store_that_has_uti(self):
         self.assertEqual(len(self.problems(answers("1.2.3"), pending=frozenset(["PPA"]))), 1)

@@ -53,6 +53,9 @@ def copr(get, _releases):
 
 
 def ppa(get, _releases):
+    # The server of the packages answers 403 for a PPA that does not exist.
+    if not get("https://api.launchpad.net/1.0/~noppomario/+archive/ubuntu/uti"):
+        return None
     packages = get(
         "https://ppa.launchpadcontent.net/noppomario/uti/ubuntu/dists/resolute/main/binary-amd64/Packages.gz"
     )
