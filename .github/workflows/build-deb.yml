@@ -1,0 +1,66 @@
+# Debian / Ubuntu: the .deb files, built on the oldest target (Ubuntu 26.04)
+# with its own Rust, as the artifact release-deb.
+# ci.yml calls this for every change it affects and release.yml for a release,
+# so a release does nothing that was not tried before.
+name: Build the .deb files
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      ref:
+        description: Commit to build; default the one of the run
+        type: string
+      release:
+        description: Build without caches
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: ubuntu:26.04
+    steps:
+      # As on the runner itself: Azure's mirror first. archive.ubuntu.com can be
+      # slow enough (0.4 MB/s) to hold up a run for half an hour.
+      - name: Use the mirror next to the runner
+        run: |
+          printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\n' > /etc/apt/mirrors.txt
+          sed -i 's|^URIs: .*|URIs: mirror+file:/etc/apt/mirrors.txt|' /etc/apt/sources.list.d/ubuntu.sources
+      - name: Install git (checkout keeps the history with it)
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Install build packages
+        run: packaging/deb/install-build-deps.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release }}
+        with:
+          shared-key: deb
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build
+        env:
+          VERSION: ${{ inputs.version }}
+        run: packaging/deb/build.sh "$VERSION" dist
+      # release.yml sends these to the PPA in a job of its own.
+      - name: Assemble the PPA's source packages
+        if: ${{ !inputs.release }}
+        run: packaging/deb/ppa.sh HEAD "$RUNNER_TEMP/ppa"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-deb
+          path: dist/*.deb
+          if-no-files-found: error
+          compression-level: 0

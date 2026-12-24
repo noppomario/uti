@@ -1,11 +1,11 @@
-# Release: merging a `release/vX.Y.Z` PR (opened by the release skill) tags
-# the merge commit and publishes the release in this same workflow. Tags
-# pushed with GITHUB_TOKEN do not trigger other workflows, so no PAT is
+# Release: merging a `release/vX.Y.Z` PR (opened by the release skill) builds
+# the merge commit, tags it and publishes the release in this same workflow.
+# Tags pushed with GITHUB_TOKEN do not trigger other workflows, so no PAT is
 # needed. A manually pushed `v*` tag does the same without tagging.
 #
-# The Windows zips and .deb files are built first and the GitHub Release
-# appears with all of them, so a failed build publishes nothing (re-run the
-# failed jobs). Then COPR, winget, the AUR, the Ubuntu PPA and the Open Build
+# The Windows zips and .deb files are built and checked first, by what ci.yml
+# rehearses on every pull request, so a failure leaves neither a tag nor a
+# release: fix it in another pull request from the same release branch name. Then COPR, winget, the AUR, the Ubuntu PPA and the Open Build
 # Service (Arch Linux) are updated; each warns and skips when its secret is not set.
 #
 # Run by hand (workflow_dispatch) it updates one of those channels again for
@@ -34,8 +34,8 @@ permissions:
   contents: read
 
 jobs:
-  tag:
-    name: Tag version
+  version:
+    name: Version
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.merged == true &&
@@ -43,17 +43,15 @@ jobs:
       startsWith(github.event.pull_request.head.ref, 'release/v')
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: write
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - id: tag
+      - id: version
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           NAME: ${{ github.event.pull_request.head.ref || inputs.tag || github.ref_name }}
-          SHA: ${{ github.event.pull_request.merge_commit_sha }}
           REPO: ${{ github.repository }}
         run: |
           tag="${NAME#release/}"
@@ -61,109 +59,76 @@ jobs:
             echo "::error::Not a release version: $NAME"
             exit 1
           fi
-          case "$EVENT" in
-            pull_request) gh api "repos/$REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$SHA" ;;
-            workflow_dispatch) gh api "repos/$REPO/releases/tags/$tag" --jq .html_url ;;
-          esac
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          [ "$EVENT" != workflow_dispatch ] || gh api "repos/$REPO/releases/tags/$tag" --jq .html_url
+          printf '%s\n' "tag=$tag" "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
   windows:
     name: Windows zips
-    needs: tag
+    needs: version
     if: github.event_name != 'workflow_dispatch'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    env:
-      TAG: ${{ needs.tag.outputs.tag }}
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.TAG }}
-          persist-credentials: false
-      - name: GTK
-        id: gtk
-        uses: ./.github/actions/windows-gtk
-        with:
-          token: ${{ github.token }}
-      - run: cargo build --release -p uti --locked
-      - name: Bundle
-        run: |
-          $version = $env:TAG -replace '^v', ''
-          packaging/windows/bundle.ps1 -Gtk ${{ steps.gtk.outputs.gtk }} -Exe target\release\uti.exe -Out dist -Version $version
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-windows
-          path: |
-            dist/*.zip
-            dist/*.sha256
-            dist/uti.json
-          if-no-files-found: error
-          compression-level: 0
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      ref: ${{ github.event.pull_request.merge_commit_sha || github.ref }}
+      release: true
 
-  # Ubuntu 26.04+ / Debian testing: .deb files built on Ubuntu 26.04
-  # (packaging/deb/build.sh).
   deb:
     name: Debian packages
-    needs: tag
+    needs: version
     if: github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    container: ubuntu:26.04
-    env:
-      TAG: ${{ needs.tag.outputs.tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.TAG }}
-          persist-credentials: false
-      - name: Install build packages
-        run: packaging/deb/install-build-deps.sh
-      - run: packaging/deb/build.sh "${TAG#v}" dist
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-deb
-          path: dist/*.deb
-          if-no-files-found: error
-          compression-level: 0
+    uses: ./.github/workflows/build-deb.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      ref: ${{ github.event.pull_request.merge_commit_sha || github.ref }}
+      release: true
 
   release:
     name: Publish
-    needs: [tag, windows, deb]
+    needs: [version, windows, deb]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     env:
-      TAG: ${{ needs.tag.outputs.tag }}
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.version }}
+      SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.SHA }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
           path: dist
           merge-multiple: true
+      - name: Check the files
+        run: |
+          cp install.sh dist/
+          ls -l dist
+          python3 tools/ci/release.py check dist "$VERSION" "$RUNNER_TEMP/notes.md"
+      - name: Tag
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Already there when this job runs again.
+          [ "$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha 2> /dev/null)" = "$SHA" ] ||
+            gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA"
       - name: Publish the release with its files
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -l dist
-          # The first section, without its heading (`just lint-notes` checks the version).
-          awk '/^## / { if (n++) exit; next } n' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           # gh keeps the release a draft until every file is uploaded.
-          gh release create "$TAG" dist/* install.sh --verify-tag --title "$TAG" \
-            --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" dist/* --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
 
   copr:
     name: COPR
-    needs: [tag, release]
+    needs: [version, release]
     if: >-
-      !cancelled() && needs.tag.result == 'success' &&
+      !cancelled() && needs.version.result == 'success' &&
       (needs.release.result == 'success' || inputs.channel == 'copr')
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -183,14 +148,14 @@ jobs:
   # WINGET_TOKEN (scopes public_repo, workflow).
   winget:
     name: winget
-    needs: [tag, release]
+    needs: [version, release]
     if: >-
-      !cancelled() && needs.tag.result == 'success' &&
+      !cancelled() && needs.version.result == 'success' &&
       (needs.release.result == 'success' || inputs.channel == 'winget')
     runs-on: windows-latest
     timeout-minutes: 15
     env:
-      TAG: ${{ needs.tag.outputs.tag }}
+      TAG: ${{ needs.version.outputs.tag }}
       GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
     steps:
       - if: env.GITHUB_TOKEN == ''
@@ -206,15 +171,15 @@ jobs:
   # in AUR_SSH_PRIVATE_KEY (the AUR account's key).
   aur:
     name: AUR
-    needs: [tag, release]
+    needs: [version, release]
     if: >-
-      !cancelled() && needs.tag.result == 'success' &&
+      !cancelled() && needs.version.result == 'success' &&
       (needs.release.result == 'success' || inputs.channel == 'aur')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container: archlinux:base-devel
     env:
-      TAG: ${{ needs.tag.outputs.tag }}
+      TAG: ${{ needs.version.outputs.tag }}
       AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
     steps:
       - if: env.AUR_SSH_PRIVATE_KEY == ''
@@ -233,15 +198,15 @@ jobs:
   # the variable PPA names another archive than ppa:noppomario/uti.
   ppa:
     name: Ubuntu PPA
-    needs: [tag, release]
+    needs: [version, release]
     if: >-
-      !cancelled() && needs.tag.result == 'success' &&
+      !cancelled() && needs.version.result == 'success' &&
       (needs.release.result == 'success' || inputs.channel == 'ppa')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container: ubuntu:26.04
     env:
-      TAG: ${{ needs.tag.outputs.tag }}
+      TAG: ${{ needs.version.outputs.tag }}
       PPA: ${{ vars.PPA || 'ppa:noppomario/uti' }}
       PPA_GPG_PRIVATE_KEY: ${{ secrets.PPA_GPG_PRIVATE_KEY }}
     steps:
@@ -268,14 +233,14 @@ jobs:
   # The variable OBS_PROJECT names another project than home:noppomario:uti.
   obs:
     name: Open Build Service
-    needs: [tag, release]
+    needs: [version, release]
     if: >-
-      !cancelled() && needs.tag.result == 'success' &&
+      !cancelled() && needs.version.result == 'success' &&
       (needs.release.result == 'success' || inputs.channel == 'obs')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      TAG: ${{ needs.tag.outputs.tag }}
+      TAG: ${{ needs.version.outputs.tag }}
       PROJECT: ${{ vars.OBS_PROJECT || 'home:noppomario:uti' }}
       OBS_SSH_PRIVATE_KEY: ${{ secrets.OBS_SSH_PRIVATE_KEY }}
     steps:

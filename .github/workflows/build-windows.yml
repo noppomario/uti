@@ -1,0 +1,63 @@
+# Windows: the zips with their hashes and the Scoop manifest, as the artifact
+# release-windows.
+# ci.yml calls this for every change it affects and release.yml for a release,
+# so a release does nothing that was not tried before.
+name: Build the Windows zips
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      ref:
+        description: Commit to build; default the one of the run
+        type: string
+      release:
+        description: Build without caches
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Zips
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: GTK
+        id: gtk
+        uses: ./.github/actions/windows-gtk
+        with:
+          token: ${{ github.token }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release }}
+        with:
+          shared-key: windows-release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build
+        env:
+          GTK: ${{ steps.gtk.outputs.gtk }}
+          VERSION: ${{ inputs.version }}
+        run: packaging/windows/bundle.ps1 -Gtk $env:GTK -Out dist -Version $env:VERSION
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows
+          path: |
+            dist/*.zip
+            dist/*.sha256
+            dist/uti.json
+          if-no-files-found: error
+          compression-level: 0

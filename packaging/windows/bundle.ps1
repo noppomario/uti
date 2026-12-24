@@ -1,7 +1,7 @@
-# Builds the folder and zips of the Windows app from a gvsbuild GTK, their
-# .sha256 files and the Scoop manifest uti.json.
+# Builds uti.exe, the folder and zips of the Windows app from a gvsbuild GTK,
+# their .sha256 files and the Scoop manifest uti.json.
 #
-# Usage: packaging/windows/bundle.ps1 -Gtk C:\gtk -Exe target\x86_64-pc-windows-msvc\release\uti.exe -Out dist
+# Usage: packaging/windows/bundle.ps1 -Gtk C:\gtk -Out dist -Version X.Y.Z
 #
 # Layout (GLib and gdk-pixbuf find share\ and lib\ next to the exe):
 #   uti\uti.exe, *.dll            the app, the GTK DLLs it imports and the Visual
@@ -15,17 +15,18 @@
 #                                 only in the -portable zip)
 param(
     [Parameter(Mandatory)] [string] $Gtk,
-    [Parameter(Mandatory)] [string] $Exe,
     [Parameter(Mandatory)] [string] $Out,
-    [string] $Version = "dev"
+    [Parameter(Mandatory)] [string] $Version
 )
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path "$PSScriptRoot\..\.."
 $app = Join-Path $Out "uti"
 if (Test-Path $app) { Remove-Item -Recurse -Force $app }
+cargo build --release -p uti --locked --manifest-path "$root\Cargo.toml"
+if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 New-Item -ItemType Directory -Force "$app\lib", "$app\share\icons", "$app\share\glib-2.0\schemas", "$app\data" | Out-Null
 
-Copy-Item $Exe $app
+Copy-Item "$root\target\release\uti.exe" $app
 Copy-Item -Recurse "$Gtk\lib\gdk-pixbuf-2.0" "$app\lib\"
 # GTK renders symbolic SVG icons itself; the SVG loader would add librsvg
 # (about 30 MB) for nothing the app shows.

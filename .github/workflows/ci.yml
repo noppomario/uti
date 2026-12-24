@@ -14,7 +14,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # GitHub cancels a waiting run of the same group: only on pull requests.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -28,6 +29,7 @@ jobs:
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
       desktops: ${{ steps.select.outputs.desktops }}
+      version: ${{ steps.select.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,7 +39,10 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          python3 tools/ci/jobs.py select > "$RUNNER_TEMP/jobs"
+          {
+            python3 tools/ci/jobs.py select
+            echo "version=$(python3 tools/ci/release.py version)"
+          } > "$RUNNER_TEMP/jobs"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/jobs"
 
   rust:
@@ -300,46 +305,23 @@ jobs:
         run: packaging/make-srpm.sh dist
       - name: Install build dependencies
         run: dnf builddep -y --setopt=install_weak_deps=False --setopt=keepcache=True --setopt=minrate=100k --setopt=timeout=10 dist/*.src.rpm
+      # The settings of [profile.release] take minutes and matter to users only;
+      # those of a release are tried in its own pull request.
+      - name: Compile faster than for a release
+        if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/')
+        run: printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 >> "$GITHUB_ENV"
       - name: Build RPMs
         run: rpmbuild --rebuild dist/*.src.rpm --define "_rpmdir $PWD/dist"
       - run: ls -l dist/*/
 
-  # Debian / Ubuntu: the .deb files release.yml attaches, built on the oldest
-  # target (Ubuntu 26.04).
+  # The same builds as in release.yml.
   deb:
     name: Debian packages
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'deb')
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    container: ubuntu:26.04
-    steps:
-      # As on the runner itself: Azure's mirror first. archive.ubuntu.com can be
-      # slow enough (0.4 MB/s) to hold up a run for half an hour.
-      - name: Use the mirror next to the runner
-        run: |
-          printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\n' > /etc/apt/mirrors.txt
-          sed -i 's|^URIs: .*|URIs: mirror+file:/etc/apt/mirrors.txt|' /etc/apt/sources.list.d/ubuntu.sources
-      - name: Install git (checkout keeps the history with it)
-        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install build packages
-        run: packaging/deb/install-build-deps.sh
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: packaging/deb/build.sh 0.0.0 dist
-      - name: Assemble the PPA's source packages
-        run: packaging/deb/ppa.sh HEAD "$RUNNER_TEMP/ppa"
-      - name: Upload them for the checks
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: debs
-          path: dist/*.deb
-          compression-level: 0
-          retention-days: 1
+    uses: ./.github/workflows/build-deb.yml
+    with:
+      version: ${{ needs.changes.outputs.version }}
 
   # The .deb files installed on Ubuntu, without what only the build needs, and
   # used in its GNOME: the same scenarios.
@@ -374,7 +356,7 @@ jobs:
         run: |
           tools/e2e/setup.sh gnome
           apt-get install -y --no-install-recommends ca-certificates gh
-          gh run download ${{ github.run_id }} -n debs -D dist
+          gh run download ${{ github.run_id }} -n release-deb -D dist
           DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb
           uti --version
       - name: Run the scenarios
@@ -412,7 +394,7 @@ jobs:
       - name: Download the packages
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download ${{ github.run_id }} -n debs -D dist
+        run: gh run download ${{ github.run_id }} -n release-deb -D dist
       - run: sudo modprobe uinput
       - run: tools/e2e/first-setup.sh dist
 
@@ -439,49 +421,38 @@ jobs:
       - run: cargo clippy -p uti-core -p uti --all-targets --locked -- -D warnings
       - run: cargo test -p uti-core -p uti --locked
 
-  # The portable zip from gvsbuild's prebuilt GTK.
   windows:
     name: Windows build
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'windows')
-    runs-on: windows-latest
-    timeout-minutes: 12
-    defaults:
-      run:
-        shell: pwsh
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      version: ${{ needs.changes.outputs.version }}
+
+  # What release.yml checks before it publishes, with the files of this change.
+  release:
+    name: Release rehearsal
+    needs: [changes, deb, windows]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'release')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # tags for the version
           persist-credentials: false
-      - name: GTK
-        id: gtk
-        uses: ./.github/actions/windows-gtk
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          token: ${{ github.token }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo build --release -p uti --locked
-      - name: Bundle the portable zip
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - env:
+          VERSION: ${{ needs.changes.outputs.version }}
         run: |
-          $version = (git describe --tags --match 'v[0-9]*') -replace '^v', ''
-          packaging/windows/bundle.ps1 -Gtk ${{ steps.gtk.outputs.gtk }} -Exe target\release\uti.exe -Out dist -Version $version
-      - name: Upload the portable zip
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          # Uploaded as is: the artifact is the zip itself, not a zip in a zip.
-          path: dist/*-portable.zip
-          archive: false
-      - name: Upload its contents for the checks
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-app
-          path: dist/uti
-          compression-level: 1
-          retention-days: 1
+          cp install.sh dist/
+          python3 tools/ci/release.py check dist "$VERSION" "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
 
-  # uti as in the zip, used on the runner's own desktop: the same scenarios.
+  # uti from the portable zip, used on the runner's own desktop: the same scenarios.
   windows-desktop:
     name: Desktop (windows ${{ matrix.part }}/3)
     needs: [changes, windows]
@@ -505,7 +476,9 @@ jobs:
       - name: Download uti
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download ${{ github.run_id }} -n windows-app -D dist/uti
+        run: |
+          gh run download ${{ github.run_id }} -n release-windows -D dist
+          Expand-Archive (Get-Item dist\*-portable.zip) dist
       - name: Run the scenarios
         run: node tools/e2e/run-windows.js --app dist/uti --out dist/e2e --shard ${{ matrix.part }}/3
       - name: Upload results and screenshots
@@ -536,6 +509,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The settings of [profile.release] take minutes and matter to users only;
+      # those of a release are tried in its own pull request.
+      - name: Compile faster than for a release
+        if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/')
+        run: printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 >> "$GITHUB_ENV"
       - run: packaging/obs/publish.sh HEAD --check dist
       - run: tools/e2e/install-arch.sh dist
 
@@ -561,7 +539,7 @@ jobs:
   # was skipped although it is needed closes the gate.
   ci:
     name: Merge gate
-    needs: [changes, rust, desktop, results, deny, lint, extension, package, deb, ubuntu-desktop, first-setup, windows-test, windows, windows-desktop, arch, winget]
+    needs: [changes, rust, desktop, results, deny, lint, extension, package, deb, ubuntu-desktop, first-setup, windows-test, windows, windows-desktop, release, arch, winget]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

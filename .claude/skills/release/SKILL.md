@@ -24,8 +24,8 @@ gh pr create --base main --title "chore: bump version to X.Y.Z" --body "Release 
 gh pr merge --auto --merge
 ```
 
-When CI passes and the PR merges, `release.yml` tags the merge commit (`vX.Y.Z`, with
-`GITHUB_TOKEN`), builds the Windows zips and `.deb` files, creates the GitHub Release with them
+When CI passes and the PR merges, `release.yml` builds and checks the Windows zips and
+`.deb` files, tags the merge commit (`vX.Y.Z`, with `GITHUB_TOKEN`), creates the GitHub Release with them
 and the first section of `CHANGELOG.md`, and then triggers the COPR build via the `COPR_WEBHOOK_URL` secret. If no
 COPR build starts, look at the workflow run first: a failed build publishes nothing. COPR builds the packages from `packaging/uti.spec`.
 

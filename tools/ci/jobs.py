@@ -42,14 +42,16 @@ RULES = [
     (r"(rustfmt|deny)\.toml$", RUST),
     (r"gnome-extension/(extension\.js|biome\.json)$", {"extension", "first-setup"} | GNOME | UBUNTU),
     (r"gnome-extension/", {"extension", "package", "arch", "first-setup"} | GNOME | UBUNTU),
-    # Packages.
+    # Packages. What a release attaches needs "windows" and "deb": together
+    # they select the rehearsal.
     (r"install\.sh$", {"arch", "deb", "first-setup"}),
     (r"packaging/(aur|obs)/|tools/e2e/install-arch\.sh$", {"arch"}),
-    (r"packaging/deb/", {"first-setup"} | UBUNTU),
+    (r"packaging/deb/", {"first-setup", "windows"} | UBUNTU),
     (r"packaging/vendor-source\.sh$", {"arch", "deb"}),
     (r"packaging/(uti\.spec|make-srpm\.sh)$|\.copr/", {"package"}),
-    (r"packaging/(windows|scoop)/|\.github/actions/windows-gtk/", WINDOWS),
+    (r"packaging/(windows|scoop)/|\.github/actions/windows-gtk/", {"deb"} | WINDOWS),
     (r"packaging/winget/", {"winget"}),
+    (r"\.github/workflows/(release|build-(windows|deb))\.yml$|tools/ci/(test_)?release\.py$", UBUNTU | WINDOWS),
     (r"LICENSE$", {"package", "arch", "deb", "windows"}),
     # The end-to-end checks.
     (r"tools/e2e/first-setup\.sh$", {"deb", "first-setup"}),
@@ -103,6 +105,8 @@ def jobs(names):
     found = (names - desktops) | ALWAYS | ({"desktop"} if desktops else set())
     if found & {"desktop", "ubuntu-desktop", "windows-desktop"}:
         found.add("results")
+    if {"windows", "deb"} <= found:
+        found.add("release")
     return found
 
 
