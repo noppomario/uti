@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compares end-to-end results with spec.toml: a Markdown report, and exit
-status 1 unless every feature was checked and works in each environment.
+status 1 unless every feature was checked and works in each environment, at
+the first try.
 
 Usage: summary.py --scenarios ENVIRONMENT
   prints the scenarios to run there
@@ -56,11 +57,13 @@ def read(folder):
     return tuple(checks.values())
 
 
-def problems(spec, environment, passed, failed):
+def problems(spec, environment, passed, failed, retried):
     """Why `environment` does not work completely: (feature, text) pairs."""
-    if not passed and not failed:
+    if not passed and not failed and not retried:
         return [("run", "no results")] + [(f, "") for f in spec.required(environment)]
     found = [(f or "run", text) for f, texts in failed.items() for text in texts]
+    # Passing alone tells a busy runner from a plain bug; neither is fine.
+    found += [(f or "run", f"failed at first: {text}") for f, texts in retried.items() for text in texts]
     found += [(f, "not checked") for f in spec.required(environment) if f not in passed and f not in failed]
     found += [(f or "run", "not in spec.toml") for f in passed if f not in spec.features]
     return found
@@ -80,7 +83,7 @@ def main():
     if not results:
         print("No desktop checks ran for this change.")
         return 0
-    wrong = {e: problems(spec, e, passed, failed) for e, (passed, failed, _) in results.items()}
+    wrong = {e: problems(spec, e, *checks) for e, checks in results.items()}
 
     print("| | Features that work | Checks |\n| --- | --- | --- |")
     for e, (passed, *_) in results.items():
@@ -106,12 +109,6 @@ def main():
                 cells.append("not here" if f in spec.unchecked.get(e, {}) else "")
         print(f"| {text} | " + " | ".join(cells) + " |")
     print("\n</details>")
-    retried = [(spec.environments[e], f, text) for e, r in results.items() for f, ts in r[2].items() if f for text in ts]
-    if retried:
-        print("\n<details><summary>Failed at first, passed alone</summary>\n")
-        for e, f, text in retried:
-            print(f"- {e}, {f}: `{text[:200].replace('`', chr(39))}`")
-        print("\n</details>")
     reasons = [(spec.environments[e], f, why) for e in results for f, why in spec.unchecked.get(e, {}).items()]
     if reasons:
         print("\n<details><summary>Not checked, and why</summary>\n")
@@ -121,4 +118,5 @@ def main():
     return int(any(wrong.values()))
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

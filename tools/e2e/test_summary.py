@@ -1,0 +1,66 @@
+"""Tests of summary.py."""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+import summary
+
+SPEC = """
+[environments]
+one = "One"
+two = "Two"
+[unchecked.two]
+"a.second" = "does not exist"
+[where]
+b = ["two"]
+[a]
+first = "first"
+second = "second"
+[b]
+only = "only"
+"""
+
+
+class Summary(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        (self.folder / "spec.toml").write_text(SPEC)
+        self.spec = summary.Spec(self.folder / "spec.toml")
+
+    def problems(self, environment, text):
+        (self.folder / "a.txt").write_text(text)
+        return summary.problems(self.spec, environment, *summary.read(self.folder))
+
+    def test_what_has_to_work(self):
+        self.assertEqual(self.spec.required("one"), ["a.first", "a.second"])
+        self.assertEqual(self.spec.required("two"), ["a.first", "b.only"])
+
+    def test_everything_works(self):
+        self.assertEqual(self.problems("one", "ok   [a.first] x\nok   [a.second] y\n"), [])
+
+    def test_failures(self):
+        self.assertEqual(self.problems("one", "FAIL [a.first] x\nok   [a.second] y\n"), [("a.first", "x")])
+
+    def test_not_checked(self):
+        self.assertEqual(self.problems("one", "ok   [a.first] x\n"), [("a.second", "not checked")])
+
+    def test_not_in_the_list(self):
+        self.assertEqual(self.problems("two", "ok   [a.first] x\nok   [b.only] y\nok   [b.new] z\n"), [("b.new", "not in spec.toml")])
+        self.assertEqual(self.problems("two", "ok   [a.first] x\nok   [b.only] y\nok   z\n"), [("run", "not in spec.toml")])
+
+    def test_a_second_try_does_not_count(self):
+        text = "ok   [a.first] x\nok   [a.second] y\nretry [a.first] x\n"
+        self.assertEqual(self.problems("one", text), [("a.first", "failed at first: x")])
+
+    def test_no_results(self):
+        self.assertIn(("run", "no results"), self.problems("one", ""))
+
+    def test_the_real_list_is_valid(self):
+        self.assertTrue(summary.Spec(summary.SPEC).required("gnome"))
+
+
+if __name__ == "__main__":
+    unittest.main()

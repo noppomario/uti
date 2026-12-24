@@ -24,71 +24,28 @@ jobs:
   changes:
     name: Select jobs
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
-      rust: ${{ steps.diff.outputs.rust }}
-      extension: ${{ steps.diff.outputs.extension }}
-      package: ${{ steps.diff.outputs.package }}
-      deb: ${{ steps.diff.outputs.deb }}
-      windows: ${{ steps.diff.outputs.windows }}
-      arch: ${{ steps.diff.outputs.arch }}
-      winget: ${{ steps.diff.outputs.winget }}
-      desktops: ${{ steps.diff.outputs.desktops }}
+      jobs: ${{ steps.select.outputs.jobs }}
+      desktops: ${{ steps.select.outputs.desktops }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - id: diff
+      - id: select
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          # Jobs that share the scenarios of an environment of spec.toml. Only
-          # one Hyprland at a time can have the runner's display device: more
-          # jobs. The newest Fedora, and GNOME on the oldest supported one too.
-          matrix() {
-            jq -cn '[$ARGS.positional[] as $e | (if $e == "hyprland" then 4 else 2 end) as $of |
-              range($of) | {name: $e, desktop: (if $e | IN("fedora44", "rawhide") then "gnome" else $e end),
-                os: ({hyprland: "arch", fedora44: "fedora44", rawhide: "rawhide"}[$e] // "fedora45"),
-                shard: "\(. + 1)/\($of)", part: (. + 1)}]' --args "$@"
-          }
-          all=$(matrix gnome fedora44 kwin sway hyprland)
-          # Pushes to main, weekly and manual runs check everything. The last
-          # two also tell early what breaks uti in the next GNOME.
-          if [ "$EVENT" != pull_request ]; then
-            [ "$EVENT" = push ] || all=$(matrix gnome fedora44 rawhide kwin sway hyprland)
-            printf '%s\n' rust=true extension=true package=true deb=true windows=true arch=true winget=true \
-              "desktops=$all" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files=$(git diff --name-only "$BASE" HEAD)
-          shared='^(justfile|mise\.(toml|lock)|\.github/workflows/ci\.yml)$'
-          match() { printf '%s\n' "$files" | grep -qE "$1|$shared" && echo true || echo false; }
-          # Desktops to run uti in: the GNOME extension matters to GNOME only.
-          if [ "$(match '^(app|core|tools/e2e)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')" = true ]; then
-            desktops="$all"
-          elif [ "$(match '^gnome-extension/')" = true ]; then
-            desktops=$(matrix gnome fedora44)
-          else
-            desktops='[]'
-          fi
-          package='^(packaging/deb|\.copr|app/packaging|daemon/(systemd|udev)|gnome-extension/schemas)/|^packaging/[^/]+$|^(Cargo\.(toml|lock)|gnome-extension/metadata\.json)$'
-          {
-            echo "desktops=$desktops"
-            echo "rust=$(match '^(app|core|daemon)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|rustfmt\.toml|deny\.toml)$')"
-            echo "extension=$(match '^gnome-extension/')"
-            echo "windows=$(match '^(app|core|tools/e2e)/|^(packaging/windows|\.github/actions/windows-gtk)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')"
-            echo "arch=$(match '^packaging/(aur|obs)/|^(install\.sh|packaging/vendor-source\.sh|tools/e2e/install-arch\.sh|Cargo\.lock)$')"
-            echo "winget=$(match '^packaging/winget/')"
-            echo "package=$(match "$package")"
-            echo "deb=$(match "$package|^(app|core|daemon|gnome-extension|tools/e2e)/|^(install\.sh|rust-toolchain\.toml)$")"
-          } >> "$GITHUB_OUTPUT"
+          python3 tools/ci/jobs.py select > "$RUNNER_TEMP/jobs"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/jobs"
 
   rust:
     name: Rust lint and test
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'rust')
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     # libadwaita 1.9 (GNOME 50) is not on Ubuntu. Same Fedora as development.
     container: registry.fedoraproject.org/fedora:44
     steps:
@@ -120,13 +77,13 @@ jobs:
   desktop:
     name: Desktop (${{ matrix.name }} ${{ matrix.shard }})
     needs: changes
-    if: needs.changes.outputs.desktops != '[]'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'desktop')
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.desktops) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     container:
       # Hyprland is not in Fedora; Arch has the version Omarchy uses.
       image: >-
@@ -198,10 +155,9 @@ jobs:
   results:
     name: Results by desktop
     needs: [changes, desktop, ubuntu-desktop, windows-desktop]
-    if: >-
-      ${{ !cancelled() && (contains(fromJSON('["success","failure"]'), needs.desktop.result) ||
-      contains(fromJSON('["success","failure"]'), needs.ubuntu-desktop.result)) }}
+    if: ${{ !cancelled() && contains(fromJSON(needs.changes.outputs.jobs), 'results') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: read
       contents: read
@@ -218,8 +174,7 @@ jobs:
         id: compare
         env:
           DESKTOPS: ${{ needs.changes.outputs.desktops }}
-          UBUNTU: ${{ needs.ubuntu-desktop.result }}
-          WINDOWS: ${{ needs.windows-desktop.result }}
+          JOBS: ${{ needs.changes.outputs.jobs }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           # results-<desktop>[-<shard>] into <desktop>
@@ -230,8 +185,8 @@ jobs:
           done
           # Every environment with a job has to have results.
           expected=$(jq -r 'map(.name) | unique | join(" ")' <<< "$DESKTOPS")
-          [ "$UBUNTU" = skipped ] || expected="$expected ubuntu"
-          [ "$WINDOWS" = skipped ] || expected="$expected windows"
+          [[ $JOBS != *'"ubuntu-desktop"'* ]] || expected="$expected ubuntu"
+          [[ $JOBS != *'"windows-desktop"'* ]] || expected="$expected windows"
           status=0
           # shellcheck disable=SC2086
           python3 tools/e2e/summary.py results $expected > table.md || status=$?
@@ -268,8 +223,9 @@ jobs:
   deny:
     name: Dependency audit
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'deny')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -280,10 +236,10 @@ jobs:
           install_args: aqua:casey/just aqua:EmbarkStudios/cargo-deny
       - run: just deny
 
-  markdown:
+  lint:
     name: Docs, workflow and shell lint
-    needs: changes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -292,13 +248,14 @@ jobs:
         with:
           version: 2026.11.8
           install_args: aqua:casey/just aqua:rvben/rumdl aqua:rhysd/actionlint aqua:koalaman/shellcheck
-      - run: just lint-md lint-gha lint-sh lint-notes
+      - run: just lint-md lint-gha lint-sh lint-notes test-tools
 
   extension:
     name: Extension lint
     needs: changes
-    if: needs.changes.outputs.extension == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'extension')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -315,7 +272,7 @@ jobs:
   package:
     name: RPM build
     needs: changes
-    if: needs.changes.outputs.package == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'package')
     # Same Fedora releases as the COPR chroots (Rust lint and test follows the
     # development Fedora instead).
     strategy:
@@ -323,6 +280,7 @@ jobs:
       matrix:
         fedora: [44, 45]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     container: registry.fedoraproject.org/fedora:${{ matrix.fedora }}
     steps:
       - name: Restore dnf cache
@@ -351,8 +309,9 @@ jobs:
   deb:
     name: Debian packages
     needs: changes
-    if: needs.changes.outputs.deb == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'deb')
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     container: ubuntu:26.04
     steps:
       # As on the runner itself: Azure's mirror first. archive.ubuntu.com can be
@@ -386,9 +345,10 @@ jobs:
   # used in its GNOME: the same scenarios.
   ubuntu-desktop:
     name: Desktop (ubuntu ${{ matrix.part }}/2)
-    needs: deb
+    needs: [changes, deb]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'ubuntu-desktop')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     permissions:
       actions: read
       contents: read
@@ -438,7 +398,8 @@ jobs:
   # install.sh and `uti --setup` for a new user, up to a running uti-daemon.
   first-setup:
     name: Installation (ubuntu)
-    needs: deb
+    needs: [changes, deb]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'first-setup')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -458,9 +419,9 @@ jobs:
   windows-test:
     name: Windows lint and test
     needs: changes
-    if: needs.changes.outputs.windows == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'windows-test')
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 12
     defaults:
       run:
         shell: pwsh
@@ -482,9 +443,9 @@ jobs:
   windows:
     name: Windows build
     needs: changes
-    if: needs.changes.outputs.windows == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'windows')
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 12
     defaults:
       run:
         shell: pwsh
@@ -523,9 +484,10 @@ jobs:
   # uti as in the zip, used on the runner's own desktop: the same scenarios.
   windows-desktop:
     name: Desktop (windows ${{ matrix.part }}/3)
-    needs: windows
+    needs: [changes, windows]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'windows-desktop')
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: read
@@ -562,8 +524,9 @@ jobs:
   arch:
     name: Arch packages
     needs: changes
-    if: needs.changes.outputs.arch == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'arch')
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     container:
       image: archlinux:base-devel
       options: --cap-add SYS_ADMIN # unshare: a build without network
@@ -580,7 +543,7 @@ jobs:
   winget:
     name: winget package
     needs: changes
-    if: needs.changes.outputs.winget == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'winget')
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
@@ -594,17 +557,41 @@ jobs:
           $tag = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" --jq .tag_name
           ./packaging/winget/publish.ps1 $tag.TrimStart("v") -Check
 
-  # Required status check: passes when every job passed or was skipped.
+  # Required status check: every job that the change needs passed. A job that
+  # was skipped although it is needed closes the gate.
   ci:
     name: Merge gate
-    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, ubuntu-desktop, first-setup, windows-test, windows, windows-desktop, arch, winget]
+    needs: [changes, rust, desktop, results, deny, lint, extension, package, deb, ubuntu-desktop, first-setup, windows-test, windows, windows-desktop, arch, winget]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 tools/ci/jobs.py gate
+
+  # Nobody waits for these runs: a failure becomes an issue.
+  report:
+    name: Report the failure
+    needs: ci
+    if: failure() && contains(fromJSON('["push", "schedule"]'), github.event_name)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
     steps:
       - env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: CI fails on main
+          BODY: "${{ github.event_name }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
-          echo "$RESULTS"
-          for r in $RESULTS; do
-            case "$r" in success|skipped) ;; *) exit 1 ;; esac
-          done
+          issue=$(gh issue list --state open --limit 100 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
