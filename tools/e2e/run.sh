@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end checks of the GTK app in a headless desktop on a private session
-# bus: a scenario (e2e/, or here with gjs) moves the pointer and types through the compositor and
-# asserts on the app's `debug-state`.
+# bus: a scenario of e2e/ moves the pointer and types through the compositor
+# and asserts on the app's `debug-state`.
 # Each scenario gets its own desktop, app, output folder and
 # `fixtures/<scenario>.launcher.json` (else `fixtures/launcher.json`); one that
 # fails is run again alone, as a busy machine misses hover delays.
@@ -12,8 +12,9 @@
 # the Ith of N parts), E2E_OUT (output folder, default target/e2e), E2E_SIZE
 # (theme.size, default normal), E2E_LANG (language, default en; scenarios
 # check English texts), E2E_BIN (an installed uti to check, default a debug
-# build), E2E_TEST (the built scenarios of e2e/), E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default
-# its signal; needs root), E2E_ANY_SHELL (true: load uti for GNOME in a GNOME
+# build), E2E_TEST (the built scenarios of e2e/, needed with E2E_BIN),
+# E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default its
+# signal; needs root), E2E_ANY_SHELL (true: load uti for GNOME in a GNOME
 # Shell its metadata.json does not list).
 set -euo pipefail
 
