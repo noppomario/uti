@@ -505,7 +505,8 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         parked: Vec::new(),
     };
     let t = tx.clone();
-    gio::AppInfoMonitor::get().connect_changed(move |_| send(&t, Msg::AppsChanged));
+    let app_monitor = gio::AppInfoMonitor::get();
+    app_monitor.connect_changed(move |_| send(&t, Msg::AppsChanged));
     model.apply_scrollbar();
     for tab in Tab::ALL {
         model.refresh(tab);
@@ -518,6 +519,8 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         send(&tx, Msg::Show);
     }
     glib::spawn_future_local(async move {
+        // Reports nothing once dropped.
+        let _app_monitor = app_monitor;
         while let Ok(msg) = rx.recv().await {
             model.update(msg);
         }
