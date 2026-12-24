@@ -84,11 +84,10 @@ class Summary(unittest.TestCase):
     def test_a_longer_name_is_another_operation(self):
         self.assertIn(("Msg.Show", "no scenario uses it"), self.idle("", "DEBUG msg=ShowAll(true) active\n"))
 
-    def test_reasons_that_are_not_true(self):
+    def test_reasons_for_what_does_not_exist(self):
         log = "DEBUG msg=Show\nDEBUG msg=ShowAll(true)\nDEBUG msg=Row(Edit, 1)\nDEBUG msg=Row(Open { at: 1 }, 1)\n"
         self.assertEqual(
-            self.idle('"Msg.Show" = "why"\n"Msg.Gone" = "why"', log),
-            [("Msg.Show", "[unused] gives a reason, but it is used"), ("Msg.Gone", "[unused] names nothing")],
+            self.idle('"Msg.Show" = "not each time"\n"Msg.Gone" = "why"', log), [("Msg.Gone", "[unused] names nothing")]
         )
 
     def test_the_real_operations(self):

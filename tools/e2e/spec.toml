@@ -41,9 +41,9 @@ scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] 
 "key=" = "app/src/state/list.rs Key"
 "command=" = "app/src/state/window.rs WindowCommand"
 
-# Operations that no scenario uses, and why.
+# Operations that no scenario uses, or not each time, and why.
 [unused]
-"Msg.ClipboardRead" = "for desktops that do not report copies: every one checked here does"
+"Msg.ClipboardRead" = "for desktops that do not report copies; on those checked here only if the popup is shown before the extension answers"
 "MenuItem.DeleteFromHistory" = "sent as Delete: both entries share one action"
 
 # How long each takes about, one at a time, to share them out evenly.

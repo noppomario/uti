@@ -9,8 +9,8 @@ description: Review and merge a pull request of uti. Use before every merge into
 
 1. `git fetch origin main`: the review reads `REVIEW.md` from there.
 
-2. Run `/code-review medium N`. It follows `REVIEW.md`; go through that list for this change also
-   where the review found nothing, and look at the pictures if the look changed.
+2. Run `/code-review medium N`. In a cloud thread of a project it may say that it did not follow
+   `REVIEW.md`. So in any case go through that file yourself for this change, point by point.
 
 3. Fix what is real, with the test that would have caught it. No test can? Add a line to `REVIEW.md`.
    After a fix that changes behavior, review the new commits (`/code-review low OLD..HEAD`).

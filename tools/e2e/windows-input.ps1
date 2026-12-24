@@ -14,7 +14,7 @@
 param([string] $Size)
 $ErrorActionPreference = "Stop"
 # Compiled once per version of this file: a busy runner took over 30 s.
-$library = Join-Path $env:TEMP "uti-e2e-$((Get-FileHash $PSCommandPath).Hash).dll"
+$library = Join-Path $env:TEMP "uti-e2e-$([IO.File]::GetLastWriteTimeUtc($PSCommandPath).Ticks).dll"
 if (-not (Test-Path $library)) {
     Add-Type -OutputAssembly $library -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @'
 using System;

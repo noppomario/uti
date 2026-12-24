@@ -78,7 +78,7 @@ def variants(source, enum):
 
 def unused(spec, root, logs):
     """Operations that wrote no line to the app's `logs` though no reason is
-    given, and reasons for others: (operation, text) pairs."""
+    given, and reasons for what does not exist: (operation, text) pairs."""
     names = {}
     for prefix, place in spec.operations.items():
         file, enum = place.split()
@@ -89,7 +89,6 @@ def unused(spec, root, logs):
         text = log.read_text(encoding="utf-8", errors="replace")
         used |= {n for n, start in names.items() if re.search(rf"^DEBUG {re.escape(start)}\b", text, re.M)}
     found = [(n, "no scenario uses it") for n in names if n not in used and n not in spec.unused]
-    found += [(n, "[unused] gives a reason, but it is used") for n in spec.unused if n in used]
     return found + [(n, "[unused] names nothing") for n in spec.unused if n not in names]
 
 
