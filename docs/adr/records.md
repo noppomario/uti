@@ -3094,6 +3094,13 @@ made the next pull request wait for runners.
   the repository, which would change with every font of the distributions. Those
   of other scenarios are not compared: 11 of 233 differed between two runs of
   the same code, by a row or button lit or not yet; of `look.js` 0 of 160.
+- Scenarios are tests of `cargo test` (`e2e/`), one executable that takes the
+  place of gjs, Node, Python and PowerShell. CopyQ and niri also test with the
+  language and runner of the app. No framework: none drives GTK 4 in Wayland
+  compositors and on Windows. A test runner like nextest would add nothing, as
+  each scenario gets a desktop of its own from `run.sh`.
+- Scenarios wait for a state. Nine tenths of their time went to waits that
+  were meant to be long enough, and still were not on a busy runner.
 - The JavaScript is not type-checked: that took Node and 67 packages. Biome
   reports names that are not defined, and the scenarios run the lines of the
   extension, `disable()` included, in each supported GNOME Shell.

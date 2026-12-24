@@ -17,6 +17,10 @@ on:
         description: Compile without optimizations and with caches, to try a change
         type: boolean
         default: false
+      scenarios:
+        description: Also build the end-to-end scenarios (e2e/), as the artifact e2e-windows
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,6 +61,19 @@ jobs:
           GTK: ${{ steps.gtk.outputs.gtk }}
           VERSION: ${{ inputs.version }}
         run: packaging/windows/bundle.ps1 -Gtk $env:GTK -Out dist -Version $env:VERSION
+      - name: Build the scenarios that use it
+        if: inputs.scenarios
+        shell: bash
+        run: |
+          cargo test --release -p uti-e2e --test scenarios --no-run --locked
+          mkdir scenarios
+          cp target/release/deps/scenarios-*.exe scenarios/scenarios.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.scenarios
+        with:
+          name: e2e-windows
+          path: scenarios
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows

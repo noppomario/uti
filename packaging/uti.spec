@@ -70,7 +70,7 @@ directory = "vendor"
 EOF
 
 %build
-cargo build --release --offline --locked --workspace
+cargo build --release --offline --locked -p uti -p uti-daemon
 
 %install
 install -Dm755 target/release/uti target/release/uti-daemon -t %{buildroot}%{_bindir}

@@ -11,6 +11,7 @@ Toggled by double Ctrl. Components:
 - `daemon/` - `uti-daemon`: evdev double-Ctrl and mouse triggers (needs `input` group)
 - `gnome-extension/` - "uti for GNOME": positioning, always-on-top, clipboard watch,
   panel menu (D-Bus `Shell1` service)
+- `e2e/` - `uti-e2e`: scenarios in Rust that use uti like a person would (moving here from `tools/e2e/`)
 - `tools/` - what the merge gate runs: `ci/` (which jobs, containers), `e2e/` (uti used like a person
   would, on every desktop; `spec.toml` lists what works), `readme/`, `stores/`
 - `packaging/` - COPR, PPA, Arch (OBS), winget, Scoop, zip; `install.sh` picks the repository
@@ -45,7 +46,7 @@ just bump X.Y.Z  # set the release version (used by the release skill)
 - English only in code, comments, docs and commit messages. Terminal output ASCII only.
 - No personal information in commits or files.
 - TDD: write the failing test first. UI logic goes in `app/src/state/` (no GTK types), with unit
-  tests; `app.rs` / `ui.rs` only apply state, and scenarios in `tools/e2e/` check what the user sees.
+  tests; `app.rs` / `ui.rs` only apply state, and scenarios in `e2e/` check what the user sees.
 - Use what you changed before you commit it: the `verify` skill, also without a screen.
 - Rust doc comments on public items; no comments that restate the code.
 - Recipes fail when a tool is missing (point to `mise install`); never skip checks silently.
