@@ -442,7 +442,10 @@ pub fn populate(
         );
     }
     let split = adw::NavigationSplitView::new();
-    let content = adw::NavigationPage::builder().child(&stack).build();
+    let content = adw::NavigationPage::builder()
+        .title(t(&format!("sections.{}", page.id())))
+        .child(&stack)
+        .build();
     let (st, sp, c, l) = (stack.clone(), split.clone(), content.clone(), lang.to_owned());
     sidebar.connect_row_selected(move |_, row| {
         let Some(p) = row.and_then(|r| SettingsPage::ALL.get(r.index() as usize)) else {
@@ -511,9 +514,10 @@ fn command_row(title: &str, command: &'static str, copy_label: &str) -> adw::Act
     let row = adw::ActionRow::builder()
         .title(title)
         .use_markup(false)
-        .subtitle(command)
         .subtitle_selectable(true)
         .build();
+    // Not in the builder, which would still read it as markup.
+    row.set_subtitle(command);
     let copy = gtk::Button::builder()
         .icon_name("edit-copy-symbolic")
         .tooltip_text(copy_label)
