@@ -24,7 +24,10 @@ if [ "$project" = --check ]; then
     out=${3:?$usage}
     version=0.0.0
     # shellcheck source=/dev/null disable=SC2154
-    (. "$root/packaging/aur/PKGBUILD" && pacman -Syu --noconfirm --needed git "${makedepends[@]}")
+    (
+        . "$root/packaging/aur/PKGBUILD"
+        pacman -T git "${makedepends[@]}" > /dev/null || pacman -Syu --noconfirm --needed git "${makedepends[@]}"
+    )
 else
     [[ "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Error: $ref is not a release tag"; exit 1; }
     version=${ref#v}

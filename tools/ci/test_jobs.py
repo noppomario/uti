@@ -6,6 +6,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
+import images
 import jobs
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,7 +70,14 @@ class Select(unittest.TestCase):
     def test_matrix(self):
         self.assertEqual(
             jobs.matrix({"fedora44", "rust"})[0],
-            {"name": "fedora44", "desktop": "gnome", "os": "fedora44", "shard": "1/2", "part": 1},
+            {
+                "name": "fedora44",
+                "desktop": "gnome",
+                "os": "fedora44",
+                "image": "fedora44-gnome",
+                "shard": "1/2",
+                "part": 1,
+            },
         )
         self.assertEqual(
             {(m["desktop"], m["os"]) for m in jobs.matrix({"hyprland", "kwin"})},
@@ -114,6 +122,20 @@ class Workflows(unittest.TestCase):
         for pattern, names in jobs.RULES:
             for job in names & set(waits):
                 self.assertLessEqual(waits[job], names, pattern)
+
+    def test_what_a_container_installs_is_tried_by_the_jobs_in_it(self):
+        used = set()
+        for job, text in job_texts("ci.yml").items():
+            for pattern in re.findall(r"needs\.changes\.outputs\.images\)(?:\.|\[')?([\w-]+|\[.*?\])", text):
+                kind = "rpm-" if "rpm-" in pattern else pattern
+                names = {n for n in images.IMAGES if n == kind or kind == "rpm-" and n.startswith(kind)}
+                if "matrix.image" in pattern:
+                    names = {m["image"] for m in jobs.matrix(jobs.DESKTOPS)}
+                self.assertTrue(names, f"{job}: {pattern}")
+                used |= names
+                for file in {f for n in names for f in images.IMAGES[n][1]}:
+                    self.assertIn(job, jobs.jobs(jobs.select([file])), file)
+        self.assertEqual(used, set(images.IMAGES))
 
     def test_every_job_has_a_time_limit(self):
         for workflow in WORKFLOWS.glob("*.yml"):

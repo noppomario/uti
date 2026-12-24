@@ -187,6 +187,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 - A scenario that fails counts as failed even if it passes when it runs again alone. Find the cause; `Re-run failed jobs` is for trouble outside uti, such as a mirror.
 - Every job has a time limit, two to three times what it usually takes. `just test-tools` checks this and the rules.
 - A push to `main` checks nothing again if the merged branch had all of `main`, except to write the caches when what they depend on changed. Otherwise it runs everything.
+- Linux jobs run in containers that have their packages (`ghcr.io/noppomario/uti/ci`), built by `images.yml` from `tools/ci/images.py` when those change and weekly. Without a matching one they start from the plain distribution, as the weekly run and release PRs always do: slower, same result.
 - When a push to `main` or the weekly run fails, it opens the issue "CI fails on main".
 
 The weekly run does everything, so an update of a desktop that breaks uti shows up without a change here. It and manual ones run each scenario three times, to find those that fail now and then, and add GNOME on Fedora Rawhide, which tells early what the next GNOME breaks and never holds up a merge.

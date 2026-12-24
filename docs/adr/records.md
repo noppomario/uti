@@ -3092,6 +3092,9 @@ made the next pull request wait for runners.
   checks were of the same tree.
 - Runners share the scenarios by how long each takes (`spec.toml`). Checks of
   seconds are steps of another job, not jobs that take a runner.
+- Jobs start from containers with their packages, tagged with a hash of what
+  is installed. They save the time of the mirrors and their failures; a run
+  that finds none installs the packages itself, so nothing depends on them.
 - Checks get faster along with every change to them. The goal is five
   minutes for a pull request, waiting included.
 
