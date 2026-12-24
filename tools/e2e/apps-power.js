@@ -3,6 +3,7 @@
 
 import {
     check,
+    data,
     EDITOR,
     feature,
     finish,
@@ -16,6 +17,7 @@ import {
     state,
     waitFor,
     WINDOWS,
+    writeFile,
 } from './lib.js';
 
 const ORIGIN = [200, 150];
@@ -91,6 +93,19 @@ feature('app');
 show();
 check(clickRow(0, 'E2E Editor'), 'the app node is clickable');
 check(log().includes(`DEBUG launch Some("${EDITOR}") None`), 'a click on the app node launches it');
+
+if (!WINDOWS) {
+    feature('installed');
+    writeFile(
+        `${data}/applications/uti-e2e-new.desktop`,
+        '[Desktop Entry]\nType=Application\nName=Just Installed\nExec=true\n',
+    );
+    show();
+    input.type('just inst');
+    check(waitFor(() => state().levels[0].texts.join() === 'Just Installed', 15000), `it is found: ${state().levels[0].texts}`);
+    input.key(Keys.Escape);
+    input.key(Keys.Escape);
+}
 
 feature('power');
 // Power actions (dry run).

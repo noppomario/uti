@@ -1551,6 +1551,9 @@ impl App {
         let file = gfile(path);
         match item {
             MenuItem::OpenFolder => {
+                if crate::sys::dry_open(&format!("folder of {path}")) {
+                    return;
+                }
                 gtk::FileLauncher::new(Some(&file)).open_containing_folder(
                     Some(&self.ui.root),
                     None::<&gio::Cancellable>,
@@ -1560,9 +1563,6 @@ impl App {
                         }
                     },
                 );
-                if debug_keys() {
-                    eprintln!("DEBUG open folder of {path}");
-                }
             },
             MenuItem::CopyPath => self.ui.root.clipboard().set_text(path),
             MenuItem::RemoveFromHistory => {
@@ -3609,6 +3609,9 @@ pub fn open_software_updates(parent: &adw::ApplicationWindow) {
 /// (xdg-foreign, used for the portal) is a Wayland protocol error that makes
 /// Mutter disconnect the app.
 fn open_uri(parent: &adw::ApplicationWindow, uri: &'static str) {
+    if crate::sys::dry_open(uri) {
+        return;
+    }
     let parent = parent.is_mapped().then_some(parent);
     gtk::UriLauncher::new(uri).launch(parent, None::<&gio::Cancellable>, move |r| {
         if let Err(e) = r {

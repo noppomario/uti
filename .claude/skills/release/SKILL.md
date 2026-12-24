@@ -21,8 +21,10 @@ just bump X.Y.Z
 git commit -am "chore: bump version to X.Y.Z"
 git push -u origin release/vX.Y.Z
 gh pr create --base main --title "chore: bump version to X.Y.Z" --body "Release vX.Y.Z"
-gh pr merge --auto --merge
 ```
+
+Then use the `merge` skill, once the user has seen the notes: merging publishes. The review compares
+the notes with what changed.
 
 When CI passes and the PR merges, `release.yml` builds and checks the Windows zips and
 `.deb` files, tags the merge commit (`vX.Y.Z`, with `GITHUB_TOKEN`), creates the GitHub Release with them

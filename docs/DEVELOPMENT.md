@@ -256,7 +256,7 @@ $EDITOR CHANGELOG.md
 git commit -am "chore: bump version to X.Y.Z"
 git push -u origin release/vX.Y.Z
 gh pr create --base main --fill
-gh pr merge --auto --merge
+# merge skill: review, then merge
 ```
 
 The first section of `CHANGELOG.md` is the release notes, written for users of the last published version: what they can do now, which bugs they had are gone, known issues, and a link to all changes. No tests, CI or fixes of things never released. `just lint-notes` checks that it is about the version in `Cargo.toml`.

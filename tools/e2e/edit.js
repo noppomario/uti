@@ -208,7 +208,8 @@ feature('broken-file');
 writeFile(CONFIG, '{ broken');
 actions = menuAt(0, 0);
 check(actions.join() === 'fix-config', 'a broken file only offers to fix it');
-input.key(Keys.Escape);
-check(readFile(CONFIG) === '{ broken', 'and is left as it is');
+pick('fix-config');
+check(waitFor(() => state().settings?.page === 'launcher'), 'which opens the Launcher page of Settings');
+check(readFile(CONFIG) === '{ broken', 'the file is left as it is');
 
 finish();

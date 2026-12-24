@@ -250,35 +250,6 @@ jobs:
             echo
             echo "Screenshots and logs: \`results-*\` under Artifacts of [the run]($RUN)."
           } | tee summary.md >> "$GITHUB_STEP_SUMMARY"
-      - name: TEMPORARY how much do pictures differ between runs
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          pip install -q pillow numpy
-          mkdir old && cd old
-          for run in 51517566490 51514285813; do mkdir $run; gh run download $run -D $run -p 'results-*'; done
-          cd ..
-          cat > /tmp/d.py <<'P'
-          import glob,os
-          import numpy as np
-          from PIL import Image
-          def cmp(x,y):
-              if x.size!=y.size: return f"size {x.size} {y.size}"
-              d=np.abs(np.asarray(x).astype(int)-np.asarray(y)).max(2)
-              return f"{x.size} px={(d>0).sum()} max={d.max()} over24={(d>24).sum()}" if d.max() else ""
-          a="old/51517566490"
-          for label,b in (("main-main","old/51514285813"),("main-pr",".")):
-              same=diff=0
-              for f in sorted(glob.glob(a+"/results-*/**/*.png",recursive=True)):
-                  g=f.replace(a,b)
-                  if not os.path.exists(g): print(label,"missing",f); continue
-                  r=cmp(*[Image.open(p).convert("RGB") for p in (f,g)])
-                  same+=not r; diff+=bool(r)
-                  if r: print(label,f.split("results-")[1],r)
-              print(label,"same",same,"different",diff)
-          P
-          python3 /tmp/d.py
       - name: Comment on the PR
         # Forks and Dependabot get a read-only token.
         if: >-

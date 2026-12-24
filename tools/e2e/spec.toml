@@ -20,6 +20,7 @@ windows = "Windows"
 
 [unchecked.windows]
 "apps-power.category" = "does not exist: the Start menu has no categories"
+"apps-power.installed" = "not offered: uti reads the Start menu only when it starts"
 "external.app" = "does not exist: Windows has no desktop files"
 "palette.panels" = "does not exist: GNOME Settings"
 "open.daemon-restart" = "does not exist: uti detects double Ctrl itself"
@@ -42,6 +43,8 @@ scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] 
 
 # Operations that no scenario uses, and why.
 [unused]
+"Msg.ClipboardRead" = "for desktops that do not report copies: every one checked here does"
+"MenuItem.DeleteFromHistory" = "sent as Delete: both entries share one action"
 
 # How long each takes about, one at a time, to share them out evenly.
 [seconds]
@@ -92,6 +95,7 @@ browse = "Applications opens categories, apps and an app's recent files"
 category = "a category row lists its apps"
 power-list = "the power row lists every action, and Restart asks the session manager"
 app = "a click on an app row starts the app"
+installed = "an app installed while uti runs is found"
 power = "single power actions (lock, suspend, shut down) call their service and hide the popup"
 search-once = "search lists an app once, although it is in the tree and installed"
 
@@ -116,7 +120,7 @@ rename = "F2 edits a command in the editor beside the popup"
 invalid-link = "a link without a scheme cannot be saved, and Esc cancels"
 add-command = "a new command is added by mouse, unpinned, without losing the popup"
 add-folder = "the empty space below the rows adds a folder at the end"
-broken-file = "a broken launcher.json is offered for fixing and left as it is"
+broken-file = "a broken launcher.json is left as it is, and its menu opens the Launcher settings"
 
 [external]
 unpinned = "a drag from another app adds nothing while unpinned"
@@ -133,9 +137,9 @@ directory = "a folder link lists its folders and files, hidden ones left out"
 big-directory = "a folder with more than 200 files says how many are left out"
 open = "files and links open with their apps"
 recent = "Recent Files lists the system's history, and a file can be removed from it"
-listed-file = "a listed file offers its folder, its path and to be added"
+listed-file = "a listed file can be added, its folder opened and its path copied"
 search = "search finds files and links by name"
-editors = "links and folder links have editors of their own"
+editors = "files, links and folder links have editors of their own"
 chooser = "the file chooser keeps the unpinned popup and the editor"
 
 [palette]
@@ -160,7 +164,7 @@ unpinned = "it cannot be resized while unpinned"
 [snippet-edit]
 menu = "a snippet's menu edits, adds, moves and deletes"
 new = "a new snippet can have several lines and is saved with Ctrl+Enter"
-edit = "F2 edits a snippet: Esc keeps it, Save saves its label"
+edit = "F2 or the menu edits a snippet: Esc keeps it, Save saves its label"
 outside = "a click on another app closes the editor and the popup; it works when opened again"
 switch-tab = "switching tabs closes the editor"
 
@@ -174,7 +178,7 @@ click = "a click picks the row under the pointer"
 search = "typing or Ctrl+F searches, Enter picks the hit, Escape clears; opened again nothing is filtered"
 delete = "Delete removes a copy for good, until it is copied again"
 menu = "right click and the Menu key open a copy's menu, Escape closes only that"
-add-snippet = "S adds a copy to the snippets"
+add-snippet = "S or the menu adds a copy to the snippets"
 secret = "a password manager's copy is never recorded"
 restart = "the history survives a restart of uti"
 limit = "the history keeps as many copies as set"
@@ -208,7 +212,8 @@ color = "it turns dark and light with the system"
 language = "Japanese and English apply at once, also after a restart"
 open-files = "the rows for files, folder and project page open them"
 reload = "files edited by hand are read again"
-reset-launcher = "resetting the Launcher asks first"
+updates = "Check for Updates opens GNOME Software or the releases page"
+reset-launcher = "resetting the Launcher asks first, then brings the default items back"
 broken-files = "with broken files uti starts, and nothing written in them is lost"
 first-start = "uti starts without any files, with default Launcher items"
 

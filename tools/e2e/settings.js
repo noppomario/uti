@@ -121,6 +121,14 @@ for (const [row, opened] of [
 ])
     check(setting(row) && log().includes(`open: ${opened}\n`), `${row} opens ${opened.replace(work, '')}`);
 
+feature('updates');
+const updates = /DEBUG spawn \["gnome-software", "--mode=updates"\]\n(?!Failed)|open: .*\/uti\/releases\n/g;
+const opened = () => log().match(updates)?.length ?? 0;
+check(setting('Check for Updates') && opened() === 1, 'from Settings');
+// The panel menu of the extension sends this.
+action('check-updates');
+check(waitFor(() => opened() === 2), 'from the panel');
+
 feature('reload');
 const changed = config('config.json');
 changed.theme.size = 'wide';
@@ -144,6 +152,16 @@ check(JSON.stringify(items()) === before, 'asks first');
 input.key(Keys.Escape);
 sleep(600);
 check(JSON.stringify(items()) === before && settings() !== null, 'Escape keeps the items');
+const mine = '{"items": [{"type": "command", "name": "Mine", "command": "true"}]}';
+writeFile(`${configDir}/launcher.json`, mine);
+setting('Reload Configuration');
+check(waitFor(() => state().levels[0].texts.join() === 'Mine'), `items of my own: ${state().levels[0].texts}`);
+setting('Reset to Default');
+sleep(600);
+// From Cancel to Reset.
+input.key(Keys.Tab);
+input.key(Keys.Enter);
+check(waitFor(() => items().length > 3 && !items().some(i => i.name === 'Mine')), `confirmed, the defaults are back: ${items().length}`);
 
 // Files broken by hand: uti works, and nothing written there is lost.
 feature('broken-files');
