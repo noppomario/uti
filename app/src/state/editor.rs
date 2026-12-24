@@ -149,6 +149,19 @@ mod tests {
             EditTarget::NewNode(NewNode::Url, Anchor::End(None)).debug_name(&url),
             "new-url"
         );
+        for (json, name) in [
+            (r#"{"type": "folder", "name": "a"}"#, "edit-folder"),
+            (r#"{"type": "command", "id": "a", "name": "a", "command": "a"}"#, "edit-command"),
+            (r#"{"type": "app", "desktopId": "a.desktop"}"#, "edit-app"),
+            (r#"{"type": "apps"}"#, "edit-apps"),
+            (r#"{"type": "power"}"#, "edit-power"),
+            (r#"{"type": "file", "path": "/a"}"#, "edit-file"),
+            (r#"{"type": "directory", "path": "/a"}"#, "edit-directory"),
+            (r#"{"type": "recent"}"#, "edit-recent"),
+        ] {
+            let kind: NodeKind = serde_json::from_str(json).unwrap();
+            assert_eq!(EditTarget::Node("x".into()).debug_name(&kind), name);
+        }
         assert_eq!(EditTarget::NewSnippet(None).debug_name(&url), "new-snippet");
         assert_eq!(EditTarget::Snippet("s".into()).debug_name(&url), "edit-snippet");
     }

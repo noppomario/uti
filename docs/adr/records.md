@@ -3082,6 +3082,12 @@ made the next pull request wait for runners.
 - Every command block of `README.md` runs as it stands (`tools/readme/`), or
   `blocks.toml` says why it cannot. Its hosts are replaced by name, so
   `install.sh` has no settings for tests.
+- What is written by hand in two places is compared by a test: jobs, recipes,
+  paths, options and versions in the docs (`tools/ci/test_docs.py`).
+- Tests are tested: cargo-mutants breaks `core/` and `app/src/state/`, in the
+  changed lines on pull requests and everywhere weekly.
+- A weekly check asks the stores for the latest release. Stores that have no
+  uti yet are on a list, which has to shrink when they do.
 - `main` is not checked again when the merged branch had all of it: the
   checks were of the same tree.
 - Checks get faster along with every change to them. The goal is five

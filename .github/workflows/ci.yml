@@ -70,6 +70,7 @@ jobs:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          shared-key: rust
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
@@ -77,6 +78,58 @@ jobs:
           install_args: aqua:casey/just
       - run: just lint-rust
       - run: just test
+
+  # Breaks the logic that needs no desktop in one place after the other: a test
+  # has to fail each time. On pull requests only in the lines they change.
+  mutants:
+    name: Tests notice changes
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'mutants')
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '["0/1"]' || '["0/3", "1/3", "2/3"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: registry.fedoraproject.org/fedora:44
+    steps:
+      - name: Restore dnf cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/libdnf5
+          key: dnf-fedora44-${{ hashFiles('.github/workflows/ci.yml') }}
+      - name: Install system packages
+        run: |
+          dnf install -y --setopt=install_weak_deps=False --setopt=keepcache=True --setopt=minrate=100k --setopt=timeout=10 \
+            git gcc rustup gtk4-devel libadwaita-devel gtk4-layer-shell-devel
+          rustup-init -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the change itself
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: rust
+          save-if: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.11.8
+          install_args: aqua:casey/just
+      - name: Install cargo-mutants (not in mise's registry)
+        run: |
+          curl -fsSL -o /tmp/cargo-mutants.tgz https://github.com/sourcefrog/cargo-mutants/releases/download/v27.1.0/cargo-mutants-x86_64-unknown-linux-gnu.tar.gz
+          echo 'dfe6dc37d0342c891d2829b5a695aa57c2d0edecef7e7d0399a30cc6e206411e  /tmp/cargo-mutants.tgz' | sha256sum -c
+          tar -xzf /tmp/cargo-mutants.tgz -C /usr/local/bin cargo-mutants
+      - name: Break the changed lines
+        if: github.event_name == 'pull_request'
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git diff HEAD^1 HEAD > /tmp/change.diff
+          just mutants --in-diff /tmp/change.diff
+      - name: Break everything
+        if: github.event_name != 'pull_request'
+        run: just mutants --shard ${{ matrix.shard }}
 
   # uti in a headless desktop, used like a person would: tools/e2e/run.sh.
   desktop:
@@ -242,7 +295,7 @@ jobs:
       - run: just deny
 
   lint:
-    name: Docs, workflow and shell lint
+    name: Docs and tools lint
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -252,8 +305,8 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.11.8
-          install_args: aqua:casey/just aqua:rvben/rumdl aqua:rhysd/actionlint aqua:koalaman/shellcheck
-      - run: just lint-md lint-gha lint-sh lint-notes test-tools
+          install_args: aqua:casey/just aqua:rvben/rumdl aqua:rhysd/actionlint aqua:koalaman/shellcheck aqua:astral-sh/ruff aqua:biomejs/biome
+      - run: just lint-md lint-gha lint-sh lint-tools lint-notes test-tools
 
   extension:
     name: Extension lint
@@ -440,6 +493,12 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy -p uti-core -p uti --all-targets --locked -- -D warnings
       - run: cargo test -p uti-core -p uti --locked
+      # Part of the runner's image.
+      - name: PowerShell scripts
+        run: |
+          $found = git ls-files '*.ps1' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Severity Error, Warning }
+          $found | Format-List ScriptName, Line, RuleName, Message
+          if ($found) { exit 1 }
 
   windows:
     name: Windows build
@@ -560,11 +619,24 @@ jobs:
           $tag = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" --jq .tag_name
           ./packaging/winget/publish.ps1 $tag.TrimStart("v") -Check
 
+  # The repositories that README.md installs from have the latest release.
+  stores:
+    name: Published versions
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'stores')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tools/stores/stores.py
+
   # Required status check: every job that the change needs passed. A job that
   # was skipped although it is needed closes the gate.
   ci:
     name: Merge gate
-    needs: [changes, rust, desktop, results, deny, lint, extension, package, deb, ubuntu-desktop, install-fedora, install-ubuntu, install-arch, windows-test, windows, windows-desktop, release, arch, winget]
+    needs: [changes, rust, mutants, desktop, results, deny, lint, extension, package, deb, ubuntu-desktop, install-fedora, install-ubuntu, install-arch, windows-test, windows, windows-desktop, release, arch, winget, stores]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

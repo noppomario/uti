@@ -122,6 +122,25 @@ mod tests {
     }
 
     #[test]
+    fn named_keys() {
+        for (name, vk) in [
+            ("Space", 0x20),
+            ("Enter", 0x0D),
+            ("Tab", 0x09),
+            ("Esc", 0x1B),
+            ("Insert", 0x2D),
+            ("Delete", 0x2E),
+            ("Home", 0x24),
+            ("End", 0x23),
+            ("PageUp", 0x21),
+            ("PageDown", 0x22),
+        ] {
+            assert_eq!(key_code(name), Some(vk), "{name}");
+        }
+        assert_eq!(key_code("Nothing"), None);
+    }
+
+    #[test]
     fn auto_repeat_is_dropped() {
         let mut f = TapFilter::default();
         assert_eq!(f.classify(VK_LCONTROL, true), Some(CtrlDown));

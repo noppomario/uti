@@ -26,11 +26,13 @@ DESKTOPS = GNOME | {"kwin", "sway", "hyprland"}
 
 UBUNTU = {"deb", "ubuntu-desktop"}
 WINDOWS = {"windows-test", "windows", "windows-desktop"}
-RUST = {"rust", "deny"}
+RUST = {"rust", "deny", "mutants"}
 # The commands of README.md, with the packages that they need.
 INSTALL = {"install-fedora", "package", "install-ubuntu", "deb", "install-arch", "arch"}
 # Every change: they take seconds.
 ALWAYS = {"changes", "lint"}
+# Not on pull requests: what they check changes without a change here.
+WEEKLY = {"rawhide", "stores"}
 EVERYTHING = RUST | DESKTOPS | UBUNTU | WINDOWS | INSTALL | {"extension", "winget"}
 
 # The first pattern that matches a file's path says what checks it. A file
@@ -38,11 +40,16 @@ EVERYTHING = RUST | DESKTOPS | UBUNTU | WINDOWS | INSTALL | {"extension", "winge
 RULES = [
     (r"docs/|\.claude/|(?!README)[^/]+\.md$|\.(gitignore|editorconfig|markdownlint\.json)$|lefthook\.yml$", set()),
     (r"\.github/(dependabot|workflows/codeql)\.yml$|app/run-dev\.sh$", set()),
+    (r"ruff\.toml$|tools/(biome\.json$|stores/)", set()),
+    (r"\.cargo/mutants\.toml$", {"mutants"}),
+    # Logic without GTK: changed in places to see a test fail.
+    (r"app/src/state/", {"rust", "mutants", "install-ubuntu"} | DESKTOPS | UBUNTU | WINDOWS),
+    (r"core/src/", {"rust", "mutants", "install-ubuntu"} | DESKTOPS | UBUNTU | WINDOWS),
     # The app: files that only one system compiles, then the rest.
     (r"app/src/(desktop/windows/|sys/\w+/windows\.rs$)|app/data/windows\.css$", {"rust"} | WINDOWS),
     (r"app/src/(desktop/(wayland/|gnome\.rs$)|sys/\w+/linux\.rs$)", {"rust", "install-ubuntu"} | DESKTOPS | UBUNTU),
     (r"app/packaging/", INSTALL | DESKTOPS | UBUNTU | WINDOWS),
-    (r"(app|core)/(src|data)/", {"rust", "install-ubuntu"} | DESKTOPS | UBUNTU | WINDOWS),
+    (r"app/(src|data)/", {"rust", "install-ubuntu"} | DESKTOPS | UBUNTU | WINDOWS),
     (r"daemon/(systemd|udev)/", INSTALL | UBUNTU),
     (r"daemon/src/", {"rust", "install-ubuntu"} | DESKTOPS | UBUNTU),
     (r"(rustfmt|deny)\.toml$", RUST),
@@ -56,17 +63,19 @@ RULES = [
     (r"packaging/vendor-source\.sh$", {"arch", "install-arch", "deb", "install-ubuntu"}),
     (r"packaging/(uti\.spec|make-srpm\.sh)$|\.copr/", {"package", "install-fedora"}),
     (r"packaging/(windows|scoop)/|\.github/actions/windows-gtk/", {"deb"} | WINDOWS),
-    (r"packaging/winget/", {"winget"}),
+    (r"packaging/winget/", {"winget", "windows-test"}),
     (r"\.github/workflows/(release|build-(windows|deb))\.yml$|tools/ci/(test_)?release\.py$", UBUNTU | WINDOWS),
     (r"LICENSE$", {"package", "arch", "deb", "windows"}),
     # The end-to-end checks.
-    (r"tools/e2e/(windows\.js|run-windows\.js|.*\.ps1)$", {"windows", "windows-desktop"}),
+    (r"tools/e2e/(windows\.js|run-windows\.js|.*\.ps1)$", WINDOWS),
     (r"tools/e2e/(gnome-scale|linux|text-app|desktop-app|drag-source)\.js$", DESKTOPS | UBUNTU),
     (r"tools/e2e/(.*\.sh$|.*-(input|device)\.py$|protocols/)", DESKTOPS | UBUNTU),
     (r"tools/e2e/", DESKTOPS | UBUNTU | {"windows", "windows-desktop"}),
 ]
 # Pull requests reuse the caches that main writes: rust-cache, dnf and GTK.
-CACHED = re.compile(r"(.*/)?Cargo\.(toml|lock)$|rust-toolchain\.toml$|\.github/|tools/e2e/setup\.sh$|packaging/uti\.spec$")
+CACHED = re.compile(
+    r"(.*/)?Cargo\.(toml|lock)$|rust-toolchain\.toml$|\.github/|tools/e2e/setup\.sh$|packaging/uti\.spec$"
+)
 
 
 def select(files):
@@ -82,8 +91,8 @@ def selected(event, files, tested=False):
     if event == "pull_request":
         return select(files)
     if event == "push" and tested:
-        return EVERYTHING if any(map(CACHED.match, files)) else set()
-    return EVERYTHING if event == "push" else EVERYTHING | {"rawhide"}
+        return EVERYTHING - {"mutants"} if any(map(CACHED.match, files)) else set()
+    return EVERYTHING - {"mutants"} if event == "push" else EVERYTHING | WEEKLY
 
 
 def matrix(names):

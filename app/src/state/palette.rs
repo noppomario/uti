@@ -111,6 +111,16 @@ mod tests {
     }
 
     #[test]
+    fn a_click_selects_an_existing_row() {
+        let mut p = Palette::new(vec![2, 3], 0);
+        assert_eq!(p.category(), 0);
+        p.select(1);
+        assert_eq!(p.selected(), Some(1));
+        p.select(2);
+        assert_eq!(p.selected(), Some(1), "there is no third row");
+    }
+
+    #[test]
     fn left_and_right_switch_categories_without_wrapping() {
         let mut p = Palette::new(vec![2, 3, 1], 0);
         assert_eq!(p.on_key(Key::Left), None);

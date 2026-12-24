@@ -16,7 +16,7 @@ def job_texts(workflow):
     """The text of each job by its id."""
     text = (WORKFLOWS / workflow).read_text(encoding="utf-8").split("\njobs:\n")[1]
     parts = re.split(r"^  ([\w-]+):\n", text, flags=re.M)
-    return dict(zip(parts[1::2], parts[2::2]))
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
 
 
 def needs(results, expected):
@@ -54,22 +54,27 @@ class Select(unittest.TestCase):
         self.assertIn("windows", jobs.select(["packaging/scoop/uti.json"]))
 
     def test_every_rule_is_about_a_file(self):
-        files = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split("\n")
+        files = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split(
+            "\n"
+        )
         used = {next((p for p, _ in jobs.RULES if re.match(p, f)), None) for f in files}
         self.assertEqual([p for p, _ in jobs.RULES if p not in used], [])
 
     def test_main_is_not_checked_twice(self):
         self.assertEqual(jobs.selected("push", ["app/src/ui.rs"], tested=True), set())
-        self.assertEqual(jobs.selected("push", ["app/src/ui.rs"], tested=False), jobs.EVERYTHING)
-        self.assertEqual(jobs.selected("push", ["Cargo.lock"], tested=True), jobs.EVERYTHING)
-        self.assertIn("rawhide", jobs.selected("schedule", []))
+        self.assertEqual(jobs.selected("push", ["app/src/ui.rs"], tested=False), jobs.EVERYTHING - {"mutants"})
+        self.assertEqual(jobs.selected("push", ["Cargo.lock"], tested=True), jobs.EVERYTHING - {"mutants"})
+        self.assertLessEqual({"rawhide", "stores", "mutants"}, jobs.selected("schedule", []))
 
     def test_matrix(self):
         self.assertEqual(
             jobs.matrix({"fedora44", "rust"})[0],
             {"name": "fedora44", "desktop": "gnome", "os": "fedora44", "shard": "1/2", "part": 1},
         )
-        self.assertEqual({(m["desktop"], m["os"]) for m in jobs.matrix({"hyprland", "kwin"})}, {("hyprland", "arch"), ("kwin", "fedora45")})
+        self.assertEqual(
+            {(m["desktop"], m["os"]) for m in jobs.matrix({"hyprland", "kwin"})},
+            {("hyprland", "arch"), ("kwin", "fedora45")},
+        )
 
 
 class Gate(unittest.TestCase):
@@ -92,7 +97,7 @@ class Workflows(unittest.TestCase):
         ci = job_texts("ci.yml")
         in_gate = set(re.search(r"needs: \[(.*)\]", ci["ci"])[1].split(", "))
         self.assertEqual(in_gate, set(ci) - {"ci", "report"})
-        self.assertEqual(in_gate, jobs.jobs(jobs.EVERYTHING))
+        self.assertEqual(in_gate, jobs.jobs(jobs.EVERYTHING | jobs.WEEKLY))
 
     def test_jobs_run_when_selected(self):
         for job, text in job_texts("ci.yml").items():

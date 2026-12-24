@@ -34,7 +34,7 @@ showLauncher(input, ORIGIN);
 const before = JSON.stringify(items());
 
 drag(0, 4, at(0, 0, 0.2));
-let s = state();
+const s = state();
 check(s.visible && JSON.stringify(items()) === before, 'unpinned: no drag, the popup stays');
 
 feature('reorder');
@@ -68,7 +68,7 @@ drag(0, 1, at(0, find(0, 'Office')), {
     },
 });
 check(mid.drop?.into === find(0, 'Office') + 1, `the folder row is highlighted: ${JSON.stringify(mid.drop)}`);
-let office = items().find(i => i.name === 'Office');
+const office = items().find(i => i.name === 'Office');
 check(names(office.children).join() === 'Writer,Files', `Files went to the end of Office: ${names(office.children)}`);
 check(!texts().includes('Files'), 'and left the root');
 

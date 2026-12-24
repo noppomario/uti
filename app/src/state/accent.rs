@@ -35,14 +35,8 @@ fn parse_hex(color: &str) -> Option<(u8, u8, u8)> {
     }
 }
 
-/// CSS that makes libadwaita use `color` as the accent, with black or white
-/// text on it, whichever reads better.
-///
-/// # Returns
-///
-/// `None` when `color` is not a hex color.
-pub fn accent_css(color: &str) -> Option<String> {
-    let (r, g, b) = parse_hex(color)?;
+/// The relative luminance of a color (WCAG 2), 0 for black to 1 for white.
+fn luminance((r, g, b): (u8, u8, u8)) -> f64 {
     let linear = |c: u8| {
         let c = f64::from(c) / 255.0;
         if c <= 0.04045 {
@@ -51,7 +45,17 @@ pub fn accent_css(color: &str) -> Option<String> {
             ((c + 0.055) / 1.055).powf(2.4)
         }
     };
-    let luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+/// CSS that makes libadwaita use `color` as the accent, with black or white
+/// text on it, whichever reads better.
+///
+/// # Returns
+///
+/// `None` when `color` is not a hex color.
+pub fn accent_css(color: &str) -> Option<String> {
+    let luminance = luminance(parse_hex(color)?);
     // White text as libadwaita has it, unless its contrast drops below 3:1.
     let fg = if 1.05 / (luminance + 0.05) >= 3.0 {
         "#ffffff"
@@ -96,6 +100,27 @@ mod tests {
     fn dark_accent_gets_white_text() {
         let css = accent_css("#3584e4").unwrap();
         assert!(css.contains("--accent-fg-color: #ffffff;"), "{css}");
+    }
+
+    #[test]
+    fn text_turns_dark_below_a_contrast_of_three() {
+        assert!(accent_css("#949494").unwrap().contains("#ffffff"));
+        assert!(accent_css("#959595").unwrap().contains("rgb(0 0 0"));
+    }
+
+    #[test]
+    fn luminance_of_known_colors() {
+        for (color, expected) in [
+            ((0, 0, 0), 0.0),
+            ((255, 255, 255), 1.0),
+            ((255, 0, 0), 0.2126),
+            ((0, 255, 0), 0.7152),
+            ((0, 0, 255), 0.0722),
+            ((128, 128, 128), 0.215_86),
+            ((10, 10, 10), 0.003_04),
+        ] {
+            assert!((luminance(color) - expected).abs() < 1e-5, "{color:?}: {}", luminance(color));
+        }
     }
 
     #[test]

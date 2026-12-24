@@ -7,7 +7,10 @@ import blocks
 
 class Blocks(unittest.TestCase):
     def test_read(self):
-        text = "## \U0001f680 Start\n```bash\na\n# b\n```\n```json\n{}\n```\n```bash\nc\n```\n<summary><strong>More</strong></summary>\n```powershell\nd\n```\n"
+        text = (
+            "## \U0001f680 Start\n```bash\na\n# b\n```\n```json\n{}\n```\n```bash\nc\n```\n"
+            "<summary><strong>More</strong></summary>\n```powershell\nd\n```\n"
+        )
         self.assertEqual(
             blocks.read(text),
             {("Start", 1): "a\n# b\n", ("Start", 2): "c\n", ("More", 1): "d\n"},

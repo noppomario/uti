@@ -1,0 +1,3 @@
+# `just mutants` changes this code, one place at a time, and expects a test to
+# fail. The rest needs a desktop: tools/e2e checks it.
+examine_globs = ["core/src/**/*.rs", "app/src/state/**/*.rs"]

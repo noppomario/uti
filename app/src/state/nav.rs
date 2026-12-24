@@ -506,6 +506,15 @@ mod tests {
     }
 
     #[test]
+    fn a_selection_is_restored_after_rendering() {
+        let mut n = nav_with(&[(Tab::Clipboard, 3), (Tab::Snippets, 3)]);
+        n.set_launcher_rows(vec![Row::LEAF, Row::LEAF, Row::LEAF]);
+        n.set_selected(Tab::Clipboard, 1);
+        n.set_selected(Tab::Launcher, 2);
+        assert_eq!((n.selected(), n.tree().selected(0)), (1, Some(2)));
+    }
+
+    #[test]
     fn selection_is_kept_per_tab() {
         let mut n = nav_with(&[(Tab::Clipboard, 3), (Tab::Snippets, 3)]);
         n.on_key(Key::Down);
@@ -534,6 +543,8 @@ mod tests {
         assert_eq!(n.on_key(Key::Enter), Some(Palette(PaletteEffect::Add(0))));
         assert_eq!(n.tree().selected(0), Some(0), "the list keeps its selection");
         assert_eq!(n.on_key(Key::Escape), Some(Palette(PaletteEffect::Close)));
+        n.palette_mut().unwrap().set_category(0);
+        assert_eq!(n.palette().unwrap().category(), 0);
         n.close_palette();
         assert_eq!((n.focus(), n.palette().is_none()), (Focus::List, true));
     }

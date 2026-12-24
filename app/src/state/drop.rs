@@ -75,14 +75,8 @@ impl Spot {
 /// Pixels to scroll for the pointer at `y` in a viewport `height` high:
 /// negative near the top, positive near the bottom, faster at the edge.
 pub fn autoscroll(y: f64, height: f64) -> f64 {
-    let speed = |d: f64| SCROLL_STEP * (1.0 - d.max(0.0) / SCROLL_EDGE);
-    if y < SCROLL_EDGE {
-        -speed(y)
-    } else if y > height - SCROLL_EDGE {
-        speed(height - y)
-    } else {
-        0.0
-    }
+    let speed = |d: f64| SCROLL_STEP * (1.0 - d.clamp(0.0, SCROLL_EDGE) / SCROLL_EDGE);
+    speed(height - y) - speed(y)
 }
 
 #[cfg(test)]
@@ -109,8 +103,8 @@ mod tests {
     fn the_middle_of_a_folder_drops_into_it() {
         let folder = |i| i == 1;
         assert_eq!(spot(3, folder, hit(1, 4.0)), Spot::Before(1));
-        assert_eq!(spot(3, folder, hit(1, 6.0)), Spot::Into(1));
-        assert_eq!(spot(3, folder, hit(1, 14.0)), Spot::Into(1));
+        assert_eq!(spot(3, folder, hit(1, 5.0)), Spot::Into(1), "the upper edge");
+        assert_eq!(spot(3, folder, hit(1, 15.0)), Spot::Into(1), "the lower edge");
         assert_eq!(spot(3, folder, hit(1, 16.0)), Spot::Before(2));
     }
 
@@ -143,9 +137,10 @@ mod tests {
     #[test]
     fn edges_scroll_faster_closer_in() {
         assert_eq!(autoscroll(100.0, 300.0), 0.0);
-        assert!(autoscroll(0.0, 300.0) < autoscroll(12.0, 300.0));
-        assert!(autoscroll(12.0, 300.0) < 0.0);
+        assert_eq!(autoscroll(0.0, 300.0), -SCROLL_STEP);
+        assert_eq!(autoscroll(12.0, 300.0), -SCROLL_STEP / 2.0);
+        assert_eq!(autoscroll(288.0, 300.0), SCROLL_STEP / 2.0);
         assert_eq!(autoscroll(300.0, 300.0), SCROLL_STEP);
-        assert!(autoscroll(290.0, 300.0) > 0.0);
+        assert_eq!(autoscroll(310.0, 300.0), SCROLL_STEP, "no faster outside");
     }
 }

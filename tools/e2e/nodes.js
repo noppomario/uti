@@ -157,7 +157,7 @@ check(state().visible && editor()?.visible, 'popup and editor stay while choosin
 snapshot('nodes-chooser');
 input.key(Keys.Escape);
 sleep(1000);
-let s = state();
+const s = state();
 check(s.visible && s.editor?.name === 'new-directory', 'and after the chooser closes');
 input.type(`${data}/tree/Docs`);
 input.key(Keys.Enter);
