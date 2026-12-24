@@ -72,7 +72,7 @@ jobs:
           else
             desktops='[]'
           fi
-          package='^(packaging|\.copr|app/packaging|daemon/(systemd|udev)|gnome-extension/schemas)/|^(Cargo\.(toml|lock)|gnome-extension/metadata\.json)$'
+          package='^(packaging/deb|\.copr|app/packaging|daemon/(systemd|udev)|gnome-extension/schemas)/|^packaging/[^/]+$|^(Cargo\.(toml|lock)|gnome-extension/metadata\.json)$'
           {
             echo "desktops=$desktops"
             echo "rust=$(match '^(app|core|daemon)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|rustfmt\.toml|deny\.toml)$')"
@@ -355,6 +355,12 @@ jobs:
     runs-on: ubuntu-latest
     container: ubuntu:26.04
     steps:
+      # As on the runner itself: Azure's mirror first. archive.ubuntu.com can be
+      # slow enough (0.4 MB/s) to hold up a run for half an hour.
+      - name: Use the mirror next to the runner
+        run: |
+          printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\n' > /etc/apt/mirrors.txt
+          sed -i 's|^URIs: .*|URIs: mirror+file:/etc/apt/mirrors.txt|' /etc/apt/sources.list.d/ubuntu.sources
       - name: Install git (checkout keeps the history with it)
         run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -394,6 +400,10 @@ jobs:
       image: ubuntu:26.04
       options: --privileged -v /dev/input:/dev/input
     steps:
+      - name: Use the mirror next to the runner
+        run: |
+          printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\n' > /etc/apt/mirrors.txt
+          sed -i 's|^URIs: .*|URIs: mirror+file:/etc/apt/mirrors.txt|' /etc/apt/sources.list.d/ubuntu.sources
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

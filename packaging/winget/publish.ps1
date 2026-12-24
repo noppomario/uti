@@ -62,7 +62,7 @@ Invoke-Checked winget install --manifest (New-Manifest "0.0.1") @agree
 Test-Start
 Invoke-Checked winget install --manifest $manifest @agree
 Test-Start
-Invoke-Checked winget uninstall --manifest $manifest --disable-interactivity
+Invoke-Checked winget uninstall --manifest $manifest --accept-source-agreements --disable-interactivity
 if (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter uti.exe) {
     throw "uti.exe is still there after uninstalling"
 }
