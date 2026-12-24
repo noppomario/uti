@@ -45,9 +45,10 @@ sed -i "s/^pkgver=.*/pkgver=$version/; s/^pkgrel=.*/pkgrel=1/
 if [ "$project" = --check ]; then
     id builder > /dev/null 2>&1 || useradd -m builder
     chmod 755 "$work"
-    chown -R builder "$files"
+    # CI keeps what Cargo compiled: BUILDDIR, as it needs the same path each time.
+    chown -R builder "$files" ${CARGO_BUILD_BUILD_DIR:+"$CARGO_BUILD_BUILD_DIR"}
     # -d: the runtime dependencies (gnome-shell) are not needed to build.
-    unshare --net su builder -c "cd '$files' && makepkg -d --noconfirm"
+    unshare --net su builder -c "cd '$files' && BUILDDIR=~/build PKGDEST='$files' makepkg -d --noconfirm"
     mkdir -p "$out"
     cp "$files"/*.pkg.tar.* "$out/"
     ls -l "$out"

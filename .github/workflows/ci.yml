@@ -76,7 +76,12 @@ jobs:
         with:
           version: 2026.11.8
           install_args: aqua:casey/just aqua:EmbarkStudios/cargo-deny
+      # GitHub refuses some downloads of the advisories without a login.
       - run: just deny
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ github.token }}@github.com/RustSec/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/RustSec/
       - run: just lint-rust
       - run: just test
 
@@ -138,7 +143,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.desktops) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 40 || 20 }} # three times each
     container:
       # Hyprland is not in Fedora; Arch has the version Omarchy uses.
       image: ${{ fromJSON(needs.changes.outputs.images)[matrix.image] }}
@@ -296,6 +301,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container: ${{ fromJSON(needs.changes.outputs.images)[format('rpm-{0}', matrix.fedora)] }}
+    env:
+      FAST: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
     steps:
       - name: Install git (checkout keeps the history with it)
         run: command -v git || dnf install -y --setopt=install_weak_deps=False --setopt=minrate=100k --setopt=timeout=10 git
@@ -305,16 +312,36 @@ jobs:
           persist-credentials: false
       - name: Install build dependencies
         run: tools/ci/setup.sh rpm-${{ matrix.fedora }}
-      - name: Build SRPM
-        run: packaging/make-srpm.sh dist
       # The settings of [profile.release] take minutes and matter to users only:
       # tried in the pull request of a release and weekly.
       - name: Compile faster than for a release
-        if: github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/')
+        if: env.FAST == 'true'
+        env:
+          VERSION: ${{ needs.changes.outputs.version }}
         run: |
-          printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 >> "$GITHUB_ENV"
+          printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 \
+            CARGO_BUILD_BUILD_DIR="$PWD/target/rpm" >> "$GITHUB_ENV"
           # Fedora's flags would win over these.
           printf '%s\n' '%build_rustflags %{nil}' '%debug_package %{nil}' >> ~/.rpmmacros
+          # The path of the sources has the version: with another one for each
+          # commit, Cargo would compile all dependencies again.
+          git config --global --add safe.directory "$PWD"
+          git tag -f "v$VERSION" HEAD
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: env.FAST == 'true'
+        with:
+          workspaces: ". -> target/rpm"
+          shared-key: rpm-fast-${{ matrix.fedora }}-${{ needs.changes.outputs.version }} # as in the path
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Files in the SRPM are as old as the commit: to Cargo, uti itself would
+      # look unchanged since a later run on main.
+      - name: Compile uti itself in any case
+        if: env.FAST == 'true'
+        run: |
+          mkdir -p target/rpm
+          find target/rpm -depth \( -name 'uti*' -o -name 'libuti*' \) -exec rm -rf {} +
+      - name: Build SRPM
+        run: packaging/make-srpm.sh dist
       - name: Build RPMs
         run: rpmbuild --rebuild dist/*.src.rpm --define "_rpmdir $PWD/dist"
       - run: ls -l dist/*/
@@ -363,7 +390,7 @@ jobs:
   # The .deb files installed on Ubuntu, without what only the build needs, and
   # used in its GNOME: the same scenarios.
   ubuntu-desktop:
-    name: Desktop (ubuntu ${{ matrix.part }}/3)
+    name: Desktop (ubuntu ${{ matrix.part }}/${{ strategy.job-total }})
     needs: [changes, deb]
     if: contains(fromJSON(needs.changes.outputs.jobs), 'ubuntu-desktop')
     runs-on: ubuntu-latest
@@ -374,7 +401,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2]
     container:
       image: ${{ fromJSON(needs.changes.outputs.images)['ubuntu-gnome'] }}
       options: --privileged -v /dev/input:/dev/input
@@ -398,7 +425,7 @@ jobs:
           E2E_BIN: /usr/bin/uti
           E2E_DAEMON: /usr/bin/uti-daemon
           E2E_JOBS: 3
-          E2E_SHARD: ${{ matrix.part }}/3
+          E2E_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
           E2E_REPEAT: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 3 || 1 }}
       - name: Upload results and screenshots
         if: always()
@@ -506,7 +533,7 @@ jobs:
 
   # uti from the portable zip, used on the runner's own desktop: the same scenarios.
   windows-desktop:
-    name: Desktop (windows ${{ matrix.part }}/4)
+    name: Desktop (windows ${{ matrix.part }}/${{ strategy.job-total }})
     needs: [changes, windows]
     if: contains(fromJSON(needs.changes.outputs.jobs), 'windows-desktop')
     runs-on: windows-latest
@@ -517,7 +544,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5]
     defaults:
       run:
         shell: pwsh
@@ -532,7 +559,7 @@ jobs:
           gh run download ${{ github.run_id }} -n release-windows -D dist
           Expand-Archive (Get-Item dist\*-portable.zip) dist
       - name: Run the scenarios
-        run: node tools/e2e/run-windows.js --app dist/uti --out dist/e2e --shard ${{ matrix.part }}/4
+        run: node tools/e2e/run-windows.js --app dist/uti --out dist/e2e --shard ${{ matrix.part }}/${{ strategy.job-total }}
         env:
           E2E_REPEAT: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 3 || 1 }}
       - name: Upload results and screenshots
@@ -557,17 +584,34 @@ jobs:
     container:
       image: ${{ fromJSON(needs.changes.outputs.images).arch }}
       options: --cap-add SYS_ADMIN # unshare: a build without network
+    env:
+      FAST: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
     steps:
       - name: Install git (checkout keeps the history with it)
         run: command -v git || pacman -Syu --noconfirm --needed git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: tools/ci/setup.sh arch
       # The settings of [profile.release] take minutes and matter to users only:
       # tried in the pull request of a release and weekly.
+      # A new date would compile SQLite again.
       - name: Compile faster than for a release
-        if: github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/')
-        run: printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 >> "$GITHUB_ENV"
+        if: env.FAST == 'true'
+        run: |
+          printf '%s\n' SOURCE_DATE_EPOCH=0 CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 \
+            CARGO_BUILD_BUILD_DIR="$PWD/target/arch" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: env.FAST == 'true'
+        with:
+          workspaces: ". -> target/arch"
+          shared-key: arch-fast
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Compile uti itself in any case # as for the RPMs
+        if: env.FAST == 'true'
+        run: |
+          mkdir -p target/arch
+          find target/arch -depth \( -name 'uti*' -o -name 'libuti*' \) -exec rm -rf {} +
       - run: packaging/obs/publish.sh HEAD --check dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

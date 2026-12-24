@@ -75,7 +75,7 @@ class Select(unittest.TestCase):
                 "desktop": "gnome",
                 "os": "fedora44",
                 "image": "fedora44-gnome",
-                "shard": "1/2",
+                "shard": "1/1",
                 "part": 1,
             },
         )
@@ -137,11 +137,27 @@ class Workflows(unittest.TestCase):
                     self.assertIn(job, jobs.jobs(jobs.select([file])), file)
         self.assertEqual(used, set(images.IMAGES))
 
+    def test_the_jobs_that_write_caches_run_for_them_on_main(self):
+        ci, writers = job_texts("ci.yml"), set()
+        for job, text in ci.items():
+            called = re.search(r"uses: \./\.github/workflows/([\w-]+\.yml)", text)
+            texts = [text, *(job_texts(called[1]).values() if called else ())]
+            if any("save-if: ${{ github.ref == 'refs/heads/main'" in t for t in texts):
+                writers.add(job)
+        self.assertEqual(writers, jobs.jobs(jobs.CACHES) - jobs.ALWAYS - {"results", "release"})
+
+    def test_rust_is_there_before_its_cache(self):
+        for job, text in job_texts("ci.yml").items():
+            if "outputs.images)" in text and "rust-cache@" in text:
+                self.assertLess(text.find("tools/ci/setup.sh"), text.index("rust-cache@"), job)
+                self.assertIn("tools/ci/setup.sh", text, job)
+
     def test_every_job_has_a_time_limit(self):
         for workflow in WORKFLOWS.glob("*.yml"):
             for job, text in job_texts(workflow.name).items():
                 # A called workflow has the limits of its own jobs.
-                self.assertRegex(text, r"(?m)^    (timeout-minutes: \d+|uses: \./.*)$", f"{workflow.name}: {job}")
+                limit = r"(?m)^    (timeout-minutes: (\d+|\$\{\{ .* \|\| \d+ \}\}.*)|uses: \./.*)$"
+                self.assertRegex(text, limit, f"{workflow.name}: {job}")
 
     def test_a_release_is_built_as_rehearsed(self):
         ci, release = job_texts("ci.yml"), job_texts("release.yml")
