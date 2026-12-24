@@ -18,7 +18,8 @@ Toggled by double Ctrl. Components:
 
 Details: [ARCHITECTURE](docs/ARCHITECTURE.md) (components, D-Bus, file locations),
 [DEVELOPMENT](docs/DEVELOPMENT.md) (setup, CI, release, packaging),
-[README](README.md) (usage, config files). Rules for one part are in
+[README](README.md) (usage, config files), [PRODUCT](docs/PRODUCT.md) (what uti wants to be; read it
+before proposing a feature), [SECURITY](SECURITY.md) (threat model). Rules for one part are in
 `.claude/rules/`. Past decisions and their reasons: [docs/adr/](docs/adr/).
 
 ## Commands
@@ -45,6 +46,7 @@ just bump X.Y.Z  # set the release version (used by the release skill)
 - No personal information in commits or files.
 - TDD: write the failing test first. UI logic goes in `app/src/state/` (no GTK types), with unit
   tests; `app.rs` / `ui.rs` only apply state, and scenarios in `tools/e2e/` check what the user sees.
+- Use what you changed before you commit it: the `verify` skill, also without a screen.
 - Rust doc comments on public items; no comments that restate the code.
 - Recipes fail when a tool is missing (point to `mise install`); never skip checks silently.
 - Docs are concise and not duplicated: one fact lives in one file.
