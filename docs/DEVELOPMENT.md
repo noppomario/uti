@@ -203,11 +203,11 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | Windows lint and test | clippy and tests on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
 | Windows build | the zips of a release (`packaging/windows/bundle.ps1`) with the workflow `release.yml` calls too: `build-windows.yml` |
 | Desktop (windows) | uti from the portable zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
-| Arch packages | `archlinux:base-devel`: `packaging/obs/publish.sh --check` builds the packages without network, `install.sh` installs them from a signed repository (`tools/e2e/install-arch.sh`) |
+| Arch packages | `archlinux:base-devel`: `packaging/obs/publish.sh --check` builds the packages without network |
 | winget package | installs, starts, updates and uninstalls `packaging/winget` with the latest release on Windows |
 | Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files, `packaging/deb/ppa.sh` the unsigned source packages of the PPA (`build-deb.yml`, as `release.yml`) |
 | Release rehearsal | the files of the two builds and the notes are what a release needs: `tools/ci/release.py`, as `release.yml` before it publishes |
-| Installation (ubuntu) | `install.sh` and `uti --setup` for a new user in `ubuntu:26.04` with systemd, up to a running daemon after the next login: `tools/e2e/first-setup.sh` |
+| Installation (Fedora, Ubuntu, Arch) | the command blocks of `README.md` as they stand there, for a new user with systemd: the script, up to a running daemon after the next login, the removal, the installation by hand (`tools/readme/run.sh`). The hosts are replaced by a local server with signed repositories of this run's packages. `tools/readme/blocks.toml` lists every block; one without an entry fails |
 | Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` |
 | Merge gate | the only required check: every job that `Select jobs` picked passed |
 

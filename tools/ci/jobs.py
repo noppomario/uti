@@ -13,6 +13,10 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "readme"))
+import blocks  # noqa: E402
 
 FEDORA = {"gnome": "fedora45", "fedora44": "fedora44", "kwin": "fedora45", "sway": "fedora45", "rawhide": "rawhide"}
 # Environments of the job "desktop". Rawhide only tells early what the next
@@ -23,38 +27,39 @@ DESKTOPS = GNOME | {"kwin", "sway", "hyprland"}
 UBUNTU = {"deb", "ubuntu-desktop"}
 WINDOWS = {"windows-test", "windows", "windows-desktop"}
 RUST = {"rust", "deny"}
+# The commands of README.md, with the packages that they need.
+INSTALL = {"install-fedora", "package", "install-ubuntu", "deb", "install-arch", "arch"}
 # Every change: they take seconds.
 ALWAYS = {"changes", "lint"}
-EVERYTHING = RUST | DESKTOPS | UBUNTU | WINDOWS | {"first-setup", "extension", "package", "arch", "winget"}
+EVERYTHING = RUST | DESKTOPS | UBUNTU | WINDOWS | INSTALL | {"extension", "winget"}
 
 # The first pattern that matches a file's path says what checks it. A file
 # without one gets everything.
 RULES = [
-    (r"docs/|\.claude/|[^/]+\.md$|\.(gitignore|editorconfig|markdownlint\.json)$|lefthook\.yml$", set()),
+    (r"docs/|\.claude/|(?!README)[^/]+\.md$|\.(gitignore|editorconfig|markdownlint\.json)$|lefthook\.yml$", set()),
     (r"\.github/(dependabot|workflows/codeql)\.yml$|app/run-dev\.sh$", set()),
     # The app: files that only one system compiles, then the rest.
     (r"app/src/(desktop/windows/|sys/\w+/windows\.rs$)|app/data/windows\.css$", {"rust"} | WINDOWS),
-    (r"app/src/(desktop/(wayland/|gnome\.rs$)|sys/\w+/linux\.rs$)", {"rust", "first-setup"} | DESKTOPS | UBUNTU),
-    (r"app/packaging/", {"package", "arch", "first-setup"} | DESKTOPS | UBUNTU | WINDOWS),
-    (r"(app|core)/(src|data)/", {"rust", "first-setup"} | DESKTOPS | UBUNTU | WINDOWS),
-    (r"daemon/(systemd|udev)/", {"package", "arch", "first-setup"} | UBUNTU),
-    (r"daemon/src/", {"rust", "first-setup"} | DESKTOPS | UBUNTU),
+    (r"app/src/(desktop/(wayland/|gnome\.rs$)|sys/\w+/linux\.rs$)", {"rust", "install-ubuntu"} | DESKTOPS | UBUNTU),
+    (r"app/packaging/", INSTALL | DESKTOPS | UBUNTU | WINDOWS),
+    (r"(app|core)/(src|data)/", {"rust", "install-ubuntu"} | DESKTOPS | UBUNTU | WINDOWS),
+    (r"daemon/(systemd|udev)/", INSTALL | UBUNTU),
+    (r"daemon/src/", {"rust", "install-ubuntu"} | DESKTOPS | UBUNTU),
     (r"(rustfmt|deny)\.toml$", RUST),
-    (r"gnome-extension/(extension\.js|biome\.json)$", {"extension", "first-setup"} | GNOME | UBUNTU),
-    (r"gnome-extension/", {"extension", "package", "arch", "first-setup"} | GNOME | UBUNTU),
+    (r"gnome-extension/(extension\.js|biome\.json)$", {"extension", "install-ubuntu"} | GNOME | UBUNTU),
+    (r"gnome-extension/", {"extension"} | INSTALL | GNOME | UBUNTU),
     # Packages. What a release attaches needs "windows" and "deb": together
     # they select the rehearsal.
-    (r"install\.sh$", {"arch", "deb", "first-setup"}),
-    (r"packaging/(aur|obs)/|tools/e2e/install-arch\.sh$", {"arch"}),
-    (r"packaging/deb/", {"first-setup", "windows"} | UBUNTU),
-    (r"packaging/vendor-source\.sh$", {"arch", "deb"}),
-    (r"packaging/(uti\.spec|make-srpm\.sh)$|\.copr/", {"package"}),
+    (r"(install\.sh|README\.md)$|tools/readme/|\.github/workflows/install\.yml$", INSTALL),
+    (r"packaging/(aur|obs)/", {"arch", "install-arch"}),
+    (r"packaging/deb/", {"install-ubuntu", "windows"} | UBUNTU),
+    (r"packaging/vendor-source\.sh$", {"arch", "install-arch", "deb", "install-ubuntu"}),
+    (r"packaging/(uti\.spec|make-srpm\.sh)$|\.copr/", {"package", "install-fedora"}),
     (r"packaging/(windows|scoop)/|\.github/actions/windows-gtk/", {"deb"} | WINDOWS),
     (r"packaging/winget/", {"winget"}),
     (r"\.github/workflows/(release|build-(windows|deb))\.yml$|tools/ci/(test_)?release\.py$", UBUNTU | WINDOWS),
     (r"LICENSE$", {"package", "arch", "deb", "windows"}),
     # The end-to-end checks.
-    (r"tools/e2e/first-setup\.sh$", {"deb", "first-setup"}),
     (r"tools/e2e/(windows\.js|run-windows\.js|.*\.ps1)$", {"windows", "windows-desktop"}),
     (r"tools/e2e/(gnome-scale|linux|text-app|desktop-app|drag-source)\.js$", DESKTOPS | UBUNTU),
     (r"tools/e2e/(.*\.sh$|.*-(input|device)\.py$|protocols/)", DESKTOPS | UBUNTU),
@@ -122,6 +127,12 @@ def problems(needs):
     return found
 
 
+def same_commands():
+    """README.md has the command blocks it had before: only words changed."""
+    old, new = (blocks.read(git("show", f"{commit}:README.md")) for commit in ("HEAD^1", "HEAD"))
+    return old == new
+
+
 def git(*args):
     return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
 
@@ -143,6 +154,8 @@ def main():
         # Of a pull request GitHub checks out the merge with its base. Without
         # renames: both the old and the new path count.
         files = git("diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD").split("\0")[:-1]
+        if "README.md" in files and same_commands():
+            files.remove("README.md")
         parents = git("log", "-1", "--format=%P").split()
         # A branch that had everything of main: its checks were of this tree.
         tested = len(parents) == 2 and not git("diff", "--name-only", "HEAD^2", "HEAD")

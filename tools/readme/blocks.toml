@@ -1,0 +1,75 @@
+# What is done with every command block of README.md: `on` names the systems
+# (run.sh) that run it, in the order of this file; `skip` says why it cannot
+# be run. A block without an entry, or an entry without a block, fails
+# test_blocks.py. `block` is the heading or summary before it, `number` counts
+# the blocks below the same one.
+
+[[blocks]]
+block = "Linux"
+step = "script"
+on = ["fedora", "ubuntu", "arch"]
+
+[[blocks]]
+block = "Hide the panel button?"
+step = "panel"
+on = ["fedora", "ubuntu"]
+
+[[blocks]]
+block = "Daemon Won't Start"
+step = "status"
+on = ["fedora", "ubuntu", "arch"]
+
+[[blocks]]
+block = "Uninstallation"
+number = 1
+step = "remove"
+on = ["fedora"]
+
+[[blocks]]
+block = "Uninstallation"
+number = 2
+step = "remove"
+on = ["ubuntu"]
+
+[[blocks]]
+block = "Uninstallation"
+number = 3
+step = "remove"
+on = ["arch"]
+
+[[blocks]]
+block = "Uninstallation"
+number = 4
+step = "leave-group"
+on = ["fedora", "ubuntu", "arch"]
+
+[[blocks]]
+block = "Fedora"
+number = 1
+step = "manual"
+on = ["fedora"]
+
+[[blocks]]
+block = "Fedora"
+number = 2
+skip = "needs a booted Fedora Atomic system"
+
+[[blocks]]
+block = "Ubuntu"
+step = "manual"
+on = ["ubuntu"]
+
+[[blocks]]
+block = "Omarchy and Arch Linux"
+step = "manual"
+on = ["arch"]
+
+[[blocks]]
+block = "Windows 11"
+number = 1
+skip = "winget has no package before the first release there; packaging/winget/publish.ps1 -Check installs it from the manifest"
+
+[[blocks]]
+block = "Windows 11"
+number = 2
+skip = "installs the published release: its manifest is checked by tools/ci/release.py"

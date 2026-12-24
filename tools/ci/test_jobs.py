@@ -28,12 +28,16 @@ def needs(results, expected):
 
 class Select(unittest.TestCase):
     def test_docs_need_only_what_always_runs(self):
-        self.assertEqual(jobs.jobs(jobs.select(["README.md", "docs/adr/records.md"])), jobs.ALWAYS)
+        self.assertEqual(jobs.jobs(jobs.select(["CHANGELOG.md", "docs/adr/records.md"])), jobs.ALWAYS)
 
     def test_an_unknown_file_needs_everything(self):
-        self.assertEqual(jobs.select(["README.md", "new/thing.txt"]), jobs.EVERYTHING)
+        self.assertEqual(jobs.select(["CHANGELOG.md", "new/thing.txt"]), jobs.EVERYTHING)
         self.assertEqual(jobs.select([".github/workflows/ci.yml"]), jobs.EVERYTHING)
         self.assertEqual(jobs.select(["Cargo.lock"]), jobs.EVERYTHING)
+
+    def test_the_readme_is_tried_where_its_commands_changed(self):
+        self.assertLessEqual({"install-fedora", "install-ubuntu", "install-arch"}, jobs.select(["README.md"]))
+        self.assertIn("install-ubuntu", jobs.select(["install.sh"]))
 
     def test_files_of_one_system(self):
         windows = jobs.jobs(jobs.select(["app/src/sys/fs/windows.rs"]))

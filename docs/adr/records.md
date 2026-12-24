@@ -3079,6 +3079,9 @@ made the next pull request wait for runners.
   comes after both, so a failed build does not use up a version (0.11.0 did).
 - RPM and Arch packages compile without optimizations on pull requests, except
   on those of a release.
+- Every command block of `README.md` runs as it stands (`tools/readme/`), or
+  `blocks.toml` says why it cannot. Its hosts are replaced by name, so
+  `install.sh` has no settings for tests.
 - `main` is not checked again when the merged branch had all of it: the
   checks were of the same tree.
 - Checks get faster along with every change to them. The goal is five

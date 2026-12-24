@@ -3,17 +3,13 @@
 # repository of the system, which later brings updates: COPR (Fedora), the PPA
 # (Ubuntu) or the Open Build Service (Arch Linux, Omarchy). Debian gets the
 # .deb files of the latest release.
-#
-# Env, for tests: UTI_DOWNLOAD (folder URL with the .deb files, used instead of
-# the PPA too), UTI_VERSION (their version), UTI_PACMAN (URL of the pacman
-# repository).
 set -euo pipefail
 
 REPO="https://github.com/noppomario/uti"
 PPA="ppa:noppomario/uti"
 # The Open Build Service names the pacman repository after its project.
 PACMAN_NAME="home_noppomario_uti_Arch"
-PACMAN_URL="${UTI_PACMAN:-https://download.opensuse.org/repositories/home:/noppomario:/uti/Arch/x86_64}"
+PACMAN_URL="https://download.opensuse.org/repositories/home:/noppomario:/uti/Arch/x86_64"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -46,24 +42,21 @@ install_debian() {
     dpkg --compare-versions "${adwaita:-0}" ge 1.9~ ||
         die "uti needs libadwaita 1.9: Ubuntu 26.04 or later"
 
-    if [[ " $1 " == *" ubuntu "* ]] && [ -z "${UTI_DOWNLOAD:-}" ]; then
+    if [[ " $1 " == *" ubuntu "* ]]; then
         echo "Installing ${pkgs[*]} from $PPA (sudo)."
         command -v add-apt-repository > /dev/null || sudo apt-get install -y software-properties-common
         sudo add-apt-repository -y "$PPA"
         sudo apt-get install -y "${pkgs[@]}"
         return
     fi
-    version=${UTI_VERSION:-}
-    if [ -z "$version" ]; then
-        # releases/latest redirects to releases/tag/vX.Y.Z.
-        version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$REPO/releases/latest")
-        version=${version##*/v}
-    fi
+    # releases/latest redirects to releases/tag/vX.Y.Z.
+    version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$REPO/releases/latest")
+    version=${version##*/v}
     for pkg in "${pkgs[@]}"; do
         arch=amd64
         [ "$pkg" != gnome-shell-extension-uti ] || arch=all
         files+=("$work/${pkg}_${version}_$arch.deb")
-        curl -fsSL -o "${files[-1]}" "${UTI_DOWNLOAD:-$REPO/releases/download/v$version}/${files[-1]##*/}"
+        curl -fsSL -o "${files[-1]}" "$REPO/releases/download/v$version/${files[-1]##*/}"
     done
     echo "Installing ${pkgs[*]} $version (sudo)."
     sudo apt-get install -y "${files[@]}"
