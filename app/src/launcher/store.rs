@@ -32,7 +32,7 @@ impl LauncherFile {
     /// Reads `path`. A missing file gives the default tree; an invalid one
     /// too, with [`LauncherFile::error`] set.
     pub fn load(path: &Path) -> Self {
-        let contents = std::fs::read_to_string(path).ok();
+        let contents = crate::sys::fs::read_to_string(path).ok();
         let parsed = match &contents {
             None => Ok(LauncherConfig::default()),
             Some(text) => serde_json::from_str::<LauncherConfig>(text).map_err(|e| e.to_string()),
@@ -56,7 +56,7 @@ impl LauncherFile {
     /// Reads `path` again if it changed since it was read or written;
     /// `true` when it did.
     pub fn reload_if_changed(&mut self, path: &Path) -> bool {
-        if std::fs::read_to_string(path).ok() == self.on_disk {
+        if crate::sys::fs::read_to_string(path).ok() == self.on_disk {
             return false;
         }
         *self = Self::load(path);

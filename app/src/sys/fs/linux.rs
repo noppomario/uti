@@ -15,6 +15,11 @@ pub fn sync_dir(dir: &Path) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
+/// Does `access`: open files do not get in the way.
+pub fn when_free<T>(access: impl Fn() -> io::Result<T>) -> io::Result<T> {
+    access()
+}
+
 #[cfg(test)]
 mod tests {
     use crate::sys::fs::write_atomic;
