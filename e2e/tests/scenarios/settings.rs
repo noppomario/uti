@@ -73,6 +73,17 @@ fn settings() {
         uti.screenshot(&format!("settings-size-{id}"));
         input.key(Key::Escape);
         uti.expect("Escape shows all again", 4, || uti.state().snippets.texts.len());
+        if !search_shown {
+            for pinned in [true, false] {
+                uti.click([uti.state().size[0] - 32.0, 14.0, 20.0, 20.0]);
+                uti.expect("a click on the pin", pinned, || uti.state().pinned);
+            }
+            uti.expect("the pin has the focus", "Pin", || uti.state().focus);
+            input.type_text("gam");
+            uti.expect("typing arrives from there, too", "gam", || uti.state().query);
+            input.key(Key::Escape);
+            uti.expect("Escape empties it", "", || uti.state().query);
+        }
         // Without the search entry the rows move up again.
         uti.expect("and the search entry as before", search_shown, || uti.state().search_shown);
         uti.settle();

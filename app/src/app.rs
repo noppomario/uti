@@ -824,6 +824,9 @@ impl App {
                 let action = self.nav.tree_mut().click(depth, index);
                 self.tree_action(action)
             },
+            // Windows tells of the pointer during a drag too: `drag_motion`
+            // says what opens and closes then.
+            Msg::TreeHover(..) | Msg::TreeLeave(_) if self.drag.is_some() => None,
             Msg::TreeHover(depth, index) => {
                 let Some(tree) = self.nav.pointer_tree() else {
                     return;
@@ -3443,7 +3446,7 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let t = tx.clone();
     let (search_k, root_k, menu_k) = (search.clone(), root.clone(), menu.clone());
-    let (search_bar_k, stack_k) = (search_bar.clone(), stack.clone());
+    let (search_bar_k, stack_k, toolbar_k) = (search_bar.clone(), stack.clone(), toolbar.clone());
     keys.connect_key_pressed(move |controller, key, _, state| {
         if menu_k.is_visible() {
             return glib::Propagation::Proceed;
@@ -3454,6 +3457,8 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
         }
         let focus = gtk::prelude::GtkWindowExt::focus(&root_k);
         let on_list = focus.as_ref().is_some_and(|w| w.is_ancestor(&stack_k));
+        // Not in a dialog.
+        let in_popup = focus.as_ref().is_none_or(|w| w.is_ancestor(&toolbar_k));
         let in_search = focus.is_some_and(|w| w.is_ancestor(&search_k) || w == search_k);
         // Not left to GtkSearchBar: GTK drops keys for an entry that has the
         // focus but is not laid out yet, the second letter of a fast typist.
@@ -3468,10 +3473,14 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
         };
         let appearing = in_search && !search_k.is_mapped();
         let Some(k) = ui::map_key(key, state) else {
-            if appearing || (on_list && key != gdk::Key::space) {
-                return type_there();
-            }
-            return glib::Propagation::Proceed;
+            let starts = in_popup && !in_search && ui::starts_search(key, state);
+            // Also Home or Ctrl+V, for the entry that is seen.
+            let edits = on_list && search_bar_k.is_search_mode() && key != gdk::Key::space;
+            return if appearing || starts || edits {
+                type_there()
+            } else {
+                glib::Propagation::Proceed
+            };
         };
         let typing = in_search
             && matches!(
