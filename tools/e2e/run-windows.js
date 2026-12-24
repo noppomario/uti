@@ -1,6 +1,7 @@
 // run.sh for Windows: runs scenarios one after another on the desktop of the
 // session, against a portable folder of uti (its data folder is emptied).
-// One that fails is run again.
+// One that fails is run again, to tell a busy machine from a plain bug; the
+// run fails either way.
 // Usage: node tools/e2e/run-windows.js --app dist/uti --out DIR [--shard I/N]
 //   [scenario..] (default: those spec.toml has for Windows)
 
@@ -166,6 +167,7 @@ for (const name of scenarios) {
     const result = join(out, `${name}.txt`);
     let ok = await runScenario(name, editor, monitor);
     if (!ok) {
+        status = 1;
         const first = readFileSync(result, 'utf8');
         console.log(first.replace(/^/gm, 'first try: '));
         report(name);
@@ -176,9 +178,7 @@ for (const name of scenarios) {
     }
     console.log(`== ${name} (${Math.round((Date.now() - started) / 1000)} s)`);
     console.log(readFileSync(result, 'utf8'));
-    if (!ok) {
-        status = 1;
+    if (!ok)
         report(name);
-    }
 }
 process.exit(status);

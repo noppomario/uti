@@ -181,25 +181,34 @@ Subsequent builds are much faster (<30 seconds for small changes).
 
 ## CI
 
-`ci.yml` runs the `just` recipes; `Select jobs` skips jobs by changed files (docs-only PRs run lint only). Pushes to `main` and a weekly run do everything, so an update of a desktop that breaks uti shows up without a change here. The weekly run and manual ones add GNOME on Fedora Rawhide, which tells early what the next GNOME breaks and never holds up a merge.
+`ci.yml` runs the `just` recipes. A green `Merge gate` is meant to be enough to merge (ADR-056):
+
+- `Select jobs` picks the jobs by changed files from the rules in `tools/ci/jobs.py`; docs-only PRs run lint only. A file without a rule gets every job. The gate compares the jobs that were needed with those that passed, so a job skipped by mistake closes it.
+- A scenario that fails counts as failed even if it passes when it runs again alone. Find the cause; `Re-run failed jobs` is for trouble outside uti, such as a mirror.
+- Every job has a time limit, two to three times what it usually takes. `just test-tools` checks this and the rules.
+- A push to `main` checks nothing again if the merged branch had all of `main`, unless it changes what the caches depend on. Otherwise it runs everything.
+- When a push to `main` or the weekly run fails, it opens the issue "CI fails on main".
+
+The weekly run does everything, so an update of a desktop that breaks uti shows up without a change here. It and manual ones add GNOME on Fedora Rawhide, which tells early what the next GNOME breaks and never holds up a merge.
 
 | Job | Runs |
 | --- | --- |
 | Rust lint and test | `fedora:44`, `just lint-rust test` |
-| Desktop (gnome, fedora44, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:45`, GNOME also in `fedora:44`, Hyprland in Arch (each split over jobs; only GNOME on extension changes) |
-| Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works in each environment; table in the run summary and one PR comment |
+| Desktop (gnome, fedora44, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:45`, GNOME also in `fedora:44`, Hyprland in Arch (each split over jobs) |
+| Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works at the first try in each environment; table in the run summary and one PR comment |
 | Dependency audit | `just deny` (cargo-deny) |
-| Docs, workflow and shell lint | `just lint-md lint-gha lint-sh` |
-| Extension lint | `just lint-ext` (on `gnome-extension/` changes) |
-| RPM build | SRPM + RPMs on each COPR Fedora release (packaging-related PRs, pushes to `main`) |
+| Docs, workflow and shell lint | `just lint-md lint-gha lint-sh lint-notes test-tools` |
+| Extension lint | `just lint-ext` |
+| RPM build | SRPM + RPMs on each COPR Fedora release |
 | Windows lint and test | clippy and tests on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
 | Windows build | the portable zip (`packaging/windows/bundle.ps1`) as an artifact |
 | Desktop (windows) | uti from the zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
-| Arch packages | `archlinux:base-devel`: `packaging/obs/publish.sh --check` builds the packages without network, `install.sh` installs them from a signed repository (`tools/e2e/install-arch.sh`; PRs that change these) |
+| Arch packages | `archlinux:base-devel`: `packaging/obs/publish.sh --check` builds the packages without network, `install.sh` installs them from a signed repository (`tools/e2e/install-arch.sh`) |
+| winget package | installs, starts, updates and uninstalls `packaging/winget` with the latest release on Windows |
 | Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files, `packaging/deb/ppa.sh` the unsigned source packages of the PPA |
 | Installation (ubuntu) | `install.sh` and `uti --setup` for a new user in `ubuntu:26.04` with systemd, up to a running daemon after the next login: `tools/e2e/first-setup.sh` |
-| Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` (app, daemon, extension and packaging changes) |
-| Merge gate | the only required check: all of the above passed or were skipped |
+| Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` |
+| Merge gate | the only required check: every job that `Select jobs` picked passed |
 
 `codeql.yml` (Code scanning / CodeQL) runs on pushes to `main` and weekly. Actions are pinned by commit SHA; Dependabot (cargo, github-actions) opens grouped PRs monthly after a 7-day cooldown and they are merged by hand.
 

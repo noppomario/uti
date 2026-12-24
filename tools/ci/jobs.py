@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Which jobs of ci.yml a change needs, and whether they all passed.
+
+Usage: jobs.py select  (env EVENT; in a checkout with history)
+  prints the outputs of the job "changes": jobs, desktops
+Usage: jobs.py gate    (env NEEDS: toJSON(needs))
+  the merge gate: exit status 1 unless every selected job passed and nothing
+  else was skipped
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+FEDORA = {"gnome": "fedora45", "fedora44": "fedora44", "kwin": "fedora45", "sway": "fedora45", "rawhide": "rawhide"}
+# Environments of the job "desktop". Rawhide only tells early what the next
+# GNOME breaks: weekly and manual runs.
+GNOME = {"gnome", "fedora44"}
+DESKTOPS = GNOME | {"kwin", "sway", "hyprland"}
+
+UBUNTU = {"deb", "ubuntu-desktop"}
+WINDOWS = {"windows-test", "windows", "windows-desktop"}
+RUST = {"rust", "deny"}
+# Every change: they take seconds.
+ALWAYS = {"changes", "lint"}
+EVERYTHING = RUST | DESKTOPS | UBUNTU | WINDOWS | {"first-setup", "extension", "package", "arch", "winget"}
+
+# The first pattern that matches a file's path says what checks it. A file
+# without one gets everything.
+RULES = [
+    (r"docs/|\.claude/|[^/]+\.md$|\.(gitignore|editorconfig|markdownlint\.json)$|lefthook\.yml$", set()),
+    (r"\.github/(dependabot|workflows/codeql)\.yml$|app/run-dev\.sh$", set()),
+    # The app: files that only one system compiles, then the rest.
+    (r"app/src/(desktop/windows/|sys/\w+/windows\.rs$)|app/data/windows\.css$", {"rust"} | WINDOWS),
+    (r"app/src/(desktop/(wayland/|gnome\.rs$)|sys/\w+/linux\.rs$)", {"rust", "first-setup"} | DESKTOPS | UBUNTU),
+    (r"app/packaging/", {"package", "arch", "first-setup"} | DESKTOPS | UBUNTU | WINDOWS),
+    (r"(app|core)/(src|data)/", {"rust", "first-setup"} | DESKTOPS | UBUNTU | WINDOWS),
+    (r"daemon/(systemd|udev)/", {"package", "arch", "first-setup"} | UBUNTU),
+    (r"daemon/src/", {"rust", "first-setup"} | DESKTOPS | UBUNTU),
+    (r"(rustfmt|deny)\.toml$", RUST),
+    (r"gnome-extension/(extension\.js|biome\.json)$", {"extension", "first-setup"} | GNOME | UBUNTU),
+    (r"gnome-extension/", {"extension", "package", "arch", "first-setup"} | GNOME | UBUNTU),
+    # Packages.
+    (r"install\.sh$", {"arch", "deb", "first-setup"}),
+    (r"packaging/(aur|obs)/|tools/e2e/install-arch\.sh$", {"arch"}),
+    (r"packaging/deb/", {"first-setup"} | UBUNTU),
+    (r"packaging/vendor-source\.sh$", {"arch", "deb"}),
+    (r"packaging/(uti\.spec|make-srpm\.sh)$|\.copr/", {"package"}),
+    (r"packaging/(windows|scoop)/|\.github/actions/windows-gtk/", WINDOWS),
+    (r"packaging/winget/", {"winget"}),
+    (r"LICENSE$", {"package", "arch", "deb", "windows"}),
+    # The end-to-end checks.
+    (r"tools/e2e/first-setup\.sh$", {"deb", "first-setup"}),
+    (r"tools/e2e/(windows\.js|run-windows\.js|.*\.ps1)$", {"windows", "windows-desktop"}),
+    (r"tools/e2e/(gnome-scale|linux|text-app|desktop-app|drag-source)\.js$", DESKTOPS | UBUNTU),
+    (r"tools/e2e/(.*\.sh$|.*-(input|device)\.py$|protocols/)", DESKTOPS | UBUNTU),
+    (r"tools/e2e/", DESKTOPS | UBUNTU | {"windows", "windows-desktop"}),
+]
+# Pull requests reuse the caches that main writes: rust-cache, dnf and GTK.
+CACHED = re.compile(r"(.*/)?Cargo\.(toml|lock)$|rust-toolchain\.toml$|\.github/|tools/e2e/setup\.sh$|packaging/uti\.spec$")
+
+
+def select(files):
+    """Names of what the changed `files` need (jobs and desktops)."""
+    needed = set()
+    for file in files:
+        needed |= next((names for pattern, names in RULES if re.match(pattern, file)), EVERYTHING)
+    return needed
+
+
+def selected(event, files, tested=False):
+    """`tested`: this very tree passed the merge gate already."""
+    if event == "pull_request":
+        return select(files)
+    if event == "push" and tested:
+        return EVERYTHING if any(map(CACHED.match, files)) else set()
+    return EVERYTHING if event == "push" else EVERYTHING | {"rawhide"}
+
+
+def matrix(names):
+    """The matrix of the job "desktop": the scenarios are shared by several
+    jobs. Only one Hyprland at a time can have the runner's display device:
+    more jobs."""
+    return [
+        {
+            "name": name,
+            "desktop": "gnome" if name in FEDORA and name not in ("kwin", "sway") else name,
+            "os": FEDORA.get(name, "arch"),
+            "shard": f"{part}/{of}",
+            "part": part,
+        }
+        for name in sorted(names & (DESKTOPS | {"rawhide"}))
+        for of in [4 if name == "hyprland" else 2]
+        for part in range(1, of + 1)
+    ]
+
+
+def jobs(names):
+    """Ids of the jobs in ci.yml that run for `names`."""
+    desktops = names & (DESKTOPS | {"rawhide"})
+    found = (names - desktops) | ALWAYS | ({"desktop"} if desktops else set())
+    if found & {"desktop", "ubuntu-desktop", "windows-desktop"}:
+        found.add("results")
+    return found
+
+
+def problems(needs):
+    """Why the merge gate stays closed, given the context `needs`."""
+    if needs["changes"]["result"] != "success":
+        return ["changes: " + needs["changes"]["result"]]
+    expected = set(json.loads(needs["changes"]["outputs"]["jobs"]))
+    found = [f"{job}: needed, but not in the gate" for job in sorted(expected - set(needs))]
+    for job, need in needs.items():
+        if need["result"] != "success" and (job in expected or need["result"] != "skipped"):
+            found.append(f"{job}: {need['result']}")
+    return found
+
+
+def git(*args):
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def main():
+    if sys.argv[1:] == ["gate"]:
+        needs = json.loads(os.environ["NEEDS"])
+        for job, need in needs.items():
+            print(f"{need['result']:10} {job}")
+        found = problems(needs)
+        for problem in found:
+            print(f"::error::{problem}")
+        return int(bool(found))
+    if sys.argv[1:] != ["select"]:
+        sys.exit(__doc__)
+    event = os.environ["EVENT"]
+    files, tested = [], False
+    if event in ("pull_request", "push"):
+        # Of a pull request GitHub checks out the merge with its base. Without
+        # renames: both the old and the new path count.
+        files = git("diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD").split("\0")[:-1]
+        parents = git("log", "-1", "--format=%P").split()
+        # A branch that had everything of main: its checks were of this tree.
+        tested = len(parents) == 2 and not git("diff", "--name-only", "HEAD^2", "HEAD")
+    names = selected(event, files, tested)
+    print("jobs=" + json.dumps(sorted(jobs(names))))
+    print("desktops=" + json.dumps(matrix(names)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

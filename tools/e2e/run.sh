@@ -83,7 +83,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
       run_one "$(realpath "$scenario")" || true
       sed -n 's/^FAIL/retry/p' "$work/first-try-$name.log" >>"$work/$name.txt"
     fi
-    ! grep -q '^FAIL' "$work/$name.txt" || status=1
+    ! grep -qE '^(FAIL|retry)' "$work/$name.txt" || status=1
     echo "== $name"
     cat "$work/$name.txt"
     if grep -q '^FAIL' "$work/$name.txt"; then

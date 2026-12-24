@@ -3050,3 +3050,46 @@ systems (openSUSE, Debian) can be added there.
 
 **Negative**: the key of the project expires unless extended (every release
 does); no arm64 for Arch; one more account.
+
+## ADR-056
+
+### The merge gate is the quality check
+
+**Date**: 2026-12-24
+**Status**: Accepted (extends ADR-050)
+**Decision Makers**: Project team
+
+### Context
+
+Nobody tries changes by hand, so a green merge gate has to be enough to
+merge. It was not: a job skipped by a wrong path pattern counted as passed,
+a scenario that failed at first could pass, ten of 17 jobs could hang for
+GitHub's six hours, and `main` ran all checks again after each merge, which
+made the next pull request wait for runners.
+
+### Decision
+
+- Jobs are picked by tested rules in `tools/ci/jobs.py`; a file without a
+  rule gets every job. The gate needs each picked job to pass.
+- A scenario has to work at the first try. The second one stays, to tell a
+  busy runner from a plain bug.
+- Every job has a time limit, and a test checks that.
+- `main` is not checked again when the merged branch had all of it: the
+  checks were of the same tree.
+- Checks get faster along with every change to them. The goal is five
+  minutes for a pull request, waiting included.
+
+### Alternatives Considered
+
+1. Every job on every pull request (as Ghostty does): no rules to get
+   wrong, but too slow with 20 runners at a time.
+2. GitHub's merge queue: only for repositories of organizations.
+3. Reruns that turn a check green (as GitHub itself does): hides real bugs;
+   most first failures here were some.
+
+### Consequences
+
+**Positive**: a wrong rule or a hanging mirror shows up at once.
+
+**Negative**: a busy runner can close the gate; a new kind of file runs
+every job until it has a rule.

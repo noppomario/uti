@@ -52,12 +52,17 @@ deny: (_need "cargo-deny")
 test:
     cargo test --workspace --locked
 
+# The scripts that decide in CI: job selection, merge gate, end-to-end results
+test-tools:
+    python3 -m unittest discover -s tools/ci
+    python3 -m unittest discover -s tools/e2e
+
 # End-to-end checks in a headless desktop (default GNOME; see tools/e2e/run.sh)
 e2e *args:
     tools/e2e/run.sh {{args}}
 
 # Everything CI checks
-ci: lint deny test
+ci: lint deny test test-tools
 
 # Set the release version in Cargo.toml and Cargo.lock and add it to the
 # AppStream release list (release skill)
