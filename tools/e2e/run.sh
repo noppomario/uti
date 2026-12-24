@@ -55,9 +55,10 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     out="$work/$name"
     rm -rf "$out"
     mkdir -p "$out"
+    : >"$work/$name.txt"
     # The config folder also holds the settings of the desktop (dconf), not the user's.
     XDG_RUNTIME_DIR="$(mktemp -d)" XDG_CONFIG_HOME="$out/config" E2E_INNER=1 E2E_OUT="$out" dbus-run-session -- "$0" "$1" \
-      >"$work/$name.txt" 2>"$out/stderr.log" || echo "FAIL $name did not pass" >>"$work/$name.txt"
+      >>"$work/$name.txt" 2>"$out/stderr.log" || echo "FAIL $name did not pass" >>"$work/$name.txt"
     echo "$((SECONDS - started)) s" >"$out/duration"
     ! grep -q '^FAIL' "$work/$name.txt"
   }
