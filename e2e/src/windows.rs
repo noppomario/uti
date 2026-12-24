@@ -130,6 +130,7 @@ pub fn script(name: &str) -> Command {
 pub fn stop(child: &mut Child) {
     if let Err(e) = try_run("taskkill", &["/f", "/t", "/pid", &child.id().to_string()]) {
         eprintln!("{e}");
+        let _ = child.kill();
     }
     let _ = child.wait();
 }
