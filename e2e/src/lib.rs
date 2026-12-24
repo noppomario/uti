@@ -22,6 +22,8 @@ use std::time::{Duration, Instant};
 pub use apps::{DragSource, TextApp};
 pub use input::{Input, Triggers};
 pub use keys::{Key, LEFT_CTRL, RIGHT_CTRL};
+#[cfg(windows)]
+pub use os::set_screen;
 pub use os::{Background, Tray};
 pub use state::{Editor, List, Palette, Settings, Spot, State};
 
@@ -96,7 +98,8 @@ fn try_run(program: &str, args: &[&str]) -> Result<String, String> {
     }
 }
 
-fn run(program: &str, args: &[&str]) -> String {
+/// Runs a program, which must succeed; its output.
+pub fn run(program: &str, args: &[&str]) -> String {
     try_run(program, args).unwrap_or_else(|e| panic!("{e}"))
 }
 

@@ -70,9 +70,9 @@ RULES = [
     (r"\.github/workflows/(release|build-(windows|deb))\.yml$|tools/ci/(test_)?release\.py$", UBUNTU | WINDOWS),
     (r"LICENSE$", {"package", "arch", "deb", "windows"}),
     # The end-to-end checks.
-    (r"tools/e2e/(run-windows\.js|.*\.ps1)$", WINDOWS),
+    (r"tools/e2e/.*\.ps1$", WINDOWS),
     (r"tools/e2e/.*\.js$", DESKTOPS | UBUNTU),
-    (r"e2e/src/windows\.rs$", {"rust"} | WINDOWS),
+    (r"e2e/src/(main|(run_)?windows)\.rs$", {"rust"} | WINDOWS),
     (r"e2e/(src/linux\.rs$|protocols/)", {"rust"} | DESKTOPS | UBUNTU),
     (r"e2e/", {"rust"} | DESKTOPS | UBUNTU | {"windows", "windows-desktop"}),
     # Also the packages of the Rust jobs (tools/ci/images.py).
