@@ -59,7 +59,7 @@ jobs:
     container: ${{ fromJSON(needs.changes.outputs.images)['fedora44-gnome'] }}
     steps:
       - name: Install git (checkout keeps the history with it)
-        run: command -v git || dnf install -y git
+        run: command -v git || dnf install -y --setopt=install_weak_deps=False --setopt=minrate=100k --setopt=timeout=10 git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -95,7 +95,7 @@ jobs:
     container: ${{ fromJSON(needs.changes.outputs.images)['fedora44-gnome'] }}
     steps:
       - name: Install git (checkout keeps the history with it)
-        run: command -v git || dnf install -y git
+        run: command -v git || dnf install -y --setopt=install_weak_deps=False --setopt=minrate=100k --setopt=timeout=10 git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2 # the change itself
@@ -298,7 +298,7 @@ jobs:
     container: ${{ fromJSON(needs.changes.outputs.images)[format('rpm-{0}', matrix.fedora)] }}
     steps:
       - name: Install git (checkout keeps the history with it)
-        run: command -v git || dnf install -y git
+        run: command -v git || dnf install -y --setopt=install_weak_deps=False --setopt=minrate=100k --setopt=timeout=10 git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # tags for the version
@@ -345,8 +345,15 @@ jobs:
     timeout-minutes: 10
     container: ${{ fromJSON(needs.changes.outputs.images).deb }}
     steps:
+      # Azure's mirror first, as in tools/ci/setup.sh, which is not there yet.
       - name: Install git (checkout keeps the history with it)
-        run: command -v git || { apt-get update && apt-get install -y --no-install-recommends ca-certificates git; }
+        run: |
+          if ! command -v git; then
+            printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\n' > /etc/apt/mirrors.txt
+            sed -i 's|^URIs: .*|URIs: mirror+file:/etc/apt/mirrors.txt|' /etc/apt/sources.list.d/ubuntu.sources
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates git
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

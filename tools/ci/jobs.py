@@ -70,6 +70,8 @@ RULES = [
     # The end-to-end checks.
     (r"tools/e2e/(windows\.js|run-windows\.js|.*\.ps1)$", WINDOWS),
     (r"tools/e2e/(gnome-scale|linux|text-app|desktop-app|drag-source)\.js$", DESKTOPS | UBUNTU),
+    # Also the packages of the Rust jobs (tools/ci/images.py).
+    (r"tools/e2e/setup\.sh$", RUST | DESKTOPS | UBUNTU),
     (r"tools/e2e/(.*\.sh$|.*-(input|device)\.py$|protocols/)", DESKTOPS | UBUNTU),
     (r"tools/e2e/", DESKTOPS | UBUNTU | {"windows", "windows-desktop"}),
 ]
