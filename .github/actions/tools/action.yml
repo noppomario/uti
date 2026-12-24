@@ -1,0 +1,23 @@
+name: uti-tools
+description: Puts uti-tools (tools/) into PATH, built once for each version of it.
+
+runs:
+  using: composite
+  steps:
+    # A program needs the C library of the system that built it, or a newer one.
+    - id: system
+      shell: bash
+      run: echo "image=$ImageOS" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: target/debug/uti-tools
+        key: uti-tools-${{ steps.system.outputs.image }}-${{ hashFiles('tools/src/**', 'tools/Cargo.toml', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml') }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: cargo build -p uti-tools --locked
+    - shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/uti-tools"
+        cp target/debug/uti-tools "$RUNNER_TEMP/uti-tools/"
+        echo "$RUNNER_TEMP/uti-tools" >> "$GITHUB_PATH"

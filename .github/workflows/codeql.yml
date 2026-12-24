@@ -1,7 +1,7 @@
 name: Code scanning
 
 # Not a required check, and on pull requests only to try a change of this file:
-# clippy, actionlint, shellcheck, Biome and ruff look at every change.
+# clippy, actionlint, shellcheck and Biome look at every change.
 # Findings appear in the Security tab.
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, javascript-typescript, python, rust]
+        language: [actions, javascript-typescript, rust]
     permissions:
       contents: read
       security-events: write

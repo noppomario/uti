@@ -3,8 +3,7 @@
 //! emptied). One that fails is run again, to tell a busy machine from a plain
 //! bug; the run fails either way.
 //!
-//! Usage, in the repository: `uti-e2e APP_DIR OUT_DIR I/N`, for part I of N of
-//! the scenarios that `spec.toml` has for Windows.
+//! Usage, in the repository: `uti-e2e APP_DIR OUT_DIR SCENARIO..`.
 //! Env: `E2E_TEST` (the built scenarios), `E2E_REPEAT` (how often each has to
 //! pass, default 1).
 

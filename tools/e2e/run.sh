@@ -8,8 +8,7 @@
 # Usage: tools/e2e/run.sh [scenario..] (default: those spec.toml has for the desktop)
 # Env: E2E_DESKTOP (gnome, kwin, sway, hyprland; default gnome), E2E_JOBS
 # (scenarios at once, default 1), E2E_ONCE (1: do not run failed ones again),
-# E2E_REPEAT (how often each has to pass, default 1), E2E_SHARD (I/N: only
-# the Ith of N parts), E2E_OUT (output folder, default target/e2e), E2E_SIZE
+# E2E_REPEAT (how often each has to pass, default 1), E2E_OUT (output folder, default target/e2e), E2E_SIZE
 # (theme.size, default normal), E2E_LANG (language, default en; scenarios
 # check English texts), E2E_BIN (an installed uti to check, default a debug
 # build), E2E_TEST (the built scenarios of e2e/, needed with E2E_BIN),
@@ -31,7 +30,7 @@ case "$desktop" in
 esac
 
 if [[ -z "${E2E_INNER:-}" ]]; then
-  for tool in gjs python3 "${needs[@]}"; do
+  for tool in gjs "${needs[@]}"; do
     command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 1; }
   done
   [[ -n "${E2E_BIN:-}" ]] || cargo build -p uti --locked
@@ -43,7 +42,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   scenarios=()
   for scenario in "$@"; do scenarios+=("$(basename "${scenario%.*}")"); done
   if [[ ${#scenarios[@]} -eq 0 ]]; then
-    names="$(python3 "$here/summary.py" --scenarios "$desktop" "${E2E_SHARD:-1/1}")"
+    names="$(cargo run -q -p uti-tools --locked -- scenarios "$desktop")"
     mapfile -t scenarios <<<"$names"
   fi
   rm -rf "$work"

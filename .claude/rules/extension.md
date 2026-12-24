@@ -17,4 +17,4 @@ It runs inside GNOME Shell: an exception, a leak or a blocking call hits the use
 - Nothing checks the names of GNOME Shell's functions before they run: a scenario has to run each new
   line, `disable()` included. The gate runs each version of `metadata.json`.
 - For a new GNOME: `shell-version` and the Fedora releases of the
-  desktops in `tools/ci/jobs.py`.
+  desktops in `tools/src/jobs.rs`.

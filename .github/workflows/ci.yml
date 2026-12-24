@@ -29,6 +29,8 @@ jobs:
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
       desktops: ${{ steps.select.outputs.desktops }}
+      ubuntu: ${{ steps.select.outputs.ubuntu }}
+      windows: ${{ steps.select.outputs.windows }}
       version: ${{ steps.select.outputs.version }}
       images: ${{ steps.select.outputs.images }}
     steps:
@@ -36,17 +38,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: ./.github/actions/tools
       - id: select
         env:
           EVENT: ${{ github.event_name }}
           # Weekly and for a release, installing the packages is tried too.
           READY: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
         run: |
-          {
-            python3 tools/ci/jobs.py select
-            python3 tools/ci/images.py select
-            echo "version=$(python3 tools/ci/release.py version)"
-          } > "$RUNNER_TEMP/jobs"
+          uti-tools select > "$RUNNER_TEMP/jobs"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/jobs"
 
   rust:
@@ -183,11 +182,10 @@ jobs:
           ls -l /dev/dri
           echo "AQ_DRM_DEVICES=/dev/dri/$name" >>"$GITHUB_ENV"
       - name: Run the scenarios
-        run: E2E_DAEMON="$PWD/target/debug/uti-daemon" tools/e2e/run.sh
+        run: E2E_DAEMON="$PWD/target/debug/uti-daemon" tools/e2e/run.sh ${{ matrix.scenarios }}
         env:
           E2E_DESKTOP: ${{ matrix.desktop }}
           E2E_JOBS: ${{ matrix.desktop == 'hyprland' && 1 || 3 }}
-          E2E_SHARD: ${{ matrix.shard }}
           E2E_REPEAT: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 3 || 1 }}
           # Rawhide's GNOME may be newer than the versions uti lists.
           E2E_ANY_SHELL: ${{ matrix.os == 'rawhide' }}
@@ -218,6 +216,7 @@ jobs:
         with:
           fetch-depth: 0 # the commits of main
           persist-credentials: false
+      - uses: ./.github/actions/tools
       - name: Download the results, and those of main
         env:
           GH_TOKEN: ${{ github.token }}
@@ -231,7 +230,7 @@ jobs:
           echo "EXPECTED=$expected" >> "$GITHUB_ENV"
           gh run download ${{ github.run_id }} -p 'results-*' &
           # shellcheck disable=SC2086
-          [[ $GITHUB_EVENT_NAME != pull_request ]] || python3 tools/e2e/look.py fetch main $expected ||
+          [[ $GITHUB_EVENT_NAME != pull_request ]] || uti-tools look fetch main $expected ||
             echo "::warning::The pictures of main are not all there"
           wait
       - name: Compare with tools/e2e/spec.toml
@@ -247,9 +246,9 @@ jobs:
           done
           status=0
           # shellcheck disable=SC2086
-          python3 tools/e2e/summary.py results $EXPECTED > table.md || status=$?
+          uti-tools results results $EXPECTED > table.md || status=$?
           mkdir -p main
-          [[ $GITHUB_EVENT_NAME != pull_request ]] || python3 tools/e2e/look.py compare results main look.html > look.md
+          [[ $GITHUB_EVENT_NAME != pull_request ]] || uti-tools look compare results main look.html > look.md
           echo "status=$status" >> "$GITHUB_OUTPUT"
           {
             echo "<!-- desktop-results -->"
@@ -308,7 +307,7 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.11.8
-          install_args: aqua:casey/just aqua:rvben/rumdl aqua:rhysd/actionlint aqua:koalaman/shellcheck aqua:astral-sh/ruff aqua:biomejs/biome
+          install_args: aqua:casey/just aqua:rvben/rumdl aqua:rhysd/actionlint aqua:koalaman/shellcheck aqua:biomejs/biome
       - run: just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes test-tools
 
   # Builds the SRPM from this commit with the script COPR uses (COPR itself
@@ -428,7 +427,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        include: ${{ fromJSON(needs.changes.outputs.ubuntu) }}
     container:
       image: ${{ fromJSON(needs.changes.outputs.images)['ubuntu-gnome'] }}
       options: --privileged -v /dev/input:/dev/input
@@ -450,12 +449,11 @@ jobs:
           chmod +x dist/scenarios
           echo "E2E_TEST=$PWD/dist/scenarios" >> "$GITHUB_ENV"
       - name: Run the scenarios
-        run: tools/e2e/run.sh
+        run: tools/e2e/run.sh ${{ matrix.scenarios }}
         env:
           E2E_BIN: /usr/bin/uti
           E2E_DAEMON: /usr/bin/uti-daemon
           E2E_JOBS: 3
-          E2E_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
           E2E_REPEAT: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 3 || 1 }}
       - name: Upload results and screenshots
         if: always()
@@ -555,11 +553,12 @@ jobs:
           pattern: release-*
           path: dist
           merge-multiple: true
+      - uses: ./.github/actions/tools
       - env:
           VERSION: ${{ needs.changes.outputs.version }}
         run: |
           cp install.sh dist/
-          python3 tools/ci/release.py check dist "$VERSION" "$RUNNER_TEMP/notes.md"
+          uti-tools release check dist "$VERSION" "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
 
   # uti from the portable zip, used on the runner's own desktop: the same scenarios.
@@ -575,7 +574,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        include: ${{ fromJSON(needs.changes.outputs.windows) }}
     defaults:
       run:
         shell: pwsh
@@ -592,7 +591,7 @@ jobs:
           gh run download ${{ github.run_id }} -n e2e-windows -D dist
           "E2E_TEST=$PWD\dist\scenarios.exe" >> $env:GITHUB_ENV
       - name: Run the scenarios
-        run: dist/uti-e2e.exe dist/uti dist/e2e ${{ matrix.part }}/${{ strategy.job-total }}
+        run: dist/uti-e2e.exe dist/uti dist/e2e ${{ matrix.scenarios }}
         env:
           E2E_REPEAT: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 3 || 1 }}
       - name: Upload results and screenshots
@@ -682,9 +681,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/tools
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/stores/stores.py
+        run: uti-tools stores
 
   # Required status check: every job that the change needs passed. A job that
   # was skipped although it is needed closes the gate.
@@ -698,9 +698,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/tools
       - env:
           NEEDS: ${{ toJSON(needs) }}
-        run: python3 tools/ci/jobs.py gate
+        run: uti-tools gate
 
   # Nobody waits for these runs: a failure becomes an issue.
   report:
