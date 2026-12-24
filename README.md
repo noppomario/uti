@@ -7,14 +7,14 @@
 [![Release](https://img.shields.io/github/v/release/noppomario/uti)](https://github.com/noppomario/uti/releases)
 [![CI](https://github.com/noppomario/uti/actions/workflows/ci.yml/badge.svg)](https://github.com/noppomario/uti/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Linux-lightgrey.svg)](https://github.com/noppomario/uti)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey.svg)](https://github.com/noppomario/uti)
 
 [![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![GTK4](https://img.shields.io/badge/GTK4-4A86CF?logo=gtk&logoColor=white)](https://gtk-rs.org/)
 [![libadwaita](https://img.shields.io/badge/libadwaita-4A86CF?logo=gnome&logoColor=white)](https://gnome.pages.gitlab.gnome.org/libadwaita/)
 [![Biome](https://img.shields.io/badge/Biome-60A5FA?logo=biome&logoColor=white)](https://biomejs.dev/)
 
-> A modern clipboard manager and app launcher for Linux with double-Ctrl toggle
+> A modern clipboard manager and app launcher for Linux and Windows with double-Ctrl toggle
 
 <img src="docs/assets/screenshot_1.png" alt="Clipboard tab" width="200">
 <img src="docs/assets/screenshot_2.png" alt="Launcher tab" width="200">
@@ -37,37 +37,48 @@
 
 ## 📋 System Requirements
 
-- **OS**: Linux with libadwaita 1.9+ (Fedora 44+, Ubuntu 26.04+)
+- **OS**: Linux with libadwaita 1.9+ (Fedora 44+, Ubuntu 26.04+, Omarchy / Arch Linux)
 - **systemd**: runs the service that detects double Ctrl and pastes. Distributions without it
   (Alpine, Artix, Void, ...) are not supported
 - **Desktop**: GNOME 50 or 51 on Wayland (recommended), KDE Plasma 6.5+, Hyprland
   (Omarchy) and Sway on Wayland; other Wayland/X11 environments (limited)
 - **Architecture**: x86_64
-- **Windows**: Windows 11 x64, portable zip or Scoop (see [Windows](#-windows))
+- **Windows**: Windows 11 x64
 
 ## 🚀 Quick Start
 
-Install with one command (Fedora):
+### Linux
+
+In a terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/noppomario/uti/v0.11.1/install.sh | bash
+curl -fsSL https://github.com/noppomario/uti/releases/latest/download/install.sh | bash
 ```
 
-After installation, **log out and log back in** (required for input group), then run `uti`.
+Then **log out and back in**, start uti and press **Ctrl twice**.
 
-The installer enables the [COPR repository](https://copr.fedorainfracloud.org/coprs/noppomario/uti/), installs the packages (uti for GNOME only where GNOME Shell is installed), adds you to the `input` group and enables the daemon. It works on every Fedora Workstation edition and spin (KDE Plasma, Sway, COSMIC, ...). To install manually instead:
+[The script](install.sh) adds the repository for your system, installs uti from it and runs
+[`uti --setup`](#what-uti---setup-does-linux). Updates then come with your system's updates.
+
+| System | Repository |
+| ------ | ---------- |
+| Fedora 44+ | [COPR](https://copr.fedorainfracloud.org/coprs/noppomario/uti/) |
+| Ubuntu 26.04+ | [PPA](https://launchpad.net/~noppomario/+archive/ubuntu/uti) |
+| Omarchy, Arch Linux | [Open Build Service](https://build.opensuse.org/package/show/home:noppomario:uti/uti) |
+
+Without the script:
+
+<details>
+<summary>Fedora</summary>
 
 ```bash
 sudo dnf copr enable noppomario/uti
 sudo dnf install uti uti-daemon gnome-shell-extension-uti  # leave out the extension outside GNOME
-sudo usermod -aG input $USER
-systemctl --user enable --now uti-daemon.service
+uti --setup
 ```
 
-On Fedora Atomic desktops (Silverblue, Kinoite, ...), add the repository file and layer the
-packages, then reboot and continue with the `usermod` and `systemctl` lines above (on Atomic
-the `input` group must first be copied to `/etc/group`:
-`grep -E '^input:' /usr/lib/group | sudo tee -a /etc/group`):
+On Fedora Atomic (Silverblue, Kinoite, ...), run these commands, reboot, run `uti --setup`, then
+log out and back in:
 
 ```bash
 sudo curl -fsSLo /etc/yum.repos.d/noppomario-uti.repo \
@@ -75,36 +86,61 @@ sudo curl -fsSLo /etc/yum.repos.d/noppomario-uti.repo \
 rpm-ostree install uti uti-daemon  # add gnome-shell-extension-uti on Silverblue
 ```
 
-On Ubuntu 26.04 or later (Kubuntu, Ubuntu Studio, ...), download the
-`.deb` files from the [latest release](https://github.com/noppomario/uti/releases/latest) and
-install them with apt (add `gnome-shell-extension-uti_*.deb` on GNOME), then add yourself to
-the `input` group and enable the daemon as above:
-
-```bash
-sudo apt install ./uti_*_amd64.deb ./uti-daemon_*_amd64.deb
-```
-
-Packages for Arch Linux and Omarchy are in preparation.
+</details>
 
 <details>
-<summary><strong>GNOME Users</strong></summary>
-
-The "uti for GNOME" extension is the `gnome-shell-extension-uti` package. After logging back in, enable it:
+<summary>Ubuntu</summary>
 
 ```bash
-gnome-extensions enable uti@noppomario.github.io
+sudo add-apt-repository ppa:noppomario/uti
+sudo apt install uti uti-daemon gnome-shell-extension-uti  # leave out the extension outside GNOME
+uti --setup
 ```
 
-> **Note**: GNOME Shell only detects newly installed extensions after a logout/login. The extension cannot be enabled until you log back in.
+</details>
 
-This extension provides:
+<details>
+<summary>Omarchy and Arch Linux</summary>
 
-- **Panel icon with full menu** (Show/Hide, Settings, Check for Updates, GitHub, Quit)
-- **Cursor-relative window positioning** (window appears at cursor location)
+```bash
+repo=https://download.opensuse.org/repositories/home:/noppomario:/uti/Arch/x86_64
+curl -fsSLO $repo/home_noppomario_uti_Arch.key
+sudo pacman-key --add home_noppomario_uti_Arch.key
+sudo pacman-key --lsign-key "$(gpg --show-keys --with-colons home_noppomario_uti_Arch.key | awk -F: '/^fpr/ { print $10; exit }')"
+printf '\n[home_noppomario_uti_Arch]\nSigLevel = Required\nServer = %s\n' $repo | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu uti uti-daemon  # add gnome-shell-extension-uti on GNOME
+uti --setup
+```
 
-Without the extension, uti still works but the window appears at screen center.
+If updates stop with a key error, or Omarchy reset `/etc/pacman.conf` (it does when you change
+its channel), run the script above.
 
 </details>
+
+### Windows 11
+
+**Portable zip**: download `uti-<version>-windows-x64-portable.zip` from the
+[latest release](https://github.com/noppomario/uti/releases/latest), extract it anywhere and run
+`uti\uti.exe`. Nothing is installed: settings and history stay in `uti\data` (delete that folder
+to use `%APPDATA%\uti` instead).
+
+**[Scoop](https://scoop.sh/)**, which can also update uti:
+
+```powershell
+scoop install https://github.com/noppomario/uti/releases/latest/download/uti.json
+scoop update uti   # later; quit uti first
+```
+
+### What `uti --setup` does (Linux)
+
+The last step of the installation. It tells you what it does and asks for your password if needed:
+
+- adds you to the `input` group, which the keyboard daemon needs ([why](#about-the-input-group))
+- enables the daemon (`uti-daemon.service`) for your user
+- on GNOME, enables the "uti for GNOME" extension: panel icon with menu, and the popup at the
+  cursor. Without it, the popup opens at the center of the screen
+
+It is safe to run again, for example after installing a missing package.
 
 <details>
 <summary>Hide the panel button?</summary>
@@ -129,8 +165,8 @@ or double Ctrl hides it.
 
 ### Hyprland and Omarchy
 
-Double Ctrl works as everywhere; to toggle the popup with a key binding too, bind
-`uti --toggle` (it toggles the running uti, or starts it shown). Hyprland 0.55 and later read `~/.config/hypr/hyprland.lua`:
+Double Ctrl works as everywhere; to toggle the popup with a key binding too, bind `uti --toggle` (it toggles the
+running uti, or starts it shown). Hyprland 0.55 and later read `~/.config/hypr/hyprland.lua`:
 
 ```lua
 hl.bind("SUPER + CTRL + V", hl.dsp.exec_cmd("uti --toggle"))
@@ -151,21 +187,9 @@ XDG autostart.
 
 ## 🪟 Windows
 
-Download `uti-<version>-windows-x64-portable.zip` from the
-[latest release](https://github.com/noppomario/uti/releases/latest), extract it anywhere and
-run `uti\uti.exe`. Nothing is installed: settings and history stay in `uti\data` (delete that
-folder to use `%APPDATA%\uti` instead).
-
-With [Scoop](https://scoop.sh/) (per user, no admin rights; settings in `%APPDATA%\uti`):
-
-```powershell
-scoop install https://github.com/noppomario/uti/releases/latest/download/uti.json
-scoop update uti   # later; quit uti first
-```
-
 - Double Ctrl toggles the popup; the tray icon toggles it on click and has Show, Settings and Quit.
 - If security software blocks the keyboard hook, set `"hotkey": "Ctrl+Shift+V"` (any modifiers
-  plus a key) in `uti\data\config.json` and restart uti.
+  plus a key) in `config.json` in the settings folder and restart uti.
 - Power actions run at once (no confirmation dialog as on GNOME).
 
 ## 🎯 Why uti?
@@ -235,10 +259,12 @@ Click the uti panel icon for options:
 
 ### Updating
 
-Updates come from the COPR repository like any other package:
+On Linux, updates come with your system's updates, from the repository added at installation:
 
 - **GNOME Software** (Check for Updates in the panel menu or settings): it downloads updates and notifies you; Restart & Update installs them.
-- **Terminal**: `sudo dnf upgrade --refresh uti` (uti only; also in Settings > About) or `sudo dnf upgrade` (whole system), then log out and back in. The daemon restarts itself, but the running app and the extension keep the old version until the next login.
+- **Terminal**: Settings > About shows the command for your system, on Windows too if a package manager installed uti.
+
+On Linux, log out and back in afterwards. The daemon restarts itself, but the running app and the extension keep the old version until the next login.
 
 ## ⚙️ Configuration
 
@@ -321,17 +347,7 @@ For detailed configuration options, see [Launcher Configuration Guide](docs/laun
 <details>
 <summary><strong>Daemon Won't Start</strong></summary>
 
-Check if you're in the input group:
-
-```bash
-groups  # Should include "input"
-```
-
-If not, add yourself and log out/in:
-
-```bash
-sudo usermod -aG input $USER
-```
+Run `uti --setup` again, then log out and back in. Afterwards `groups` should include `input`.
 
 Check daemon status:
 
@@ -345,7 +361,7 @@ journalctl --user -u uti-daemon.service -n 50
 <details>
 <summary><strong>Panel Icon Not Visible (GNOME)</strong></summary>
 
-Enable uti for GNOME (see GNOME Users section above).
+Run `uti --setup`, then log out and back in: GNOME Shell only finds new extensions at login.
 
 </details>
 
@@ -353,16 +369,22 @@ Enable uti for GNOME (see GNOME Users section above).
 
 ```bash
 systemctl --user disable --now uti-daemon.service
-sudo dnf remove uti uti-daemon gnome-shell-extension-uti
+sudo dnf remove uti uti-daemon gnome-shell-extension-uti  # Ubuntu: apt remove; Arch: pacman -R
 ```
 
 Package removal cannot disable a per-user service, so disable it first.
 
-To remove the COPR repository (optional):
+On Windows, turn off Settings > Start at login, quit uti, then delete the `uti` folder (or
+`scoop uninstall uti`). `%APPDATA%\uti` has the settings, if the zip was not the portable one.
+
+To remove the repository (optional):
 
 ```bash
-sudo dnf copr remove noppomario/uti
+sudo dnf copr remove noppomario/uti                 # Fedora
+sudo add-apt-repository --remove ppa:noppomario/uti  # Ubuntu
 ```
+
+On Arch Linux, delete the section `[home_noppomario_uti_Arch]` from `/etc/pacman.conf`.
 
 To remove yourself from the input group (optional):
 
@@ -400,11 +422,11 @@ When you install uti, the following changes are made to your system:
 | **Input group** | `/etc/group` | Your user is added to the `input` group |
 | **udev rule** | `/usr/lib/udev/rules.d/99-uti-uinput.rules` | Enables uinput access for auto-paste |
 | **uti for GNOME** | `/usr/share/gnome-shell/extensions/uti@noppomario.github.io/` | GNOME Shell extension, system-wide (`gnome-shell-extension-uti` package) |
-| **COPR repo** | `/etc/yum.repos.d/` | `noppomario/uti` repository for `dnf upgrade` |
+| **Repository** | `/etc/yum.repos.d/`, `/etc/apt/sources.list.d/` or `/etc/pacman.conf` | COPR, PPA or Open Build Service, for updates |
 
-### ⚠️ About the Input Group
+### About the Input Group
 
-The daemon needs to read keyboard events from `/dev/input/*` devices and write to `/dev/uinput` for auto-paste. This requires membership in the **input group**. The installer automatically adds your user to this group.
+The daemon needs to read keyboard events from `/dev/input/*` devices and write to `/dev/uinput` for auto-paste. This requires membership in the **input group**. `uti --setup` adds your user to this group.
 
 **Security note**: Members of the input group can read all input devices (keyboard, mouse) and create virtual input devices. This is necessary for double-Ctrl detection and auto-paste to work.
 
