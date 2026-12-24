@@ -3362,7 +3362,6 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
     // made the window transparent and square.
     root.add_css_class("uti-popup");
     root.add_css_class(size.css_class());
-    search_bar.set_key_capture_widget(Some(&root));
 
     // Resizable while pinned, but still a popup: a double click on the header
     // or a drag to the top edge would maximize it.
@@ -3453,26 +3452,35 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
             send(&t, Msg::FocusSearch);
             return glib::Propagation::Stop;
         }
+        let focus = gtk::prelude::GtkWindowExt::focus(&root_k);
+        let on_list = focus.as_ref().is_some_and(|w| w.is_ancestor(&stack_k));
+        let in_search = focus.is_some_and(|w| w.is_ancestor(&search_k) || w == search_k);
+        // Not left to GtkSearchBar: GTK drops keys for an entry that has the
+        // focus but is not laid out yet, the second letter of a fast typist.
+        let type_there = || {
+            let text = search_k.delegate().and_downcast::<gtk::Text>();
+            let Some(text) = text.filter(|text| controller.forward(text)) else {
+                return glib::Propagation::Proceed;
+            };
+            search_bar_k.set_search_mode(true);
+            text.grab_focus_without_selecting();
+            glib::Propagation::Stop
+        };
+        let appearing = in_search && !search_k.is_mapped();
         let Some(k) = ui::map_key(key, state) else {
-            // A GtkSearchBar only takes typed text while it is hidden.
-            let on_list =
-                gtk::prelude::GtkWindowExt::focus(&root_k).is_some_and(|w| w.is_ancestor(&stack_k));
-            if on_list && search_bar_k.is_search_mode() && key != gdk::Key::space {
-                if let Some(text) = search_k.delegate().and_downcast::<gtk::Text>() {
-                    if controller.forward(&text) {
-                        text.grab_focus_without_selecting();
-                        return glib::Propagation::Stop;
-                    }
-                }
+            if appearing || (on_list && key != gdk::Key::space) {
+                return type_there();
             }
             return glib::Propagation::Proceed;
         };
-        let typing = gtk::prelude::GtkWindowExt::focus(&root_k)
-            .is_some_and(|w| w.is_ancestor(&search_k) || w == search_k)
+        let typing = in_search
             && matches!(
                 k,
                 Key::Digit(_) | Key::AddSnippet | Key::Up | Key::Delete | Key::Menu | Key::Rename
             );
+        if typing && appearing {
+            return type_there();
+        }
         if typing {
             return glib::Propagation::Proceed;
         }
