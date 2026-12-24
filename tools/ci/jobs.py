@@ -26,14 +26,14 @@ DESKTOPS = GNOME | {"kwin", "sway", "hyprland"}
 
 UBUNTU = {"deb", "ubuntu-desktop"}
 WINDOWS = {"windows-test", "windows", "windows-desktop"}
-RUST = {"rust", "deny", "mutants"}
+RUST = {"rust", "mutants"}
 # The commands of README.md, with the packages that they need.
 INSTALL = {"install-fedora", "package", "install-ubuntu", "deb", "install-arch", "arch"}
 # Every change: they take seconds.
 ALWAYS = {"changes", "lint"}
 # Not on pull requests: what they check changes without a change here.
 WEEKLY = {"rawhide", "stores"}
-EVERYTHING = RUST | DESKTOPS | UBUNTU | WINDOWS | INSTALL | {"extension", "winget"}
+EVERYTHING = RUST | DESKTOPS | UBUNTU | WINDOWS | INSTALL | {"ppa", "winget"}
 
 # The first pattern that matches a file's path says what checks it. A file
 # without one gets everything.
@@ -54,14 +54,14 @@ RULES = [
     (r"daemon/(systemd|udev)/", INSTALL | UBUNTU),
     (r"daemon/src/", {"rust", "install-ubuntu"} | DESKTOPS | UBUNTU),
     (r"(rustfmt|deny)\.toml$", RUST),
-    (r"gnome-extension/(extension\.js|biome\.json)$", {"extension", "install-ubuntu"} | GNOME | UBUNTU),
-    (r"gnome-extension/", {"extension"} | INSTALL | GNOME | UBUNTU),
+    (r"gnome-extension/(extension\.js|biome\.json)$", {"install-ubuntu"} | GNOME | UBUNTU),
+    (r"gnome-extension/", INSTALL | GNOME | UBUNTU),
     # Packages. What a release attaches needs "windows" and "deb": together
     # they select the rehearsal.
     (r"(install\.sh|README\.md)$|tools/readme/|\.github/workflows/install\.yml$", INSTALL),
     (r"packaging/(aur|obs)/", {"arch", "install-arch"}),
-    (r"packaging/deb/", {"install-ubuntu", "windows"} | UBUNTU),
-    (r"packaging/vendor-source\.sh$", {"arch", "install-arch", "deb", "install-ubuntu"}),
+    (r"packaging/deb/", {"install-ubuntu", "windows", "ppa"} | UBUNTU),
+    (r"packaging/vendor-source\.sh$", {"arch", "install-arch", "ppa"}),
     (r"packaging/(uti\.spec|make-srpm\.sh)$|\.copr/", {"package", "install-fedora"}),
     (r"packaging/(windows|scoop)/|\.github/actions/windows-gtk/", {"deb"} | WINDOWS),
     (r"packaging/winget/", {"winget", "windows-test"}),
@@ -74,8 +74,9 @@ RULES = [
     (r"tools/e2e/", DESKTOPS | UBUNTU | {"windows", "windows-desktop"}),
 ]
 # Pull requests reuse the caches that main writes: rust-cache, dnf and GTK.
+CACHES = {"rust", "package", "deb", "windows-test", "windows"} | DESKTOPS
 CACHED = re.compile(
-    r"(.*/)?Cargo\.(toml|lock)$|rust-toolchain\.toml$|\.github/|tools/e2e/setup\.sh$|packaging/uti\.spec$"
+    r"(.*/)?Cargo\.(toml|lock)$|rust-toolchain\.toml$|\.github/(workflows/(ci|build-\w+)\.yml|actions/)|tools/e2e/setup\.sh$|packaging/uti\.spec$"
 )
 
 
@@ -92,7 +93,7 @@ def selected(event, files, tested=False):
     if event == "pull_request":
         return select(files)
     if event == "push" and tested:
-        return EVERYTHING - {"mutants"} if any(map(CACHED.match, files)) else set()
+        return CACHES if any(map(CACHED.match, files)) else set()
     return EVERYTHING - {"mutants"} if event == "push" else EVERYTHING | WEEKLY
 
 

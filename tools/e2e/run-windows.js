@@ -153,10 +153,8 @@ function report(name) {
 
 let scenarios = positionals.map(p => basename(p, '.js'));
 if (!scenarios.length) {
-    scenarios = execFileSync('python', [join(here, 'summary.py'), '--scenarios', 'windows'], {encoding: 'utf8'}).trim().split(/\s+/);
+    scenarios = execFileSync('python', [join(here, 'summary.py'), '--scenarios', 'windows', values.shard], {encoding: 'utf8'}).trim().split(/\s+/);
 }
-const [shard, shards] = values.shard.split('/').map(Number);
-scenarios = scenarios.filter((_, i) => i % shards === shard - 1);
 mkdirSync(out, {recursive: true});
 const monitor = powershell('-File', join(here, 'windows-input.ps1'), '-Size', '1600x900');
 const editor = addEditor();

@@ -3077,8 +3077,8 @@ made the next pull request wait for runners.
 - A release is rehearsed on pull requests: `release.yml` and `ci.yml` call the
   same workflows for the builds and the same check of the files. The tag
   comes after both, so a failed build does not use up a version (0.11.0 did).
-- RPM and Arch packages compile without optimizations on pull requests, except
-  on those of a release.
+- All packages compile without optimizations on pull requests, except on those
+  of a release.
 - Every command block of `README.md` runs as it stands (`tools/readme/`), or
   `blocks.toml` says why it cannot. Its hosts are replaced by name, so
   `install.sh` has no settings for tests.
@@ -3090,6 +3090,8 @@ made the next pull request wait for runners.
   uti yet are on a list, which has to shrink when they do.
 - `main` is not checked again when the merged branch had all of it: the
   checks were of the same tree.
+- Runners share the scenarios by how long each takes (`spec.toml`). Checks of
+  seconds are steps of another job, not jobs that take a runner.
 - Checks get faster along with every change to them. The goal is five
   minutes for a pull request, waiting included.
 

@@ -70,7 +70,6 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
       ref: ${{ github.event.pull_request.merge_commit_sha || github.ref }}
-      release: true
 
   deb:
     name: Debian packages
@@ -80,7 +79,6 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
       ref: ${{ github.event.pull_request.merge_commit_sha || github.ref }}
-      release: true
 
   release:
     name: Publish

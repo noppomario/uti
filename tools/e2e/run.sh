@@ -8,8 +8,7 @@
 # Usage: tools/e2e/run.sh [scenario.js..] (default: those spec.toml has for the desktop)
 # Env: E2E_DESKTOP (gnome, kwin, sway, hyprland; default gnome), E2E_JOBS
 # (scenarios at once, default 1), E2E_ONCE (1: do not run failed ones again),
-# E2E_SHARD (I/N: only every Nth scenario,
-# from the Ith), E2E_OUT (output folder, default target/e2e), E2E_SIZE
+# E2E_SHARD (I/N: only the Ith of N parts), E2E_OUT (output folder, default target/e2e), E2E_SIZE
 # (theme.size, default normal), E2E_LANG (language, default en; scenarios
 # check English texts), E2E_BIN (an installed uti to check, default a debug
 # build), E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default
@@ -36,20 +35,13 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   [[ -n "${E2E_BIN:-}" ]] || cargo build -p uti --locked
   scenarios=("$@")
   if [[ ${#scenarios[@]} -eq 0 ]]; then
-    mapfile -t scenarios < <(python3 "$here/summary.py" --scenarios "$desktop" | sed "s|.*|$here/&.js|")
-  fi
-  if [[ -n "${E2E_SHARD:-}" ]]; then
-    mine=()
-    for ((i = ${E2E_SHARD%/*} - 1; i < ${#scenarios[@]}; i += ${E2E_SHARD#*/})); do
-      mine+=("${scenarios[i]}")
-    done
-    scenarios=("${mine[@]}")
+    mapfile -t scenarios < <(python3 "$here/summary.py" --scenarios "$desktop" "${E2E_SHARD:-1/1}" | sed "s|.*|$here/&.js|")
   fi
   rm -rf "$work"
   mkdir -p "$work"
   # One scenario in a desktop of its own; its checks go to <scenario>.txt.
   run_one() {
-    local name out
+    local name out started=$SECONDS
     name="$(basename "$1" .js)"
     out="$work/$name"
     rm -rf "$out"
@@ -57,6 +49,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     # The config folder also holds the settings of the desktop (dconf), not the user's.
     XDG_RUNTIME_DIR="$(mktemp -d)" XDG_CONFIG_HOME="$out/config" E2E_INNER=1 E2E_OUT="$out" dbus-run-session -- "$0" "$1" \
       >"$work/$name.txt" 2>"$out/stderr.log" || echo "FAIL $name did not pass" >>"$work/$name.txt"
+    echo "$((SECONDS - started)) s" >"$out/duration"
     ! grep -q '^FAIL' "$work/$name.txt"
   }
   # What a failed scenario ($1) logged.
@@ -84,7 +77,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
       sed -n 's/^FAIL/retry/p' "$work/first-try-$name.log" >>"$work/$name.txt"
     fi
     ! grep -qE '^(FAIL|retry)' "$work/$name.txt" || status=1
-    echo "== $name"
+    echo "== $name ($(<"$work/$name/duration"))"
     cat "$work/$name.txt"
     if grep -q '^FAIL' "$work/$name.txt"; then
       report "$name"
