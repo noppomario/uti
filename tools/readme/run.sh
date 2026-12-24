@@ -29,13 +29,18 @@ as_user() {
   docker exec -i -u tester -w /home/tester -e HOME=/home/tester -e USER=tester -e "XDG_CURRENT_DESKTOP=${session:-$desktop}" \
     -e XDG_RUNTIME_DIR=/run/user/1500 -e DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1500/bus "$box" bash -c "$1"
 }
-# The commands of a step as in README.md; questions are answered with yes.
+# The commands of a step as in README.md. Questions are answered with yes, on
+# Fedora with yes or 1 in turn: `dnf copr enable` asks for a number too, and
+# dnf asks again after a wrong answer.
+answers=y
+[[ $system != fedora ]] || answers=$'y\n1'
 step() {
   local commands
   commands=$(python3 "$here/blocks.py" show "$system" "$1")
   echo "-- $1" >&2
   echo "$commands" >&2
-  as_user "yes 2>/dev/null | bash -ec $(printf '%q' "$commands")" 2>&1 || fail "$1"
+  as_user "yes $(printf '%q' "$answers") 2>/dev/null | timeout 180 bash -ec $(printf '%q' "$commands")" 2>&1 |
+    tail -c 5000 || fail "$1"
 }
 # shellcheck disable=SC2016
 installed() {
