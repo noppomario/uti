@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Compares end-to-end results with spec.toml: a Markdown report, and exit
 status 1 unless every feature was checked and works in each environment, at
-the first try.
+the first try. With the results of all environments also unless each operation
+of the app was used somewhere: a new one without a scenario shows up.
 
 Usage: summary.py --scenarios ENVIRONMENT [I/N]
   prints the scenarios to run there, or the Ith of N parts that take as long
 Usage: summary.py DIR [ENVIRONMENT..]
-  DIR/<environment>/<scenario>.txt, as written by run.sh; the ENVIRONMENTs
-  given must be there too
+  DIR/<environment>/<scenario>.txt and DIR/<environment>/<scenario>/uti.log,
+  as written by run.sh; the ENVIRONMENTs given must be there too
 """
 
 import re
@@ -16,6 +17,7 @@ import tomllib
 from pathlib import Path
 
 SPEC = Path(__file__).with_name("spec.toml")
+ROOT = Path(__file__).resolve().parents[2]
 CHECK = re.compile(r"(ok|FAIL|retry)\s+(?:\[([\w.-]+)\] )?(.*)")
 
 
@@ -28,6 +30,8 @@ class Spec:
         self.where = raw.pop("where", {})
         self.unchecked = raw.pop("unchecked", {})
         self.seconds = raw.pop("seconds", {})
+        self.operations = raw.pop("operations", {})
+        self.unused = raw.pop("unused", {})
         self.features = {f"{s}.{k}": text for s, keys in raw.items() for k, text in keys.items()}
         for environment, reasons in self.unchecked.items():
             unknown = [f for f in reasons if f not in self.features]
@@ -64,6 +68,29 @@ def read(folder):
                 result, feature, text = match.groups()
                 checks[result].setdefault(feature, []).append(text)
     return tuple(checks.values())
+
+
+def variants(source, enum):
+    """Names of the variants of a Rust enum."""
+    body = re.search(rf"^pub enum {enum} \{{\n(.*?)^\}}", source, flags=re.M | re.S)[1]
+    return re.findall(r"^    (\w+)\b", body, flags=re.M)
+
+
+def unused(spec, root, logs):
+    """Operations that wrote no line to the app's `logs` though no reason is
+    given, and reasons for others: (operation, text) pairs."""
+    names = {}
+    for prefix, place in spec.operations.items():
+        file, enum = place.split()
+        for name in variants((root / file).read_text(encoding="utf-8"), enum):
+            names[f"{enum}.{name}"] = prefix + name
+    used = set()
+    for log in logs:
+        text = log.read_text(encoding="utf-8", errors="replace")
+        used |= {n for n, start in names.items() if re.search(rf"^DEBUG {re.escape(start)}\b", text, re.M)}
+    found = [(n, "no scenario uses it") for n in names if n not in used and n not in spec.unused]
+    found += [(n, "[unused] gives a reason, but it is used") for n in spec.unused if n in used]
+    return found + [(n, "[unused] names nothing") for n in spec.unused if n not in names]
 
 
 def problems(spec, environment, passed, failed, retried):
@@ -125,7 +152,14 @@ def main():
         for e, f, why in reasons:
             print(f"- {e}, {spec.features[f]}: {why}")
         print("\n</details>")
-    return int(any(wrong.values()))
+    if set(spec.environments) - set(results) - {"rawhide"}:
+        print("\nOperations of the app that no scenario uses: not looked for, as not all environments ran.")
+        return int(any(wrong.values()))
+    idle = unused(spec, ROOT, sorted(root.glob("*/*/uti.log")))
+    print("\nOperations of the app that no scenario uses: " + ("" if idle else "none."))
+    for operation, text in idle:
+        print(f"\n- ❌ `{operation}`: {text}")
+    return int(any(wrong.values()) or bool(idle))
 
 
 if __name__ == "__main__":

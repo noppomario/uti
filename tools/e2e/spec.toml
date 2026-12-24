@@ -30,6 +30,19 @@ hotkey = ["windows"]
 screens = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # the runner has one screen,
 scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # at 100%
 
+# Operations of the app: enums, by what the app logs before the variant's name.
+# Some scenario has to use each variant, in one environment at least.
+[operations]
+"msg=" = "app/src/app.rs Msg"
+"msg=RowAction(" = "app/src/state/menu.rs MenuItem"
+"msg=Setting(" = "app/src/settings.rs Event"
+"msg=Editor(" = "app/src/editor.rs EditorEvent"
+"key=" = "app/src/state/list.rs Key"
+"command=" = "app/src/state/window.rs WindowCommand"
+
+# Operations that no scenario uses, and why.
+[unused]
+
 # How long each takes about, one at a time, to share them out evenly.
 [seconds]
 apps-power = 51

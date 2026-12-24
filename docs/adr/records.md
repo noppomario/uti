@@ -3086,6 +3086,10 @@ made the next pull request wait for runners.
   paths, options and versions in the docs (`tools/ci/test_docs.py`).
 - Tests are tested: cargo-mutants breaks `core/` and `app/src/state/`, in the
   changed lines on pull requests and everywhere weekly.
+- A new operation without a scenario fails: the app logs its messages, and
+  `summary.py` compares them with the enums in the source.
+- `REVIEW.md` lists what stays with the review: whether sentences in the docs
+  are true, the look, and whether expectations are right.
 - A weekly check asks the stores for the latest release. Stores that have no
   uti yet are on a list, which has to shrink when they do.
 - `main` is not checked again when the merged branch had all of it: the

@@ -526,14 +526,17 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
 
 impl App {
     fn update(&mut self, msg: Msg) {
-        if debug_keys()
-            && !matches!(
-                msg,
-                Msg::ClipboardText(_) | Msg::ClipboardRead(_) | Msg::SearchChanged(_) | Msg::Key(_)
-            )
-        {
+        if debug_keys() {
+            let text = format!("{msg:?}");
+            // Not what was copied or typed; `Msg::Key` has a line of its own.
+            let shown = match msg {
+                Msg::ClipboardText(_) | Msg::ClipboardRead(_) | Msg::SearchChanged(_) | Msg::Key(_) => {
+                    text.split('(').next().unwrap_or_default()
+                },
+                _ => &text,
+            };
             eprintln!(
-                "DEBUG msg={msg:?} active={} nav_focus={:?}",
+                "DEBUG msg={shown} active={} nav_focus={:?}",
                 self.ui.root.is_active(),
                 self.nav.focus()
             );

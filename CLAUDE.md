@@ -47,8 +47,9 @@ just bump X.Y.Z  # set the release version (used by the release skill)
 
 - Trunk-based: short-lived `claude/*` branches, PRs to `main`. `Merge gate` is the only
   required check.
-- Before merging a PR, run `/code-review` on it. Fix what it finds and add the test that would
-  have caught it.
+- Before merging a PR, run `/code-review` on it; it follows [REVIEW.md](REVIEW.md), the list of
+  what no check sees. Fix what it finds and add the test that would have caught it, or a line
+  there if no test can.
 - Conventional Commits (`feat fix perf refactor docs test style build ci chore`), checked by
   the lefthook commit-msg hook. pre-commit formats staged files; pre-push runs
   `just lint-rust test`.

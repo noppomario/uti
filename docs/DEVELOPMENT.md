@@ -105,7 +105,8 @@ gdbus call --session -d io.github.noppomario.uti -o /io/github/noppomario/uti \
 compositor and assert on the app's `debug-state` (Launcher levels and row positions).
 `text-app.js` is another app to copy from and paste into. `tools/e2e/spec.toml` lists the features
 and says what "works" means: a new one gets a line there and a `feature()` in a scenario, or a
-reason why it cannot be checked. Each scenario gets a
+reason why it cannot be checked. It also names the enums of the app's operations (messages, menu
+entries, keys): the logs of the scenarios have to show each variant at least once. Each scenario gets a
 desktop and app of its own and `fixtures/<scenario>.launcher.json` if present; double Ctrl is
 the daemon's signal, sent by the scenario; power actions and opened files and links only log
 (`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from other apps come from `drag-source.js`.
@@ -184,6 +185,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 `ci.yml` runs the `just` recipes. A green `Merge gate` is meant to be enough to merge (ADR-056):
 
 - `Select jobs` picks the jobs by changed files from the rules in `tools/ci/jobs.py`; docs-only PRs run lint only. A file without a rule gets every job. The gate compares the jobs that were needed with those that passed, so a job skipped by mistake closes it.
+- What no check sees is up to the review before the merge: [REVIEW.md](../REVIEW.md), which `/code-review` reads from `main`.
 - A scenario that fails counts as failed even if it passes when it runs again alone. Find the cause; `Re-run failed jobs` is for trouble outside uti, such as a mirror.
 - Every job has a time limit, two to three times what it usually takes. `just test-tools` checks this and the rules.
 - A push to `main` checks nothing again if the merged branch had all of `main`, except to write the caches when what they depend on changed. Otherwise it runs everything.
@@ -198,7 +200,7 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | Tests notice changes | `just mutants` ([cargo-mutants](https://mutants.rs/): `cargo install --locked cargo-mutants`) breaks `core/` and `app/src/state/` in one place after the other; a test has to fail each time. Pull requests: the changed lines; weekly: everything |
 | Published versions | weekly: the stores that the README installs from have the latest release (`tools/stores/stores.py`, with a list of those that have no uti yet) |
 | Desktop (gnome, fedora44, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:45`, GNOME also in `fedora:44`, Hyprland in Arch (each split over jobs) |
-| Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works at the first try in each environment; table in the run summary and one PR comment |
+| Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works at the first try in each environment, and, when all of them ran, unless some scenario used each operation of the app; table in the run summary and one PR comment |
 | Docs and tools lint | `just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes test-tools`: also that the docs name files, recipes, jobs and options that exist |
 | RPM build | SRPM + RPMs on each COPR Fedora release |
 | Windows lint and test | clippy, tests and PSScriptAnalyzer on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
