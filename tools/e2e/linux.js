@@ -346,7 +346,7 @@ class TrayHost {
 class PanelButton {
     _eval(js) {
         return shellEval(`(() => {
-            const button = Object.values(Main.panel.statusArea).find(b => b._utiOwnUi);
+            const button = Main.panel.statusArea['uti@noppomario.github.io'];
             ${js}
         })()`);
     }

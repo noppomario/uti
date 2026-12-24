@@ -18,7 +18,8 @@ Toggled by double Ctrl. Components:
 
 Details: [ARCHITECTURE](docs/ARCHITECTURE.md) (components, D-Bus, file locations),
 [DEVELOPMENT](docs/DEVELOPMENT.md) (setup, CI, release, packaging),
-[README](README.md) (usage, config files). Rules for one part are in `.claude/rules/`. Past decisions and their reasons: [docs/adr/](docs/adr/).
+[README](README.md) (usage, config files). Rules for one part are in
+`.claude/rules/`. Past decisions and their reasons: [docs/adr/](docs/adr/).
 
 ## Commands
 
@@ -55,4 +56,4 @@ just bump X.Y.Z  # set the release version (used by the release skill)
   the lefthook commit-msg hook. pre-commit formats staged files; pre-push runs
   `just lint-rust test`.
 - Releases: the release skill opens `release/vX.Y.Z`; merging it tags the release and
-  triggers the COPR build (`release.yml`).
+  publishes it everywhere (`release.yml`).
