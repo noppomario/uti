@@ -505,7 +505,8 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         parked: Vec::new(),
     };
     let t = tx.clone();
-    gio::AppInfoMonitor::get().connect_changed(move |_| send(&t, Msg::AppsChanged));
+    let app_monitor = gio::AppInfoMonitor::get();
+    app_monitor.connect_changed(move |_| send(&t, Msg::AppsChanged));
     model.apply_scrollbar();
     for tab in Tab::ALL {
         model.refresh(tab);
@@ -518,6 +519,8 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         send(&tx, Msg::Show);
     }
     glib::spawn_future_local(async move {
+        // Reports nothing once dropped.
+        let _app_monitor = app_monitor;
         while let Ok(msg) = rx.recv().await {
             model.update(msg);
         }
@@ -526,14 +529,20 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
 
 impl App {
     fn update(&mut self, msg: Msg) {
-        if debug_keys()
-            && !matches!(
-                msg,
-                Msg::ClipboardText(_) | Msg::ClipboardRead(_) | Msg::SearchChanged(_) | Msg::Key(_)
-            )
-        {
+        if debug_keys() {
+            let text = format!("{msg:?}");
+            // Not what was copied or typed; `Msg::Key` has a line of its own.
+            let shown = match msg {
+                Msg::Editor(EditorEvent::Save(_)) => "Editor(Save)",
+                Msg::ClipboardText(_)
+                | Msg::ClipboardRead(_)
+                | Msg::SearchChanged(_)
+                | Msg::Drop(..)
+                | Msg::Key(_) => text.split('(').next().unwrap_or_default(),
+                _ => &text,
+            };
             eprintln!(
-                "DEBUG msg={msg:?} active={} nav_focus={:?}",
+                "DEBUG msg={shown} active={} nav_focus={:?}",
                 self.ui.root.is_active(),
                 self.nav.focus()
             );
@@ -1547,6 +1556,9 @@ impl App {
         let file = gfile(path);
         match item {
             MenuItem::OpenFolder => {
+                if crate::sys::dry_open(&format!("folder of {path}")) {
+                    return;
+                }
                 gtk::FileLauncher::new(Some(&file)).open_containing_folder(
                     Some(&self.ui.root),
                     None::<&gio::Cancellable>,
@@ -1556,16 +1568,13 @@ impl App {
                         }
                     },
                 );
-                if debug_keys() {
-                    eprintln!("DEBUG open folder of {path}");
-                }
             },
             MenuItem::CopyPath => self.ui.root.clipboard().set_text(path),
             MenuItem::RemoveFromHistory => {
                 let t = self.tx.clone();
                 let done = move || send(&t, Msg::LauncherRefresh);
                 if let Err(e) = crate::sys::recent::remove(path, done) {
-                    eprintln!("Failed to remove {path} from recent files: {e}");
+                    eprintln!("Failed to remove a recent file: {e}");
                 }
             },
             _ => {},
@@ -2385,7 +2394,7 @@ impl App {
             }
         }
         if let Err(e) = gio::AppInfo::launch_default_for_uri(uri, Some(&context)) {
-            eprintln!("Failed to open {uri}: {e}");
+            eprintln!("Failed to open a file or link: {e}");
         }
     }
 
@@ -3605,6 +3614,9 @@ pub fn open_software_updates(parent: &adw::ApplicationWindow) {
 /// (xdg-foreign, used for the portal) is a Wayland protocol error that makes
 /// Mutter disconnect the app.
 fn open_uri(parent: &adw::ApplicationWindow, uri: &'static str) {
+    if crate::sys::dry_open(uri) {
+        return;
+    }
     let parent = parent.is_mapped().then_some(parent);
     gtk::UriLauncher::new(uri).launch(parent, None::<&gio::Cancellable>, move |r| {
         if let Err(e) = r {

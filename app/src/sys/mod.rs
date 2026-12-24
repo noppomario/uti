@@ -12,14 +12,18 @@ pub mod recent;
 pub mod setup;
 pub mod update;
 
-/// Logs that `target` (a file or link) is about to be opened.
+/// With `UTI_DRY_OPEN` (end-to-end checks), logs that `target` (a file or
+/// link) would be opened. Never without it: names of files are private.
 ///
 /// # Returns
 ///
-/// `true` if logging is all to do (`UTI_DRY_OPEN`, end-to-end checks).
+/// `true` if logging is all to do.
 pub fn dry_open(target: &str) -> bool {
-    eprintln!("open: {target}");
-    std::env::var_os("UTI_DRY_OPEN").is_some()
+    let dry = std::env::var_os("UTI_DRY_OPEN").is_some();
+    if dry {
+        eprintln!("open: {target}");
+    }
+    dry
 }
 
 /// `text` as a NUL-terminated UTF-16 string for Win32 calls.

@@ -11,10 +11,6 @@ Windows (portable zip), toggled by double Ctrl. Components:
 - `gnome-extension/` - "uti for GNOME": positioning, always-on-top, paste, clipboard watch,
   panel menu (D-Bus `Shell1` service)
 
-Packaging: `packaging/uti.spec` (COPR `noppomario/uti`), `app/packaging/` (desktop file,
-metainfo, icons), `packaging/windows/bundle.ps1` (Windows zips), `packaging/scoop/`,
-`packaging/aur/`, `packaging/deb/`; `release.yml` publishes all of them (DEVELOPMENT "Other channels").
-
 Details: [ARCHITECTURE](docs/ARCHITECTURE.md) (components, D-Bus, file locations),
 [DEVELOPMENT](docs/DEVELOPMENT.md) (setup, CI, release, packaging),
 [README](README.md) (usage, config files). Past decisions and their reasons: [docs/adr/](docs/adr/).
@@ -47,8 +43,8 @@ just bump X.Y.Z  # set the release version (used by the release skill)
 
 - Trunk-based: short-lived `claude/*` branches, PRs to `main`. `Merge gate` is the only
   required check.
-- Before merging a PR, run `/code-review` on it. Fix what it finds and add the test that would
-  have caught it.
+- Merge only with the `merge` skill: a review that follows [REVIEW.md](REVIEW.md), the list of what
+  no check sees, comes first.
 - Conventional Commits (`feat fix perf refactor docs test style build ci chore`), checked by
   the lefthook commit-msg hook. pre-commit formats staged files; pre-push runs
   `just lint-rust test`.

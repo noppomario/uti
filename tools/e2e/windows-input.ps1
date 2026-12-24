@@ -13,7 +13,10 @@
 # part without the taskbar.
 param([string] $Size)
 $ErrorActionPreference = "Stop"
-Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @'
+# Compiled once per version of this file: a busy runner took over 30 s.
+$library = Join-Path $env:TEMP "uti-e2e-$([IO.File]::GetLastWriteTimeUtc($PSCommandPath).Ticks).dll"
+if (-not (Test-Path $library)) {
+    Add-Type -OutputAssembly $library -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -207,6 +210,8 @@ public static class Desktop {
     }
 }
 '@
+}
+Add-Type -Path $library
 if ($Size) {
     $width, $height = $Size.Split("x")
     [Desktop]::Resize($width, $height)

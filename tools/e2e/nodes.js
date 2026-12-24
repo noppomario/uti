@@ -15,8 +15,8 @@ import {
     log,
     menuActions,
     pick as pickAt,
-    rowCenter,
     showLauncher,
+    shownRowCenter,
     sleep,
     snapshot,
     state,
@@ -30,7 +30,7 @@ const items = () => config('launcher.json').items;
 const texts = (depth = 0) => state().levels[depth]?.texts ?? [];
 
 function hover(depth, index) {
-    input.glide(...rowCenter(state(), ORIGIN, depth, index), 60);
+    input.glide(...shownRowCenter(ORIGIN, depth, index), 60);
 }
 
 /** Opens row `index` of level `depth` with a click. */
@@ -110,6 +110,21 @@ showLauncher(input, ORIGIN);
 open(0, 0);
 labels = menuAt(1, 3);
 check(labels.join() === 'open-folder,copy-path,add-to-launcher', `a listed file's menu: ${labels}`);
+pick('open-folder');
+check(waitFor(() => /open: folder of .*\/tree\/Docs\/a\.pdf\n/.test(log())), 'Open Folder opens the folder of the file');
+showLauncher(input, ORIGIN);
+open(0, 0);
+menuAt(1, 3);
+pick('copy-path');
+input.chord(Keys.Control, 'f'.codePointAt(0));
+waitFor(() => state().focus === 'Search');
+input.chord(Keys.Control, 'v'.codePointAt(0));
+const copied = () => state().query.replaceAll('\\', '/');
+check(waitFor(() => copied().endsWith('/tree/Docs/a.pdf')), `Copy Path copies it: ${copied()}`);
+input.key(Keys.Escape);
+showLauncher(input, ORIGIN);
+open(0, 0);
+menuAt(1, 3);
 pick('add-to-launcher');
 check(
     items()[0].type === 'file' && items()[0].path.endsWith('/tree/Docs/a.pdf') && items()[1].path.endsWith('/Docs'),
@@ -139,6 +154,12 @@ check(
     ['add-file', 'add-directory', 'add-url'].every(a => menuActions().includes(a)),
     `the menu offers the link kinds: ${menuActions()}`,
 );
+pick('add-file');
+check(waitFor(() => editor()?.name === 'new-file'), `Add File… opens its editor: ${editor()?.name}`);
+input.type(`${data}/tree/Docs/b.txt`);
+input.key(Keys.Enter);
+check(waitFor(() => items()[0].type === 'file' && items()[0].path.endsWith('/Docs/b.txt')), 'the file is saved');
+menuAt(0, 0);
 pick('add-directory');
 check(waitFor(() => editor()?.name === 'new-directory'), `Add Folder Link… opens its editor: ${editor()?.name}`);
 check(editor().browse !== null, 'with a file chooser button');

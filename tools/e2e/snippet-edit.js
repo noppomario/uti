@@ -68,6 +68,15 @@ check(editor().fields.value.text === 'Gamma', `with its text: ${editor().fields.
 input.type('X');
 input.key(Keys.Escape);
 check(waitFor(() => editor() === null) && values()[3] === 'Gamma', 'Esc keeps the snippet');
+input.glide(...row(1), 60);
+input.rightClick();
+waitFor(() => state().menu);
+pick('edit');
+check(waitFor(() => editor()?.name === 'edit-snippet'), 'Edit in the menu opens a snippet');
+check(editor().fields.value.text === 'Beta', `the one of the menu: ${editor().fields.value.text}`);
+input.key(Keys.Escape);
+waitFor(() => editor() === null);
+for (let i = 0; i < 10 && state().snippets.selected < 3; i++) input.key(Keys.Down);
 input.key(Keys.F2);
 waitFor(() => editor()?.name === 'edit-snippet');
 input.glide(...centerOf(ORIGIN, editor().fields.label.rect), 60);

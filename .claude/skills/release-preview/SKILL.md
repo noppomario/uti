@@ -1,16 +1,16 @@
 ---
 name: release-preview
-description: Preview changes for the next release. Triggers on "release preview", "changelog preview", "what's in next release", or wants to prepare a new version for distribution.
+description: Preview changes for the next release. Triggers on "release preview", "changelog preview", "what's in next release". To make a release, use the release skill.
 ---
 
 # Release Preview
 
-Display unreleased changes since the last version tag.
+Display unreleased changes since the last published release (a tag may have failed to publish).
 
 ## Workflow
 
-1. Get latest version tag: `git tag --sort=-version:refname | head -1`
-2. List commits since tag: `git log --oneline <tag>..HEAD --no-merges`
+1. Get its tag: `gh api repos/noppomario/uti/releases/latest --jq .tag_name`
+2. List commits since then: `git fetch origin main --tags`, `git log --oneline <tag>..origin/main --no-merges`
 3. Summarize: feature count, fix count, overall assessment
 
 ## Output Format
