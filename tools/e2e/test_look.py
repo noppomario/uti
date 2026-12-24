@@ -39,22 +39,24 @@ class Compare(unittest.TestCase):
         old = self.results(
             "old",
             {
-                "gnome/edit/menu.look.png": b"a",
-                "gnome/edit/same.look.png": b"s",
-                "gnome/edit/gone.look.png": b"g",
-                "gnome/edit/clock.png": b"1",
-                "kwin/edit/menu.look.png": b"a",
+                "gnome/look/menu.look.png": b"a",
+                "gnome/look/same.look.png": b"s",
+                "gnome/look/gone.look.png": b"g",
+                "gnome/look/clock.png": b"1",
+                "gnome/edit/other.look.png": b"1",
+                "kwin/look/menu.look.png": b"a",
             },
         )
         new = self.results(
             "new",
             {
-                "gnome/edit/menu.look.png": b"b",
-                "gnome/edit/same.look.png": b"s",
-                "gnome/edit/new.look.png": b"n",
-                "gnome/edit/clock.png": b"2",
-                "kwin/edit/menu.look.png": b"b",
-                "sway/edit/menu.look.png": b"b",
+                "gnome/look/menu.look.png": b"b",
+                "gnome/look/same.look.png": b"s",
+                "gnome/look/new.look.png": b"n",
+                "gnome/look/clock.png": b"2",
+                "gnome/edit/other.look.png": b"2",
+                "kwin/look/menu.look.png": b"b",
+                "sway/look/menu.look.png": b"b",
             },
         )
         changed, added, gone, count = look.differences(new, old)
@@ -66,8 +68,8 @@ class Compare(unittest.TestCase):
         self.assertIn("No pictures of main to compare with: sway", text)
 
     def test_the_page_has_as_much_as_fits(self):
-        old = self.results("old", {f"gnome/s/{i}.look.png": b"a" for i in range(3)})
-        new = self.results("new", {f"gnome/s/{i}.look.png": b"b" for i in range(3)})
+        old = self.results("old", {f"gnome/look/{i}.look.png": b"a" for i in range(3)})
+        new = self.results("new", {f"gnome/look/{i}.look.png": b"b" for i in range(3)})
         changed, *_ = look.differences(new, old)
         self.assertEqual(look.page(changed, new, old).count("<section>"), 3)
         limit = look.MAX_BYTES

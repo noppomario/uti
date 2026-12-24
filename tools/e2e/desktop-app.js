@@ -12,6 +12,8 @@ app.connect('activate', () => {
     LayerShell.init_for_window(window);
     LayerShell.set_namespace(window, 'desktop');
     LayerShell.set_layer(window, LayerShell.Layer.BACKGROUND);
+    // As Plasma's does: a click on it takes the keyboard.
+    LayerShell.set_keyboard_mode(window, LayerShell.KeyboardMode.ON_DEMAND);
     for (const edge of ['LEFT', 'TOP', 'RIGHT', 'BOTTOM']) LayerShell.set_anchor(window, LayerShell.Edge[edge], true);
     window.present();
 });

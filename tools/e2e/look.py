@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Finds the pictures of uti (*.look.png, `snapshot` in lib.js) that look
-different from the ones of main. They show the same each time, so any other
-byte is a change; whether it is meant is for the review to say.
+"""Finds the pictures of look.js that look different from the ones of main. They
+show the same each time, so any other byte is a change; whether it is meant is
+for the review to say. Pictures of other scenarios are left out: there the
+pointer moves, and a row or button is still lit, or not yet.
 
 Usage: look.py fetch DIR ENVIRONMENT..
   the results of the last commits of main (HEAD^1 and before), as
@@ -16,6 +17,7 @@ import html
 import json
 import subprocess
 import sys
+import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -23,6 +25,7 @@ from pathlib import Path
 COMMITS = 30
 # Of the page, pictures included.
 MAX_BYTES = 12_000_000
+PICTURES = "look/*.look.png"
 
 HEAD = """<!DOCTYPE html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -65,8 +68,10 @@ def sources(environments, tried, runs, artifacts):
 
 
 def fetch(folder, environments):
+    spec = tomllib.loads(Path(__file__).with_name("spec.toml").read_text(encoding="utf-8"))
+    environments = [name for name in environments if name in spec["where"]["look"]]
     log = subprocess.run(
-        ["git", "log", "--first-parent", f"-{COMMITS}", "--format=%H %P", "HEAD^2"],
+        ["git", "log", "--first-parent", f"-{COMMITS}", "--format=%H %P", "HEAD^1"],
         check=True,
         capture_output=True,
         text=True,
@@ -85,7 +90,7 @@ def fetch(folder, environments):
         parts = folder / f"{environment}.parts"
         gh("run", "download", str(run), "-p", f"results-{environment}-*", "-D", str(parts))
         # One artifact is unpacked as it is, several into a folder each.
-        for picture in parts.glob("**/*.look.png"):
+        for picture in parts.glob(f"**/{PICTURES}"):
             place = folder / environment / picture.parent.name
             place.mkdir(parents=True, exist_ok=True)
             picture.rename(place / picture.name)
@@ -98,7 +103,7 @@ def fetch(folder, environments):
 def pictures(folder):
     """{environment: {name: path}}"""
     found = {}
-    for path in sorted(folder.glob("*/*/*.look.png")):
+    for path in sorted(folder.glob(f"*/{PICTURES}")):
         found.setdefault(path.parts[-3], {})[path.name.removesuffix(".look.png")] = path
     return found
 

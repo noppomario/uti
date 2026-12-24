@@ -118,9 +118,9 @@ tree), `kwin`, `sway` or `hyprland` (needs a DRM device).
 `tools/e2e/setup.sh DESKTOP` lists the packages and installs them in a container. `E2E_BIN` checks
 an installed `uti`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending
 its signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses another
-`theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`): the same bytes each time,
-so `tools/e2e/look.py` can list on a pull request what looks different from main. `look.js` takes such
-pictures in every size, color and language. Results, logs and screenshots land in `target/e2e/` (KWin: uti alone, its virtual
+`theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`). `look.js` takes such
+pictures in every size, color and language, the same bytes each time, so `tools/e2e/look.py` can list on
+a pull request what looks different from main. Results, logs and screenshots land in `target/e2e/` (KWin: uti alone, its virtual
 output renders nothing without a GPU).
 
 `debug-key` skips GTK's key handling, so check these by hand after UI changes, in every

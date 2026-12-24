@@ -3088,10 +3088,12 @@ made the next pull request wait for runners.
   changed lines on pull requests and everywhere weekly.
 - A new operation without a scenario fails: the app logs its messages, and
   `summary.py` compares them with the enums in the source.
-- Scenarios save pictures of uti alone, the same bytes each time. `look.py`
+- `look.js` saves pictures of uti alone, the same bytes each time. `look.py`
   lists those that differ from main in the comment on the pull request. It does
   not fail: whether a change is meant, only a review can say. No pictures in
-  the repository, which would change with every font of the distributions.
+  the repository, which would change with every font of the distributions. Those
+  of other scenarios are not compared: 11 of 233 differed between two runs of
+  the same code, by a row or button lit or not yet; of `look.js` 0 of 160.
 - The JavaScript is type-checked (`just lint-js`) as it is: no build step, and
   the extension stays the file that users get. The first run found a function
   of the checks that had never worked.

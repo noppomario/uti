@@ -445,8 +445,8 @@ export function centerOf(origin, [x, y, w, h]) {
 
 /**
  * Saves uti alone, the popup with its open levels or (`settings`) the Settings
- * window, to <name>.look.png, once nothing moves in it. look.py compares these
- * with the ones of main: what they show has to be the same each time.
+ * window, to <name>.look.png, once nothing moves in it. look.py compares those
+ * of look.js with the ones of main: they have to show the same each time.
  */
 export function snapshot(name, settings = false) {
     const last = `${work}/last.png`;
