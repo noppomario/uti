@@ -13,9 +13,6 @@ NestedInstallerFiles:
 ArchiveBinariesDependOnPath: true
 Commands:
 - uti
-Dependencies:
-  PackageDependencies:
-  - PackageIdentifier: Microsoft.VCRedist.2015+.x64
 Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/noppomario/uti/releases/download/v@VERSION@/uti-@VERSION@-windows-x64.zip
