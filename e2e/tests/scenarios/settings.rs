@@ -68,7 +68,8 @@ fn settings() {
         input.key(Key::Right);
         uti.check("the arrow keys change tabs", || uti.on_tab("snippets"));
         input.type_text("gam");
-        uti.expect("typing searches", ["Gamma"], || uti.state().snippets.texts);
+        uti.expect("typing arrives", "gam", || uti.state().query);
+        uti.expect("and searches", ["Gamma"], || uti.state().snippets.texts);
         uti.screenshot(&format!("settings-size-{id}"));
         input.key(Key::Escape);
         uti.expect("Escape shows all again", 4, || uti.state().snippets.texts.len());

@@ -324,6 +324,8 @@ struct App {
     palette_category: usize,
     /// Next token of a drag from another app leaving a list.
     drag_token: u64,
+    /// How many drags of uti's rows have begun.
+    drags: Rc<Cell<u32>>,
     /// Open the palette once the popup is shown (from Settings).
     palette_pending: bool,
     /// Levels closed during a drag, unparented once it ends (the dragged
@@ -502,6 +504,7 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         settings: None,
         drag: None,
         drag_token: 0,
+        drags: Rc::default(),
         palette: None,
         editor: None,
         palette_category: 0,
@@ -911,9 +914,12 @@ impl App {
                 }
                 self.show_drop(None);
                 // In case the source row is gone and never reports the end.
-                let t = self.tx.clone();
+                // Another drag may have begun by then.
+                let (t, drag, drags) = (self.tx.clone(), self.drags.get(), self.drags.clone());
                 glib::timeout_add_local_once(std::time::Duration::from_millis(500), move || {
-                    send(&t, Msg::DragEnd)
+                    if drags.get() == drag {
+                        send(&t, Msg::DragEnd);
+                    }
                 });
                 None
             },
@@ -1257,7 +1263,9 @@ impl App {
 
     /// Shows or hides the search bar for `theme.size`.
     fn sync_search_bar(&self) {
-        let has_query = self.tabs.get(&self.nav.tab()).is_some_and(|d| !d.query.is_empty());
+        // The entry tells of what is typed only after a moment.
+        let has_query = !self.ui.search.text().is_empty()
+            || self.tabs.get(&self.nav.tab()).is_some_and(|d| !d.query.is_empty());
         let show = self.size().show_search(self.nav.focus() == Focus::Search, has_query);
         if self.ui.search_bar.is_search_mode() != show {
             self.ui.search_bar.set_search_mode(show);
@@ -1659,6 +1667,7 @@ impl App {
 
     /// A row drag started: remember what it carries.
     fn drag_begin(&mut self, list: DropList, index: usize) {
+        self.drags.set(self.drags.get() + 1);
         let payload = match list {
             DropList::Launcher(d) => self
                 .level_entries(d)

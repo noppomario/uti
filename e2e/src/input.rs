@@ -58,6 +58,8 @@ impl Input {
     pub fn nudge(&self) {
         let at = self.at();
         self.motion([at[0] + 1.0, at[1]]);
+        // Windows makes one motion of two at once: none, as they end here.
+        sleep(10);
         self.motion(at);
     }
 

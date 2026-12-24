@@ -481,6 +481,11 @@ impl Uti {
         self.input.glide(from);
         self.input.button(true);
         self.input.glide([from[0] + 20.0, from[1] + 12.0]);
+        // Not for long: some rows cannot be dragged.
+        poll(STAYS, || {
+            self.input.nudge();
+            self.state().drag
+        });
     }
 
     pub fn end_drag(&self) {
@@ -497,7 +502,12 @@ impl Uti {
     /// Lets go of what is dragged. Windows drops it only if uti took it at the
     /// motion before, and uti answers a motion too late for that very one.
     pub(crate) fn release(&self) {
-        self.input.nudge();
+        let motions = || self.log().matches("msg=DragMotion").count();
+        let before = motions();
+        poll(STAYS, || {
+            self.input.nudge();
+            motions() > before + 1
+        });
         self.input.button(false);
     }
 
