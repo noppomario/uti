@@ -146,11 +146,18 @@ class Workflows(unittest.TestCase):
                 writers.add(job)
         self.assertEqual(writers, jobs.jobs(jobs.CACHES) - jobs.ALWAYS - {"results", "release"})
 
+    def test_rust_is_there_before_its_cache(self):
+        for job, text in job_texts("ci.yml").items():
+            if "outputs.images)" in text and "rust-cache@" in text:
+                self.assertLess(text.find("tools/ci/setup.sh"), text.index("rust-cache@"), job)
+                self.assertIn("tools/ci/setup.sh", text, job)
+
     def test_every_job_has_a_time_limit(self):
         for workflow in WORKFLOWS.glob("*.yml"):
             for job, text in job_texts(workflow.name).items():
                 # A called workflow has the limits of its own jobs.
-                self.assertRegex(text, r"(?m)^    (timeout-minutes: \d+|uses: \./.*)$", f"{workflow.name}: {job}")
+                limit = r"(?m)^    (timeout-minutes: (\d+|\$\{\{ .* \|\| \d+ \}\}.*)|uses: \./.*)$"
+                self.assertRegex(text, limit, f"{workflow.name}: {job}")
 
     def test_a_release_is_built_as_rehearsed(self):
         ci, release = job_texts("ci.yml"), job_texts("release.yml")

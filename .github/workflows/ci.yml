@@ -143,7 +143,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.desktops) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 40 || 20 }} # three times each
     container:
       # Hyprland is not in Fedora; Arch has the version Omarchy uses.
       image: ${{ fromJSON(needs.changes.outputs.images)[matrix.image] }}
@@ -592,6 +592,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: tools/ci/setup.sh arch
       # The settings of [profile.release] take minutes and matter to users only:
       # tried in the pull request of a release and weekly.
       # A new date would compile SQLite again.
