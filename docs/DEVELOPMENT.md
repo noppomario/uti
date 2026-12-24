@@ -185,7 +185,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 `ci.yml` runs the `just` recipes. A green `Merge gate` is meant to be enough to merge (ADR-056):
 
 - `Select jobs` picks the jobs by changed files from the rules in `tools/ci/jobs.py`; docs-only PRs run lint only. A file without a rule gets every job. The gate compares the jobs that were needed with those that passed, so a job skipped by mistake closes it.
-- What no check sees is up to the review before the merge: [REVIEW.md](../REVIEW.md), which `/code-review` reads from `main`.
+- What no check sees is up to the review before the merge: [REVIEW.md](../REVIEW.md), in the `merge` skill.
 - A scenario that fails counts as failed even if it passes when it runs again alone. Find the cause; `Re-run failed jobs` is for trouble outside uti, such as a mirror.
 - Every job has a time limit, two to three times what it usually takes. `just test-tools` checks this and the rules.
 - A push to `main` checks nothing again if the merged branch had all of `main`, except to write the caches when what they depend on changed. Otherwise it runs everything.

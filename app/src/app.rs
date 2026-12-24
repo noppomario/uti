@@ -1574,7 +1574,7 @@ impl App {
                 let t = self.tx.clone();
                 let done = move || send(&t, Msg::LauncherRefresh);
                 if let Err(e) = crate::sys::recent::remove(path, done) {
-                    eprintln!("Failed to remove {path} from recent files: {e}");
+                    eprintln!("Failed to remove a recent file: {e}");
                 }
             },
             _ => {},
@@ -2394,7 +2394,7 @@ impl App {
             }
         }
         if let Err(e) = gio::AppInfo::launch_default_for_uri(uri, Some(&context)) {
-            eprintln!("Failed to open {uri}: {e}");
+            eprintln!("Failed to open a file or link: {e}");
         }
     }
 

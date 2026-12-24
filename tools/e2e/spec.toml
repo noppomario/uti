@@ -20,7 +20,7 @@ windows = "Windows"
 
 [unchecked.windows]
 "apps-power.category" = "does not exist: the Start menu has no categories"
-"apps-power.installed" = "not offered: uti reads the Start menu only when it starts"
+"apps-power.installed" = "not offered: Windows does not tell uti what the Start menu gets"
 "external.app" = "does not exist: Windows has no desktop files"
 "palette.panels" = "does not exist: GNOME Settings"
 "open.daemon-restart" = "does not exist: uti detects double Ctrl itself"
