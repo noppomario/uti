@@ -1,0 +1,32 @@
+#!/bin/bash
+# Stands in for Ubuntu's add-apt-repository, which asks Launchpad for the key of
+# the PPA: writes the same file with the key of the test repository.
+set -euo pipefail
+
+remove=
+ppa=
+for arg in "$@"; do
+    case "$arg" in
+        -y | --yes) ;;
+        -r | --remove) remove=1 ;;
+        *) ppa=$arg ;;
+    esac
+done
+[ "$(id -u)" = 0 ] || { echo "Error: must run as root" >&2; exit 1; }
+[ "$ppa" = ppa:noppomario/uti ] || { echo "Error: unknown PPA $ppa" >&2; exit 1; }
+# shellcheck source=/dev/null
+series=$(. /etc/os-release && echo "$VERSION_CODENAME")
+file=/etc/apt/sources.list.d/noppomario-ubuntu-uti-$series.sources
+if [ -n "$remove" ]; then
+    rm "$file"
+else
+    cat > "$file" << SOURCES
+Types: deb
+URIs: https://ppa.launchpadcontent.net/noppomario/uti/ubuntu/
+Suites: $series
+Components: main
+Signed-By:
+$(sed 's/^$/./; s/^/ /' /usr/share/uti-ppa.asc)
+SOURCES
+fi
+apt-get update

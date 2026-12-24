@@ -309,10 +309,19 @@ jobs:
       # those of a release are tried in its own pull request.
       - name: Compile faster than for a release
         if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/')
-        run: printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 >> "$GITHUB_ENV"
+        run: |
+          printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 >> "$GITHUB_ENV"
+          # Fedora's flags would win over these.
+          printf '%s\n' '%build_rustflags %{nil}' '%debug_package %{nil}' >> ~/.rpmmacros
       - name: Build RPMs
         run: rpmbuild --rebuild dist/*.src.rpm --define "_rpmdir $PWD/dist"
       - run: ls -l dist/*/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-fedora${{ matrix.fedora }}
+          path: dist/*/*.rpm
+          if-no-files-found: error
+          compression-level: 0
 
   # The same builds as in release.yml.
   deb:
@@ -377,26 +386,37 @@ jobs:
             target/e2e/*/*.log
           if-no-files-found: ignore
 
-  # install.sh and `uti --setup` for a new user, up to a running uti-daemon.
-  first-setup:
-    name: Installation (ubuntu)
+  # The commands of README.md for a new user, as they stand there: install.sh,
+  # the installation by hand and the removal, with the packages of this run.
+  install-fedora:
+    name: Installation (Fedora)
+    needs: [changes, package]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'install-fedora')
+    uses: ./.github/workflows/install.yml
+    with:
+      system: fedora
+      image: registry.fedoraproject.org/fedora:44
+      artifact: packages-fedora44
+
+  install-ubuntu:
+    name: Installation (Ubuntu)
     needs: [changes, deb]
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'first-setup')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Download the packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run download ${{ github.run_id }} -n release-deb -D dist
-      - run: sudo modprobe uinput
-      - run: tools/e2e/first-setup.sh dist
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'install-ubuntu')
+    uses: ./.github/workflows/install.yml
+    with:
+      system: ubuntu
+      image: ubuntu:26.04
+      artifact: release-deb
+
+  install-arch:
+    name: Installation (Arch)
+    needs: [changes, arch]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'install-arch')
+    uses: ./.github/workflows/install.yml
+    with:
+      system: arch
+      image: archlinux:base-devel
+      artifact: packages-arch
 
   windows-test:
     name: Windows lint and test
@@ -493,7 +513,7 @@ jobs:
           if-no-files-found: ignore
 
   # Arch Linux: builds the packages without network, as the Open Build Service
-  # does, and installs them with install.sh.
+  # does.
   arch:
     name: Arch packages
     needs: changes
@@ -515,7 +535,12 @@ jobs:
         if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/')
         run: printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 >> "$GITHUB_ENV"
       - run: packaging/obs/publish.sh HEAD --check dist
-      - run: tools/e2e/install-arch.sh dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-arch
+          path: dist/*.pkg.tar.*
+          if-no-files-found: error
+          compression-level: 0
 
   # winget: installs the latest release from packaging/winget on Windows.
   winget:
@@ -539,7 +564,7 @@ jobs:
   # was skipped although it is needed closes the gate.
   ci:
     name: Merge gate
-    needs: [changes, rust, desktop, results, deny, lint, extension, package, deb, ubuntu-desktop, first-setup, windows-test, windows, windows-desktop, release, arch, winget]
+    needs: [changes, rust, desktop, results, deny, lint, extension, package, deb, ubuntu-desktop, install-fedora, install-ubuntu, install-arch, windows-test, windows, windows-desktop, release, arch, winget]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

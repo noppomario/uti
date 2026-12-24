@@ -376,31 +376,42 @@ Run `uti --setup`, then log out and back in: GNOME Shell only finds new extensio
 
 ## 🗑️ Uninstallation
 
+On Linux, first disable the daemon (removing its package cannot do that for you), then remove the
+packages and their repository.
+
+Fedora:
+
 ```bash
 systemctl --user disable --now uti-daemon.service
-sudo dnf remove uti uti-daemon gnome-shell-extension-uti  # Ubuntu: apt remove; Arch: pacman -R
+sudo dnf remove uti uti-daemon gnome-shell-extension-uti
+sudo dnf copr remove noppomario/uti
 ```
 
-Package removal cannot disable a per-user service, so disable it first.
-
-On Windows, turn off Settings > Start at login, quit uti, then run
-`winget uninstall noppomario.uti` or `scoop uninstall uti`, or delete the `uti` folder.
-`%APPDATA%\uti` has the settings, if the zip was not the portable one.
-
-To remove the repository (optional):
+Ubuntu:
 
 ```bash
-sudo dnf copr remove noppomario/uti                 # Fedora
-sudo add-apt-repository --remove ppa:noppomario/uti  # Ubuntu
+systemctl --user disable --now uti-daemon.service
+sudo apt remove uti uti-daemon gnome-shell-extension-uti
+sudo add-apt-repository --remove ppa:noppomario/uti
 ```
 
-On Arch Linux, delete the section `[home_noppomario_uti_Arch]` from `/etc/pacman.conf`.
+Omarchy and Arch Linux:
 
-To remove yourself from the input group (optional):
+```bash
+systemctl --user disable --now uti-daemon.service
+sudo pacman -Rs uti uti-daemon  # add gnome-shell-extension-uti on GNOME
+sudo sed -i '/^\[home_noppomario_uti_Arch\]$/,/^Server/d' /etc/pacman.conf
+```
+
+To leave the input group too:
 
 ```bash
 sudo gpasswd -d $USER input
 ```
+
+On Windows, turn off Settings > Start at login, quit uti, then run
+`winget uninstall noppomario.uti` or `scoop uninstall uti`, or delete the `uti` folder.
+`%APPDATA%\uti` has the settings, if the zip was not the portable one.
 
 ## ⚠️ Known Limitations
 

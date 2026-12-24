@@ -1,0 +1,6 @@
+{
+  "results_url": "https://download.copr.fedorainfracloud.org/results",
+  "repos": { "fedora-@RELEASE@": { "arch": { "x86_64": { "opts": {} } } } },
+  "directories": { "uti": {} },
+  "dependencies": []
+}
