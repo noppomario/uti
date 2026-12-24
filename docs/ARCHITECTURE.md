@@ -12,7 +12,7 @@ flowchart LR
     DAEMON -->|Daemon1.Triggered| APP[uti]
     APP -->|Shell1 methods| EXT[uti for GNOME]
     EXT -->|ActivateAction| APP
-    EXT -->|position / above / paste| WIN[Window]
+    EXT -->|position / above| WIN[Window]
     APP --> WIN
 
     style KB fill:#e0e0e0,stroke:#666
@@ -33,7 +33,7 @@ The app owns state; the daemon and the extension are services it calls.
 **KDE Plasma 6.5+ and other layer-shell compositors**: gtk4-layer-shell and
 data control give the popup, clipboard watch and tray icon without an extension.
 
-**Optional**: "uti for GNOME" extension enables the panel menu, cursor positioning, always-on-top, hiding from dash / Alt+Tab, and paste on **GNOME/Wayland**. Without it, window appears at screen center and pin button only disables auto-hide.
+**Optional**: "uti for GNOME" extension enables the panel menu, cursor positioning, always-on-top, and hiding from dash / Alt+Tab on **GNOME/Wayland**. Without it, window appears at screen center and pin button only disables auto-hide.
 
 ---
 
@@ -41,14 +41,14 @@ data control give the popup, clipboard watch and tray icon without an extension.
 
 ### uti-daemon
 
-Rust daemon that monitors keyboards and mice, detects double Ctrl press and left
-double clicks, and provides virtual keyboard for auto-paste functionality.
+Rust daemon that monitors keyboards and mice and detects double Ctrl presses, left
+double clicks and right clicks while left is held.
 
 | Property | Value |
 | -------- | ----- |
 | Language | Rust |
 | Input | evdev (`/dev/input/event*`, hotplug via inotify) |
-| Output | `Daemon1` signals, uinput (`/dev/uinput`: keyboard, mouse mirrors) |
+| Output | `Daemon1` signals, uinput (`/dev/uinput`: mouse mirrors) |
 | Permissions | `input` group membership |
 | Service | `uti-daemon.service` (systemd user) |
 
@@ -109,11 +109,10 @@ GNOME Shell extension that provides:
 2. **Cursor positioning** - Moves the main window to the pointer on its first frame
 3. **Always-on-top** - `Meta.Window.make_above()` (Mutter ignores app-level requests on Wayland)
 4. **Hide from dash / Alt+Tab** - `Meta.Window.hide_from_window_list()`
-5. **Paste** - Clutter virtual keyboard after focus leaves uti
-6. **Clipboard watch** - `Meta.Selection` owner changes, emitted as `ClipboardChanged`
-7. **Shell clicks** - presses on the desktop background or panel (which do not move focus), emitted as `ShellPressed` while the main window is shown
-8. **Desktop hit test** - `PointerOnDesktop`: whether the pointer is over the background or a desktop-type window
-9. **Background press blocking** - `SetBlockBackgroundPress`: stops left presses on the background (GNOME's long-press menu) until the app leaves the bus
+5. **Clipboard watch** - `Meta.Selection` owner changes, emitted as `ClipboardChanged`
+6. **Shell clicks** - presses on the desktop background or panel (which do not move focus), emitted as `ShellPressed` while the main window is shown
+7. **Desktop hit test** - `PointerOnDesktop`: whether the pointer is over the background or a desktop-type window
+8. **Background press blocking** - `SetBlockBackgroundPress`: stops left presses on the background (GNOME's long-press menu) until the app leaves the bus
 
 | Property | Value |
 | -------- | ----- |
@@ -198,8 +197,8 @@ hidden window and its message loop:
 | Autostart | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value `uti` |
 | Power | `LockWorkStation`, `SetSuspendState`, `ExitWindowsEx`, `shutdown.exe` (no confirmation) |
 
-The launcher lists GIO's registered Windows apps. Paste is not simulated (as
-on Linux, choosing an item copies it). The zip is built from gvsbuild's GTK by
+The launcher lists GIO's registered Windows apps. As on Linux, choosing an
+item copies it, and the user pastes. The zip is built from gvsbuild's GTK by
 `packaging/windows/bundle.ps1`; Adwaita's icons ship as one GResource file
 (`sys/icons`), since every extra file slows unpacking under security software.
 The UI font is Noto Sans JP (else Yu Gothic UI) at 10.5 pt: Pango on Windows
@@ -216,15 +215,14 @@ holds file handlers instead.
 
 | Owner | Bus name | Object path | Interface | Members |
 | ----- | -------- | ----------- | --------- | ------- |
-| uti-daemon | `io.github.noppomario.uti.Daemon` | `/io/github/noppomario/uti/Daemon` | `io.github.noppomario.uti.Daemon1` | signals `Triggered()`, `DoubleClicked()`, `LeftRightClicked()`, methods `Paste(b plain, b submit)`, `SetMouseGrab(b)` |
+| uti-daemon | `io.github.noppomario.uti.Daemon` | `/io/github/noppomario/uti/Daemon` | `io.github.noppomario.uti.Daemon1` | signals `Triggered()`, `DoubleClicked()`, `LeftRightClicked()`, method `SetMouseGrab(b)` |
 | uti | `io.github.noppomario.uti` | `/io/github/noppomario/uti` | `org.freedesktop.Application` | `ActivateAction(s, av, a{sv})`: `toggle`, `show`, `hide`, `settings`, `check-updates`, `quit` |
 | uti (layer shell, KWin) | `io.github.noppomario.uti` | `/io/github/noppomario/uti/KWin` | `io.github.noppomario.uti.KWinScript1` | `Report(s "x y desktop")`, called by uti's KWin script |
 | uti (layer shell) | `io.github.noppomario.uti` | `/StatusNotifierItem`, `/MenuBar` | `org.kde.StatusNotifierItem`, `com.canonical.dbusmenu` | tray icon and its menu |
-| GNOME Extension | `io.github.noppomario.uti.Shell` | `/io/github/noppomario/uti/Shell` | `io.github.noppomario.uti.Shell1` | `PositionAtPointer(b activate)`, `SetAbove(b)`, `Paste(b plain, b submit)`, `PointerOnDesktop() -> b`, `SetBlockBackgroundPress(b)`, signals `ClipboardChanged(s)`, `ShellPressed()` |
+| GNOME Extension | `io.github.noppomario.uti.Shell` | `/io/github/noppomario/uti/Shell` | `io.github.noppomario.uti.Shell1` | `PositionAtPointer(b activate)`, `SetAbove(b)`, `PointerOnDesktop() -> b`, `SetBlockBackgroundPress(b)`, signals `ClipboardChanged(s)`, `ShellPressed()` |
 
 All `Daemon1` and `Shell1` methods reject callers that do not own
-`io.github.noppomario.uti` (`AccessDenied`). Nothing in the app calls `Paste`
-since the Prompt tab was removed.
+`io.github.noppomario.uti` (`AccessDenied`).
 
 The popup hides on outside clicks unless pinned: clicks on app windows arrive
 as focus loss, clicks on the Shell itself as `ShellPressed` (ADR-035).
@@ -243,7 +241,7 @@ tab, everything else the Clipboard tab.
 | ---- | ------- |
 | `/usr/bin/uti` | Main application |
 | `/usr/bin/uti-daemon` | Keyboard daemon |
-| `/usr/lib/udev/rules.d/99-uti-uinput.rules` | uinput access for auto-paste |
+| `/usr/lib/udev/rules.d/99-uti-uinput.rules` | uinput access for the mouse mirrors |
 | `/usr/lib/systemd/user/uti-daemon.service` | Daemon service (enabled per user) |
 | `~/.config/uti/config.json` | User configuration |
 | `~/.config/uti/launcher.json` | Launcher commands |

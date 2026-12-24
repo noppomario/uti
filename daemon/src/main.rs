@@ -5,11 +5,9 @@
 //! `io.github.noppomario.uti.Daemon1.Triggered` and `DoubleClicked`. While
 //! the app enables it (`SetMouseGrab`), mice are grabbed and mirrored through
 //! uinput so a left-held + right click (`LeftRightClicked`) opens no menu.
-//! Also offers `Daemon1.Paste` as a uinput fallback for the GNOME extension's
-//! paste; only the owner of the app's bus name may call it.
+//! Only the owner of the app's bus name may call it.
 
 mod mouse;
-mod uinput;
 
 use std::collections::HashSet;
 use std::io;
@@ -24,7 +22,6 @@ use inotify::{Inotify, WatchMask};
 use log::{debug, error, info, warn};
 use mouse::{ChordFilter, VIRTUAL_MOUSE_NAME};
 use tokio::sync::{mpsc, watch};
-use uinput::{VirtualKeyboard, VIRTUAL_KEYBOARD_NAME};
 use uti_core::click::DoubleClickDetector;
 use uti_core::detector::{DoubleTapDetector, KeyEvent};
 use zbus::message::Header;
@@ -84,9 +81,9 @@ struct DeviceKind {
 
 impl DeviceKind {
     /// Real keyboards (`KEY_A`) and pointers (`BTN_LEFT`), excluding uti's
-    /// own virtual devices.
+    /// own virtual mouse.
     fn of(name: Option<&str>, has_key_a: bool, has_btn_left: bool) -> Self {
-        let own = matches!(name, Some(VIRTUAL_KEYBOARD_NAME | VIRTUAL_MOUSE_NAME));
+        let own = name == Some(VIRTUAL_MOUSE_NAME);
         Self {
             keyboard: has_key_a && !own,
             pointer: has_btn_left && !own,
@@ -310,32 +307,11 @@ async fn check_caller(method: &str, header: &Header<'_>, conn: &Connection) -> f
 
 /// `io.github.noppomario.uti.Daemon1`
 struct Daemon1 {
-    keyboard: Arc<Mutex<Option<VirtualKeyboard>>>,
     grab: Arc<watch::Sender<bool>>,
 }
 
 #[zbus::interface(name = "io.github.noppomario.uti.Daemon1")]
 impl Daemon1 {
-    /// Simulates a paste in the focused window (uinput fallback).
-    async fn paste(
-        &self,
-        plain: bool,
-        submit: bool,
-        #[zbus(header)] header: Header<'_>,
-        #[zbus(connection)] conn: &Connection,
-    ) -> fdo::Result<()> {
-        check_caller("Paste", &header, conn).await?;
-
-        let keyboard = Arc::clone(&self.keyboard);
-        tokio::task::spawn_blocking(move || match keyboard.lock().unwrap().as_mut() {
-            Some(kb) => kb.paste(plain, submit).map_err(|e| e.to_string()),
-            None => Err("virtual keyboard unavailable".into()),
-        })
-        .await
-        .map_err(|e| fdo::Error::Failed(e.to_string()))?
-        .map_err(fdo::Error::Failed)
-    }
-
     /// Grabs mice (or releases them) for left-held + right click detection.
     /// Released again when the app leaves the bus.
     async fn set_mouse_grab(
@@ -409,14 +385,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     info!("uti-daemon starting");
 
-    let keyboard = match VirtualKeyboard::new() {
-        Ok(kb) => Some(kb),
-        Err(e) => {
-            warn!("virtual keyboard unavailable, Paste disabled: {e}");
-            None
-        },
-    };
-
     let (grab_tx, grab_rx) = watch::channel(false);
     let grab_tx = Arc::new(grab_tx);
     let conn = zbus::connection::Builder::session()
@@ -424,7 +392,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .serve_at(
             OBJECT_PATH,
             Daemon1 {
-                keyboard: Arc::new(Mutex::new(keyboard)),
                 grab: Arc::clone(&grab_tx),
             },
         )
@@ -504,7 +471,6 @@ mod tests {
 
     #[test]
     fn own_virtual_devices_are_not_monitored() {
-        assert!(!DeviceKind::of(Some(VIRTUAL_KEYBOARD_NAME), true, false).is_monitored());
         assert!(!DeviceKind::of(Some(VIRTUAL_MOUSE_NAME), false, true).is_monitored());
         assert!(DeviceKind::of(Some("Topre REALFORCE 112JP"), true, false).keyboard);
     }

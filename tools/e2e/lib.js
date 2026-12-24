@@ -7,7 +7,7 @@ import {Ctrl, Keys} from './keys.js';
 const os = await import(globalThis.process?.platform === 'win32' ? './windows.js' : './linux.js');
 
 export {Ctrl, Keys};
-export const {action, autostart, createTray, exists, inPath, readFile, remove, running, runUti, setDark, sleep, strangerCan, switcher, writeFile} = os;
+export const {action, autostart, createTray, enableExtension, exists, inPath, readFile, remove, running, runUti, setDark, showTrayIcon, sleep, strangerCan, switcher, writeFile} = os;
 
 const BTN_LEFT = 0x110;
 const BTN_RIGHT = 0x111;
@@ -146,11 +146,7 @@ export class Input {
     }
 }
 
-/**
- * What the app shows (`debug-state`).
- *
- * @returns {import('../types/state.d.ts').State}
- */
+/** What the app shows (`debug-state`). */
 export function state() {
     const path = `${work}/state.json`;
     remove(path);

@@ -20,23 +20,6 @@ updates:
           - "minor"
           - "patch"
 
-  # Types only: nothing of it is shipped.
-  - package-ecosystem: "npm"
-    directory: "/tools/types"
-    schedule:
-      interval: "monthly"
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-    commit-message:
-      prefix: "chore(deps)"
-    groups:
-      types:
-        patterns:
-          - "*"
-
   - package-ecosystem: "github-actions"
     directories:
       - "/"

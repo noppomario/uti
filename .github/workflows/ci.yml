@@ -309,7 +309,7 @@ jobs:
         with:
           version: 2026.11.8
           install_args: aqua:casey/just aqua:rvben/rumdl aqua:rhysd/actionlint aqua:koalaman/shellcheck aqua:astral-sh/ruff aqua:biomejs/biome
-      - run: just lint-md lint-ext lint-js lint-gha lint-sh lint-tools lint-notes test-tools
+      - run: just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes test-tools
 
   # Builds the SRPM from this commit with the script COPR uses (COPR itself
   # builds the latest tag), then the RPMs offline with Fedora's rust, so spec

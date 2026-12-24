@@ -29,7 +29,7 @@ Architecture: any
 Depends: ${misc:Depends}, ${shlibs:Depends}, uti (= ${binary:Version}), systemd
 Description: uti keyboard daemon for double Ctrl detection
  Monitors keyboards via evdev and notifies uti over D-Bus on double Ctrl.
- Also provides the virtual keyboard used for auto-paste. Requires membership
+ Also reports the mouse triggers. Requires membership
  in the input group.
 
 Package: gnome-shell-extension-uti

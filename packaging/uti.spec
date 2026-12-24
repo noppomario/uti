@@ -45,7 +45,7 @@ Requires:       %{name}%{?_isa} = %{version}-%{release}
 
 %description -n uti-daemon
 Monitors keyboards via evdev and notifies uti over D-Bus on double Ctrl.
-Also provides the virtual keyboard used for auto-paste. Requires membership
+Also reports the mouse triggers. Requires membership
 in the input group.
 
 %package -n gnome-shell-extension-uti

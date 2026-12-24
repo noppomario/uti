@@ -6,7 +6,9 @@
   "linter": {
     "rules": {
       "preset": "recommended",
-      "complexity": { "useSimpleNumberKeys": "off" }
+      "complexity": { "useSimpleNumberKeys": "off" },
+      "correctness": { "noUndeclaredVariables": "error" }
     }
-  }
+  },
+  "javascript": { "globals": ["ARGV", "printerr"] }
 }

@@ -14,7 +14,7 @@ It runs inside GNOME Shell: an exception, a leak or a blocking call hits the use
 - Never log what was copied or typed, and do not announce what a password manager copied.
 - The app and the extension are updated separately, and a running Shell keeps the old one until the next
   login: a changed method has to work with the other side as it was.
-- `just lint-js` checks names and arguments against the types of the newest GNOME Shell only. An older
-  one in `metadata.json` may not have them: `just e2e` and the gate run each version.
-- For a new GNOME: `shell-version`, `@girs/gnome-shell` in `tools/types`, and the Fedora releases of the
+- Nothing checks the names of GNOME Shell's functions before they run: a scenario has to run each new
+  line, `disable()` included. The gate runs each version of `metadata.json`.
+- For a new GNOME: `shell-version` and the Fedora releases of the
   desktops in `tools/ci/jobs.py`.
