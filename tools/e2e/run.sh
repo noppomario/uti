@@ -37,7 +37,9 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   scenarios=("$@")
   if [[ ${#scenarios[@]} -eq 0 ]]; then
     names="$(python3 "$here/summary.py" --scenarios "$desktop" "${E2E_SHARD:-1/1}")"
-    mapfile -t scenarios < <(sed "s|.*|$here/&.js|" <<<"$names")
+    mapfile -t scenarios <<<"$names"
+    scenarios=("${scenarios[@]/#/$here/}")
+    scenarios=("${scenarios[@]/%/.js}")
   fi
   rm -rf "$work"
   mkdir -p "$work"
