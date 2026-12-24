@@ -36,7 +36,8 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   [[ -n "${E2E_BIN:-}" ]] || cargo build -p uti --locked
   scenarios=("$@")
   if [[ ${#scenarios[@]} -eq 0 ]]; then
-    mapfile -t scenarios < <(python3 "$here/summary.py" --scenarios "$desktop" "${E2E_SHARD:-1/1}" | sed "s|.*|$here/&.js|")
+    names="$(python3 "$here/summary.py" --scenarios "$desktop" "${E2E_SHARD:-1/1}")"
+    mapfile -t scenarios < <(sed "s|.*|$here/&.js|" <<<"$names")
   fi
   rm -rf "$work"
   mkdir -p "$work"
