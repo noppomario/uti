@@ -144,6 +144,10 @@ export function windowOrigin(state) {
 /** No service there works for uti. */
 export const strangerCan = () => [];
 
+/** Only GNOME has extensions. */
+export const enableExtension = () => {};
+export const showTrayIcon = () => {};
+
 /** Titles of the windows Alt+Tab offers: not told here. */
 export const switcher = () => null;
 

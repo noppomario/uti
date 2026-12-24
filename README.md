@@ -38,7 +38,7 @@
 ## 📋 System Requirements
 
 - **OS**: Linux with libadwaita 1.9+ (Fedora 44+, Ubuntu 26.04+, Omarchy / Arch Linux)
-- **systemd**: runs the service that detects double Ctrl and pastes. Distributions without it
+- **systemd**: runs the service that detects double Ctrl. Distributions without it
   (Alpine, Artix, Void, ...) are not supported
 - **Desktop**: GNOME 50 or 51 on Wayland (recommended), KDE Plasma 6.5+, Hyprland
   (Omarchy) and Sway on Wayland; other Wayland/X11 environments (limited)
@@ -441,15 +441,15 @@ When you install uti, the following changes are made to your system:
 | **Config** | `~/.config/uti/` | User configuration, snippets, launcher config |
 | **Data** | `~/.local/share/uti/` | Clipboard history |
 | **Input group** | `/etc/group` | Your user is added to the `input` group |
-| **udev rule** | `/usr/lib/udev/rules.d/99-uti-uinput.rules` | Enables uinput access for auto-paste |
+| **udev rule** | `/usr/lib/udev/rules.d/99-uti-uinput.rules` | Enables uinput access for the right-click trigger |
 | **uti for GNOME** | `/usr/share/gnome-shell/extensions/uti@noppomario.github.io/` | GNOME Shell extension, system-wide (`gnome-shell-extension-uti` package) |
 | **Repository** | `/etc/yum.repos.d/`, `/etc/apt/sources.list.d/` or `/etc/pacman.conf` | COPR, PPA or Open Build Service, for updates |
 
 ### About the Input Group
 
-The daemon needs to read keyboard events from `/dev/input/*` devices and write to `/dev/uinput` for auto-paste. This requires membership in the **input group**. `uti --setup` adds your user to this group.
+The daemon needs to read keyboard events from `/dev/input/*` devices and write to `/dev/uinput` for the trigger "Right-Click While Holding Left to Show". This requires membership in the **input group**. `uti --setup` adds your user to this group.
 
-**Security note**: Members of the input group can read all input devices (keyboard, mouse) and create virtual input devices. This is necessary for double-Ctrl detection and auto-paste to work.
+**Security note**: Members of the input group can read all input devices (keyboard, mouse) and create virtual input devices. This is necessary for double-Ctrl detection and the mouse triggers to work.
 
 ## 👨‍💻 Development
 

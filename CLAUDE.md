@@ -8,11 +8,11 @@ Toggled by double Ctrl. Components:
   desktop integration in `app/src/desktop/` (`gnome.rs`, `wayland/`, `windows/`), OS services in
   `app/src/sys/<service>/{linux,windows}.rs`
 - `core/` - `uti-core`: double Ctrl / double click / virtual-key logic shared by app and daemon
-- `daemon/` - `uti-daemon`: evdev double-Ctrl detection, uinput paste (needs `input` group)
-- `gnome-extension/` - "uti for GNOME": positioning, always-on-top, paste, clipboard watch,
+- `daemon/` - `uti-daemon`: evdev double-Ctrl and mouse triggers (needs `input` group)
+- `gnome-extension/` - "uti for GNOME": positioning, always-on-top, clipboard watch,
   panel menu (D-Bus `Shell1` service)
 - `tools/` - what the merge gate runs: `ci/` (which jobs, containers), `e2e/` (uti used like a person
-  would, on every desktop; `spec.toml` lists what works), `readme/`, `stores/`, `types/`
+  would, on every desktop; `spec.toml` lists what works), `readme/`, `stores/`
 - `packaging/` - COPR, PPA, Arch (OBS), winget, Scoop, zip; `install.sh` picks the repository
 - `docs/` - see below; screenshots of the README in `docs/assets/`
 
@@ -38,6 +38,9 @@ just bump X.Y.Z  # set the release version (used by the release skill)
 
 ## Rules
 
+- No new dependency without the user's explicit yes: a language, runtime, library, tool, action or
+  package that only CI installs. Ask first, with the reason and the way without it. Prefer what is
+  already here, and remove what is no longer needed. Tools are pinned in `mise.toml`.
 - English only in code, comments, docs and commit messages. Terminal output ASCII only.
 - No personal information in commits or files.
 - TDD: write the failing test first. UI logic goes in `app/src/state/` (no GTK types), with unit

@@ -99,6 +99,9 @@ class MutterBackend {
             .deepUnpack();
         this.session = session;
         this._rd('Start');
+        // The Shell has no keyboard until the first key, which is then lost: Shift.
+        this.keys([0xffe1]);
+        sleep(300);
         // Relative motion only (no screencast stream): park in the
         // bottom-right corner (top-left is GNOME's hot corner). Motion that
         // would leave the monitor is dropped, so halve the step down to one
@@ -238,7 +241,6 @@ export function strangerCan() {
     if (env('E2E_DAEMON')) calls.push([DAEMON, 'SetMouseGrab', new GLib.Variant('(b)', [false])]);
     if (DESKTOP === 'gnome')
         calls.push(
-            [shell, 'Paste', new GLib.Variant('(bb)', [false, false])],
             [shell, 'SetAbove', new GLib.Variant('(b)', [false])],
         );
     return calls
@@ -252,6 +254,18 @@ export function strangerCan() {
             }
         })
         .map(([, method]) => method);
+}
+
+/** Turns uti for GNOME off or on. */
+export function enableExtension(on) {
+    shellEval(`(Main.extensionManager.${on ? 'enable' : 'disable'}Extension('uti@noppomario.github.io'), true)`);
+    sleep(1000);
+}
+
+/** Sets its setting for the icon in the panel. */
+export function showTrayIcon(on) {
+    shellEval(`Main.extensionManager.lookup('uti@noppomario.github.io').stateObj.getSettings().set_boolean('enable-tray-icon', ${on})`);
+    sleep(500);
 }
 
 /** Titles of the windows Alt+Tab offers, where the compositor tells (GNOME); else null. */

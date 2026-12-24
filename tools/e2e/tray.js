@@ -6,10 +6,14 @@ import {
     check,
     createTray,
     DESKTOP,
+    enableExtension,
     feature,
     finish,
+    history,
     Input,
+    Keys,
     running,
+    showTrayIcon,
     sleep,
     startTextApp,
     state,
@@ -32,6 +36,20 @@ input.type('typed');
 input.moveTo(...POINTER);
 const tray = createTray(input);
 check(tray.icon(), 'the icon is in the panel');
+if (DESKTOP === 'gnome') {
+    showTrayIcon(false);
+    check(!tray.icon(), 'the setting of the extension removes it');
+    showTrayIcon(true);
+    check(tray.icon(), 'and brings it back');
+    // As for an update, or a lock screen that turns extensions off.
+    enableExtension(false);
+    check(!tray.icon(), 'the extension leaves nothing in the panel');
+    enableExtension(true);
+    check(tray.icon(), 'turned on again, it is back');
+    input.chord(Keys.Control, 'a'.codePointAt(0));
+    input.chord(Keys.Control, 'c'.codePointAt(0));
+    check(waitFor(() => history().includes('typed')), 'and records copies');
+}
 
 feature('toggle');
 tray.click();

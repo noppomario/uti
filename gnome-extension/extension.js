@@ -3,7 +3,7 @@
  *
  * Shell-side services for the uti app (GNOME 50):
  * 1. `io.github.noppomario.uti.Shell1` D-Bus service: window positioning,
- *    always-on-top, paste via virtual keyboard, clipboard change signal,
+ *    always-on-top, clipboard change signal,
  *    whether the pointer is over the desktop, blocking left presses on the
  *    background (for the app's left-held + right click trigger).
  *    Only the current owner of the app bus name may call it.
@@ -39,11 +39,6 @@ const PASSWORD_HINT_MIME = 'x-kde-passwordManagerHint';
  * without the request the popup opens elsewhere, without the keyboard.
  */
 const PENDING_POSITION_TIMEOUT_MS = 30000;
-/** How long Paste waits for focus to leave uti before giving up. */
-const PASTE_FOCUS_TIMEOUT_MS = 1000;
-/** Delay between the paste shortcut and Return when submitting. */
-const SUBMIT_DELAY_MS = 50;
-
 const SHELL_IFACE_XML = `
 <node>
   <interface name="io.github.noppomario.uti.Shell1">
@@ -52,10 +47,6 @@ const SHELL_IFACE_XML = `
     </method>
     <method name="SetAbove">
       <arg type="b" name="above" direction="in"/>
-    </method>
-    <method name="Paste">
-      <arg type="b" name="plain" direction="in"/>
-      <arg type="b" name="submit" direction="in"/>
     </method>
     <method name="SetBlockBackgroundPress">
       <arg type="b" name="block" direction="in"/>
@@ -153,7 +144,6 @@ function isPointerOnDesktop() {
     if (Main.overview.visible) return false;
     const [x, y] = global.get_pointer();
     const actor = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, y);
-    /** @type {Clutter.Actor | null} */
     let a = actor;
     for (; a; a = a.get_parent()) {
         if (isBackground(a)) return true;
@@ -234,12 +224,9 @@ class ShellService {
     constructor() {
         this._impl = null;
         this._ownerId = 0;
-        this._keyboard = null;
         this._pending = null;
         this._pendingTimeoutId = 0;
         this._watchedActors = new Set();
-        this._focusWait = null;
-        this._submitTimeoutId = 0;
         this._clipboardText = null;
         this._clipboardChange = 0;
         this._pressFilterId = 0;
@@ -300,11 +287,6 @@ class ShellService {
                 this._blockBackgroundPress = false;
             }
         );
-
-        this._keyboard = global.stage.context
-            .get_backend()
-            .get_default_seat()
-            .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     }
 
     disable() {
@@ -319,19 +301,12 @@ class ShellService {
         this._watchedActors.clear();
 
         this._clearPending();
-        this._cancelFocusWait();
-        if (this._submitTimeoutId) {
-            GLib.source_remove(this._submitTimeoutId);
-            this._submitTimeoutId = 0;
-        }
-
         if (this._ownerId) {
             Gio.bus_unown_name(this._ownerId);
             this._ownerId = 0;
         }
         this._impl?.unexport();
         this._impl = null;
-        this._keyboard = null;
         this._clipboardText = null;
     }
 
@@ -360,13 +335,6 @@ class ShellService {
                 else win.unmake_above();
             }
             invocation.return_value(null);
-        });
-    }
-
-    PasteAsync([plain, submit], invocation) {
-        this._checkCaller(invocation, () => {
-            invocation.return_value(null);
-            this._whenFocusLeavesUti(() => this._sendPaste(plain, submit));
         });
     }
 
@@ -402,12 +370,9 @@ class ShellService {
             -1,
             null,
             (_conn, res) => {
-                /** @type {string | null} */
                 let owner = null;
                 try {
-                    [owner] = /** @type {[string]} */ (
-                        Gio.DBus.session.call_finish(res).deepUnpack()
-                    );
+                    [owner] = Gio.DBus.session.call_finish(res).deepUnpack();
                 } catch {
                     // App not running: nobody is allowed.
                 }
@@ -491,67 +456,6 @@ class ShellService {
         if (activate) win.activate(global.get_current_time());
     }
 
-    // --- Paste ---
-
-    _whenFocusLeavesUti(callback) {
-        this._cancelFocusWait();
-        const focusIsUti = () => {
-            const focus = global.display.focus_window;
-            return focus !== null && isUtiWindow(focus);
-        };
-        if (!focusIsUti()) {
-            callback();
-            return;
-        }
-
-        const timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PASTE_FOCUS_TIMEOUT_MS, () => {
-            if (this._focusWait) this._focusWait.timeoutId = 0;
-            this._cancelFocusWait();
-            console.warn('[uti] Focus did not leave uti; paste aborted');
-            return GLib.SOURCE_REMOVE;
-        });
-        const signalId = global.display.connect('notify::focus-window', () => {
-            if (focusIsUti()) return;
-            this._cancelFocusWait();
-            callback();
-        });
-        this._focusWait = { timeoutId, signalId };
-    }
-
-    _cancelFocusWait() {
-        if (!this._focusWait) return;
-        const { timeoutId, signalId } = this._focusWait;
-        if (timeoutId) GLib.source_remove(timeoutId);
-        global.display.disconnect(signalId);
-        this._focusWait = null;
-    }
-
-    _sendPaste(plain, submit) {
-        if (!this._keyboard) return;
-        const keys = plain
-            ? [Clutter.KEY_Control_L, Clutter.KEY_Shift_L, Clutter.KEY_v]
-            : [Clutter.KEY_Control_L, Clutter.KEY_v];
-        this._tapKeys(keys);
-        if (!submit) return;
-
-        if (this._submitTimeoutId) GLib.source_remove(this._submitTimeoutId);
-        this._submitTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SUBMIT_DELAY_MS, () => {
-            this._submitTimeoutId = 0;
-            this._tapKeys([Clutter.KEY_Return]);
-            return GLib.SOURCE_REMOVE;
-        });
-    }
-
-    /** Press `keyvals` in order, then release them in reverse order. */
-    _tapKeys(keyvals) {
-        if (!this._keyboard) return;
-        let time = GLib.get_monotonic_time();
-        for (const keyval of keyvals)
-            this._keyboard.notify_keyval(time++, keyval, Clutter.KeyState.PRESSED);
-        for (const keyval of [...keyvals].reverse())
-            this._keyboard.notify_keyval(time++, keyval, Clutter.KeyState.RELEASED);
-    }
-
     // --- Clipboard ---
 
     /**
@@ -596,22 +500,18 @@ const UtiIndicator = GObject.registerClass(
             );
 
             this._addAction('Show/Hide', () => activateAppAction('toggle'));
-            this._addItem(new PopupMenu.PopupSeparatorMenuItem());
+            this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
             this._addAction('Settings', () => activateAppAction('settings'));
             this._addAction('Check for Updates', () => activateAppAction('check-updates'));
             this._addAction('GitHub', () => this._openGitHub());
-            this._addItem(new PopupMenu.PopupSeparatorMenuItem());
+            this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
             this._addAction('Quit', () => activateAppAction('quit'));
         }
 
         _addAction(label, callback) {
             const item = new PopupMenu.PopupMenuItem(label);
             item.connect('activate', callback);
-            this._addItem(item);
-        }
-
-        _addItem(item) {
-            /** @type {PopupMenu.PopupMenu} */ (this.menu).addMenuItem(item);
+            this.menu.addMenuItem(item);
         }
 
         _openGitHub() {

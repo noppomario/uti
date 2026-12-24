@@ -3094,9 +3094,9 @@ made the next pull request wait for runners.
   the repository, which would change with every font of the distributions. Those
   of other scenarios are not compared: 11 of 233 differed between two runs of
   the same code, by a row or button lit or not yet; of `look.js` 0 of 160.
-- The JavaScript is type-checked (`just lint-js`) as it is: no build step, and
-  the extension stays the file that users get. The first run found a function
-  of the checks that had never worked.
+- The JavaScript is not type-checked: that took Node and 67 packages. Biome
+  reports names that are not defined, and the scenarios run the lines of the
+  extension, `disable()` included, in each supported GNOME Shell.
 - `REVIEW.md` lists what stays with the review: whether sentences in the docs
   are true, the look, and whether expectations are right. The `merge` skill
   runs it in the session that merges. Not in CI: a public repository would
