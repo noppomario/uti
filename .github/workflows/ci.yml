@@ -388,6 +388,7 @@ jobs:
       version: ${{ needs.changes.outputs.version }}
       image: ${{ fromJSON(needs.changes.outputs.images).deb }}
       fast: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
+      scenarios: true
 
   # The source packages of the PPA. release.yml signs and sends them.
   ppa:
@@ -445,6 +446,9 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb
           uti --version
+          gh run download ${{ github.run_id }} -n e2e-ubuntu -D dist
+          chmod +x dist/scenarios
+          echo "E2E_TEST=$PWD/dist/scenarios" >> "$GITHUB_ENV"
       - name: Run the scenarios
         run: tools/e2e/run.sh
         env:
@@ -533,6 +537,7 @@ jobs:
     with:
       version: ${{ needs.changes.outputs.version }}
       fast: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
+      scenarios: true
 
   # What release.yml checks before it publishes, with the files of this change.
   release:

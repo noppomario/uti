@@ -1,6 +1,6 @@
 //! D-Bus, input and pictures through the compositor under test.
 
-use crate::{env, press, run, sleep, Backend, Desktop, Key, Point, Uti};
+use crate::{env, press, run, sleep, wait_for, Backend, Desktop, Key, Point, Uti};
 use evdev::uinput::VirtualDevice;
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode};
 use gio::glib::variant::{ObjectPath, ToVariant, Variant};
@@ -19,6 +19,8 @@ use wayland_protocols_wlr::virtual_pointer::v1::client::zwlr_virtual_pointer_v1:
 
 const APP: &str = "io.github.noppomario.uti";
 const DAEMON: &str = "io.github.noppomario.uti.Daemon";
+const KEYBOARD: &str = "uti e2e keyboard";
+const MOUSE: &str = "uti e2e mouse";
 const REMOTE: &str = "org.gnome.Mutter.RemoteDesktop";
 
 /// The one connection: a session of Mutter and the name of the daemon end with it.
@@ -152,7 +154,13 @@ pub struct Background(Option<Child>);
 
 impl Background {
     pub fn show(uti: &Uti) -> Self {
-        Self((uti.desktop == Desktop::Kwin).then(|| uti.spawn("desktop-app", &[])))
+        Self((uti.desktop == Desktop::Kwin).then(|| {
+            let app = uti.spawn("desktop-app", &[]);
+            let log = format!("{}/desktop-app.log", env("E2E_WORK"));
+            wait_for(|| std::fs::read_to_string(&log).is_ok_and(|text| text.contains("shown")));
+            sleep(200);
+            app
+        }))
     }
 }
 
@@ -177,14 +185,19 @@ impl Devices {
         }
         // The daemon takes devices with an A key for keyboards.
         let keyboard = Self::create(
-            "uti e2e keyboard",
+            KEYBOARD,
             &[KeyCode::KEY_A, KeyCode::KEY_LEFTCTRL, KeyCode::KEY_RIGHTCTRL],
             &[],
         );
         let axes = [RelativeAxisCode::REL_X, RelativeAxisCode::REL_Y];
-        let mouse = Self::create("uti e2e mouse", &[KeyCode::BTN_LEFT, KeyCode::BTN_RIGHT], &axes);
+        let mouse = Self::create(MOUSE, &[KeyCode::BTN_LEFT, KeyCode::BTN_RIGHT], &axes);
         // The daemon opens new devices as they appear.
-        sleep(1500);
+        let log = format!("{}/daemon.log", env("E2E_WORK"));
+        let opened = |name| {
+            std::fs::read_to_string(&log)
+                .is_ok_and(|text| text.contains(&format!("[{name}] monitoring")))
+        };
+        assert!(wait_for(|| opened(KEYBOARD) && opened(MOUSE)), "uti-daemon opens the devices");
         Self(Some(RefCell::new([keyboard, mouse])))
     }
 

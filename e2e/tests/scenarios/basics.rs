@@ -1,7 +1,7 @@
 //! What uti is for, against another app and through the real desktop
 //! integration.
 
-use uti_e2e::{sleep, wait_for, Desktop, Key, Point, Triggers, Uti};
+use uti_e2e::{Desktop, Key, Point, Triggers, Uti};
 
 const POINTER: Point = [300.0, 120.0];
 /// On the text app, far from the popup.
@@ -14,87 +14,75 @@ fn basics() {
     let input = &uti.input;
 
     uti.feature("start");
-    uti.check(uti.answers(), "app answers debug-state");
+    uti.check("app answers debug-state", || uti.answers());
     let triggers = Triggers::new();
-    let strangers = uti.stranger_can();
-    uti.check(strangers.is_empty(), &format!("its helpers answer to uti only: {strangers:?}"));
+    uti.expect("its helpers answer to uti only", Vec::<&str>::new(), || uti.stranger_can());
     let other = uti.start_text_app();
-    uti.check(other.has(""), "the other app is shown");
-    sleep(1000);
+    uti.check("the other app is shown", || other.shown());
     input.move_to(OUTSIDE);
     input.type_text("first");
-    uti.check(other.has("first"), &format!("typing reaches the other app: {:?}", other.text()));
+    uti.expect("typing reaches the other app", "first", || other.text());
 
     // Copies are recorded while uti is hidden.
     uti.feature("record");
-    input.ctrl('a');
-    input.ctrl('c');
-    uti.check(
-        wait_for(5000, || uti.history().contains(&"first".into())),
-        "a copy in the other app is recorded",
-    );
-    input.ctrl('a');
+    let copy = || {
+        input.ctrl('a');
+        input.ctrl('c');
+    };
+    copy();
+    uti.expect("a copy in the other app is recorded", ["first"], || uti.history());
     input.type_text("second");
-    input.ctrl('a');
-    input.ctrl('c');
-    uti.check(wait_for(5000, || uti.history().contains(&"second".into())), "and the next one");
+    uti.expect("typed over it", "second", || other.text());
+    copy();
+    uti.expect("and the next one", ["second", "first"], || uti.history());
 
     uti.feature("open");
     let open = || {
         input.move_to(POINTER);
         triggers.double_ctrl();
-        let shown = uti.shown();
-        sleep(800);
-        shown
+        uti.shown()
     };
-    uti.check(open(), "double Ctrl shows the popup");
+    uti.check("double Ctrl shows the popup", open);
     uti.screenshot("basics-clipboard");
     if uti.at_pointer() {
-        let origin = uti.origin(POINTER);
-        uti.check(origin == POINTER, &format!("at the pointer: {origin:?}"));
+        uti.expect("at the pointer", POINTER, || uti.origin(POINTER));
     }
-    if let Some(titles) = uti.switcher() {
-        uti.check(titles == ["text app"], &format!("Alt+Tab does not offer it: {titles:?}"));
+    if uti.switcher().is_some() {
+        uti.expect("Alt+Tab does not offer it", Some(vec!["text app".into()]), || uti.switcher());
     }
 
     uti.feature("pick-key");
     let paste = || {
-        sleep(400);
         input.move_to(OUTSIDE);
+        uti.check("the other app has the keyboard back", || other.active());
         input.ctrl('a');
         input.ctrl('v');
     };
     input.key(Key::Down);
     input.key(Key::Enter);
-    uti.check(uti.hidden(), "Enter picks and hides");
+    uti.check("Enter picks and hides", || !uti.visible());
     paste();
-    uti.check(
-        other.has("first"),
-        &format!("the pick is pasted in the other app: {:?}", other.text()),
-    );
+    uti.expect("the pick is pasted in the other app", "first", || other.text());
 
     uti.feature("pick-click");
-    uti.check(open(), "it shows again");
+    uti.check("it shows again", open);
     input.key(Key::Right);
-    uti.check(uti.on_tab("snippets"), "Right goes to Snippets");
+    uti.check("Right goes to Snippets", || uti.on_tab("snippets"));
     uti.screenshot("basics-snippets");
     uti.click_row(POINTER, uti.state().snippets.rows[1]);
-    uti.check(uti.hidden(), "a click picks and hides");
+    uti.check("a click picks and hides", || !uti.visible());
     paste();
-    uti.check(other.has("Beta"), &format!("the snippet is pasted: {:?}", other.text()));
+    uti.expect("the snippet is pasted", "Beta", || other.text());
 
     uti.feature("hide");
-    uti.check(open(), "shown");
+    uti.check("shown", open);
     input.glide(OUTSIDE);
-    sleep(500);
-    uti.check(uti.visible(), "the pointer can leave it");
+    uti.stays("the pointer can leave it", || uti.visible());
     input.click();
-    uti.check(uti.hidden(), "a click on another app hides it");
-    sleep(300);
-    uti.check(open(), "shown");
+    uti.check("a click on another app hides it", || !uti.visible());
+    uti.check("shown", open);
     triggers.double_ctrl();
-    uti.check(uti.hidden(), "double Ctrl hides it");
-    sleep(300);
+    uti.check("double Ctrl hides it", || !uti.visible());
 
     uti.feature("apps");
     let open_launcher = || {
@@ -103,35 +91,25 @@ fn basics() {
         input.key(Key::Right);
         uti.on_tab("launcher")
     };
-    uti.check(open_launcher(), "Right goes to Launcher");
-    let lists = |level, text: &str| wait_for(5000, || uti.entries(level).iter().any(|t| t == text));
+    uti.check("Right goes to Launcher", open_launcher);
+    let lists = |level, text: &str| uti.entries(level).iter().any(|t| t == text);
     uti.click_entry(POINTER, 0, "Applications");
     if uti.desktop == Desktop::Windows {
         // The Start menu has no categories: all apps by name.
-        uti.check(
-            lists(1, "E2E Editor"),
-            &format!("Applications has the test app: {:?}", uti.entries(1)),
-        );
+        uti.check("Applications has the test app", || lists(1, "E2E Editor"));
     } else {
-        uti.check(
-            lists(1, "Programming"),
-            &format!("Applications has the test app's: {:?}", uti.entries(1)),
-        );
+        uti.check("Applications has the test app's", || lists(1, "Programming"));
         uti.click_entry(POINTER, 1, "Programming");
-        uti.check(lists(2, "E2E Editor"), "and the app in it");
+        uti.check("and the app in it", || lists(2, "E2E Editor"));
     }
-    sleep(400);
+    uti.settle();
     uti.screenshot("basics-apps");
 
     uti.feature("type-to-search");
-    triggers.double_ctrl();
-    uti.hidden();
+    uti.hide();
     open_launcher();
     input.type_text("e2e edito");
-    uti.check(
-        wait_for(2000, || uti.entries(0) == ["E2E Editor"]),
-        &format!("typing searches: {:?}", uti.entries(0)),
-    );
+    uti.expect("typing searches", ["E2E Editor"], || uti.entries(0));
     uti.screenshot("basics-search");
     uti.finish();
 }

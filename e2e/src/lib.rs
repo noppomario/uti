@@ -8,6 +8,7 @@ mod os;
 
 use serde::Deserialize;
 use std::cell::{Cell, RefCell};
+use std::fmt::Debug;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
@@ -67,18 +68,22 @@ pub struct Settings {
     pub active: bool,
 }
 
-/// Waits `ms` milliseconds.
-pub fn sleep(ms: u64) {
+/// How long something may take, on a busy machine.
+const PATIENCE: Duration = Duration::from_secs(5);
+/// How long to look whether something does happen that should not.
+const STAYS: Duration = Duration::from_millis(500);
+
+fn sleep(ms: u64) {
     thread::sleep(Duration::from_millis(ms));
 }
 
-/// Waits up to `ms` until `done`.
-pub fn wait_for(ms: u64, done: impl FnMut() -> bool) -> bool {
-    poll(ms, 100, done)
+/// Waits until `done`; false when that takes too long.
+pub fn wait_for(done: impl FnMut() -> bool) -> bool {
+    poll(PATIENCE, done)
 }
 
-fn poll(ms: u64, every: u64, mut done: impl FnMut() -> bool) -> bool {
-    let end = Instant::now() + Duration::from_millis(ms);
+fn poll(time: Duration, mut done: impl FnMut() -> bool) -> bool {
+    let end = Instant::now() + time;
     loop {
         if done() {
             return true;
@@ -86,7 +91,7 @@ fn poll(ms: u64, every: u64, mut done: impl FnMut() -> bool) -> bool {
         if Instant::now() >= end {
             return false;
         }
-        sleep(every);
+        sleep(10);
     }
 }
 
@@ -147,8 +152,33 @@ impl Uti {
         self.feature.replace(format!("{}.{id}", self.scenario));
     }
 
-    /// Writes down whether `ok`; the scenario goes on.
-    pub fn check(&self, ok: bool, what: &str) {
+    /// Waits until `done`, and writes down whether that came; the scenario goes on.
+    pub fn check(&self, what: &str, done: impl FnMut() -> bool) {
+        self.result(wait_for(done), what);
+    }
+
+    /// Waits until `actual` gives `expected`, else writes down what it gives.
+    pub fn expect<A: Debug + PartialEq<E>, E: Debug>(
+        &self,
+        what: &str,
+        expected: E,
+        mut actual: impl FnMut() -> A,
+    ) {
+        let ok = wait_for(|| actual() == expected);
+        let but = if ok {
+            String::new()
+        } else {
+            format!(": {:?}, not {expected:?}", actual())
+        };
+        self.result(ok, &format!("{what}{but}"));
+    }
+
+    /// Checks that `fine` stays true for a while: what should not happen does not.
+    pub fn stays(&self, what: &str, mut fine: impl FnMut() -> bool) {
+        self.result(!poll(STAYS, || !fine()), what);
+    }
+
+    fn result(&self, ok: bool, what: &str) {
         let line =
             format!("{} [{}] {what}\n", if ok { "ok  " } else { "FAIL" }, self.feature.borrow());
         let results = fs::OpenOptions::new().create(true).append(true).open(env("E2E_RESULTS"));
@@ -181,25 +211,42 @@ impl Uti {
 
     /// Waits until uti answers.
     pub fn answers(&self) -> bool {
-        wait_for(15000, || self.ask().is_some())
+        poll(3 * PATIENCE, || self.ask().is_some())
     }
 
-    fn ask(&self) -> Option<State> {
+    /// What uti answers to `debug-state`.
+    fn ask(&self) -> Option<String> {
         let path = self.work.join("state.json");
         let _ = fs::remove_file(&path);
         os::try_action("debug-state", path.to_str()?)?;
-        let mut state = None;
-        poll(2000, 5, || {
-            state =
-                fs::read_to_string(&path).ok().and_then(|text| serde_json::from_str(&text).ok());
-            state.is_some()
-        });
-        state
+        let mut state = String::new();
+        // It may be there and not yet written.
+        poll(PATIENCE, || {
+            fs::read_to_string(&path).is_ok_and(|text| {
+                state = text;
+                state.ends_with('}')
+            })
+        })
+        .then_some(state)
     }
 
     /// What uti shows now.
     pub fn state(&self) -> State {
-        self.ask().expect("uti answers debug-state")
+        let answer = self.ask().expect("uti answers debug-state");
+        serde_json::from_str(&answer).unwrap_or_else(|e| panic!("{e}: {answer}"))
+    }
+
+    /// Waits until nothing moves in uti: rows are where they stay.
+    pub fn settle(&self) {
+        let mut last = None;
+        let mut same = 0;
+        wait_for(|| {
+            let now = self.ask();
+            same = if now == last { same + 1 } else { 0 };
+            last = now;
+            sleep(20);
+            same == 4
+        });
     }
 
     pub fn visible(&self) -> bool {
@@ -209,20 +256,28 @@ impl Uti {
     /// Waits until the popup is there with the keyboard: what is typed before
     /// goes to the other app.
     pub fn shown(&self) -> bool {
-        wait_for(5000, || {
+        let shown = wait_for(|| {
             let state = self.state();
             state.visible && state.focused
-        })
+        });
+        self.settle();
+        shown
     }
 
     pub fn hidden(&self) -> bool {
-        wait_for(3000, || !self.visible())
+        wait_for(|| !self.visible())
+    }
+
+    /// Hides the popup.
+    pub fn hide(&self) {
+        self.action("hide", "");
+        self.hidden();
     }
 
     /// Waits for `tab`, and until its page has slid in.
     pub fn on_tab(&self, tab: &str) -> bool {
-        let there = wait_for(5000, || self.state().tab == tab);
-        sleep(500);
+        let there = wait_for(|| self.state().tab == tab);
+        self.settle();
         there
     }
 
@@ -289,16 +344,20 @@ impl Uti {
     /// only meanwhile.
     pub fn set(&self, title: &str, value: &str) -> bool {
         self.action("settings", "");
-        wait_for(5000, || self.state().settings.is_some_and(|s| s.active));
+        wait_for(|| self.state().settings.is_some_and(|s| s.active));
         self.action("debug-setting", &format!("{title}={value}"));
-        sleep(300);
-        let log = fs::read(env("E2E_LOG")).unwrap_or_default();
         let done =
-            String::from_utf8_lossy(&log).contains(&format!("DEBUG setting {title}={value}: true"));
+            wait_for(|| self.log().contains(&format!("DEBUG setting {title}={value}: true")));
         self.action("debug-key", "close-settings");
-        wait_for(5000, || self.state().settings.is_none());
-        sleep(1500);
+        wait_for(|| self.state().settings.is_none());
+        // Until it has faded out.
+        sleep(400);
         done
+    }
+
+    /// What uti printed so far.
+    pub fn log(&self) -> String {
+        String::from_utf8_lossy(&fs::read(env("E2E_LOG")).unwrap_or_default()).into_owned()
     }
 
     /// Titles of the windows that Alt+Tab offers, where the desktop tells.
@@ -318,9 +377,7 @@ impl Uti {
 
     /// Bares the desktop's background until it is dropped.
     pub fn show_background(&self) -> os::Background {
-        let background = os::Background::show(self);
-        sleep(2000);
-        background
+        os::Background::show(self)
     }
 
     /// Starts another app, with one text area that has the keyboard.
@@ -354,15 +411,33 @@ pub struct TextApp {
 }
 
 impl TextApp {
-    /// What its text area has.
-    pub fn text(&self) -> Option<String> {
+    fn read(&self) -> Option<TextAppState> {
         serde_json::from_str(&fs::read_to_string(&self.out).ok()?).ok()
     }
 
-    /// Waits until its text area has `text`.
-    pub fn has(&self, text: &str) -> bool {
-        wait_for(5000, || self.text().as_deref() == Some(text))
+    /// What its text area has.
+    pub fn text(&self) -> String {
+        self.read().map(|s| s.text).unwrap_or_default()
     }
+
+    /// Waits until it covers the screen, with the keyboard.
+    pub fn shown(&self) -> bool {
+        let shown = wait_for(|| self.active());
+        // Until GNOME has let it grow to its size.
+        sleep(300);
+        shown
+    }
+
+    /// Whether it has the keyboard.
+    pub fn active(&self) -> bool {
+        self.read().is_some_and(|s| s.active)
+    }
+}
+
+#[derive(Deserialize)]
+struct TextAppState {
+    text: String,
+    active: bool,
 }
 
 impl Drop for TextApp {
@@ -412,7 +487,6 @@ impl Input {
     /// Jumps to a place in one motion.
     pub fn move_to(&self, to: Point) {
         self.motion(to);
-        sleep(30);
     }
 
     /// Moves to a place in a straight line.
@@ -421,26 +495,24 @@ impl Input {
         for step in 1..=10 {
             let part = f64::from(step) / 10.0;
             self.motion([0, 1].map(|i| from[i] + (to[i] - from[i]) * part));
-            sleep(15);
+            sleep(10);
         }
-        sleep(30);
     }
 
     pub fn click(&self) {
         self.backend.button(BTN_LEFT, true);
         self.backend.button(BTN_LEFT, false);
-        sleep(100);
     }
 
     pub fn key(&self, key: Key) {
         self.backend.chord(false, key);
-        sleep(120);
+        sleep(10);
     }
 
     /// Presses the key of `letter` with Ctrl.
     pub fn ctrl(&self, letter: char) {
         self.backend.chord(true, Key::Char(letter));
-        sleep(120);
+        sleep(10);
     }
 
     pub fn type_text(&self, text: &str) {
@@ -482,7 +554,6 @@ impl Triggers {
                 sleep(50);
             }
         }
-        sleep(100);
     }
 }
 

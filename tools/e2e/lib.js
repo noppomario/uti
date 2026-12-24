@@ -256,7 +256,7 @@ export function startTextApp() {
         text: () => {
             let text = null;
             waitFor(() => {
-                text = JSON.parse(readFile(out));
+                text = JSON.parse(readFile(out)).text;
                 return true;
             }, 200, 20);
             return text;

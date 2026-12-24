@@ -1,7 +1,7 @@
 //! The optional mouse triggers: they open the Launcher tab, only when turned
 //! on and only where they should.
 
-use uti_e2e::{sleep, wait_for, Desktop, Point, Triggers, Uti};
+use uti_e2e::{Desktop, Point, Triggers, Uti};
 
 const POINTER: Point = [300.0, 120.0];
 
@@ -12,53 +12,50 @@ fn mouse() {
     let input = &uti.input;
 
     uti.feature("left-right");
-    uti.check(uti.answers(), "app answers debug-state");
+    uti.check("app answers debug-state", || uti.answers());
     let triggers = Triggers::new();
     let left_right = || {
         input.move_to(POINTER);
         triggers.left_right_click();
     };
-    let opens_launcher = || wait_for(5000, || uti.visible()) && uti.state().tab == "launcher";
-    let stays_hidden = || {
-        sleep(700);
-        !uti.visible()
+    let on_launcher = || {
+        let state = uti.state();
+        state.visible && state.tab == "launcher"
     };
     left_right();
-    uti.check(stays_hidden(), "off at first");
-    uti.check(uti.set("Right-Click While Holding Left to Show", "true"), "turned on");
+    uti.stays("off at first", || !uti.visible());
+    uti.check("turned on", || uti.set("Right-Click While Holding Left to Show", "true"));
     left_right();
-    uti.check(opens_launcher(), "opens the Launcher");
-    sleep(500);
+    uti.check("opens the Launcher", on_launcher);
     if uti.at_pointer() {
-        uti.check(uti.origin(POINTER) == POINTER, "at the pointer");
+        uti.expect("at the pointer", POINTER, || uti.origin(POINTER));
     }
-    uti.check(uti.shown(), "and stays, with the keyboard");
-    uti.action("hide", "");
-    uti.hidden();
-    sleep(400);
-    uti.check(uti.set("Right-Click While Holding Left to Show", "false"), "turned off");
+    uti.check("with the keyboard", || uti.shown());
+    uti.stays("and stays", || uti.visible());
+    uti.hide();
+    uti.check("turned off", || uti.set("Right-Click While Holding Left to Show", "false"));
     left_right();
-    uti.check(stays_hidden(), "and off again");
+    uti.stays("and off again", || !uti.visible());
 
     if uti.desktop != Desktop::Sway {
         uti.feature("desktop-double-click");
         let _background = uti.show_background();
         triggers.double_click();
-        uti.check(stays_hidden(), "off at first");
-        uti.check(uti.set("Double-Click Desktop to Show", "true"), "turned on");
+        uti.stays("off at first", || !uti.visible());
+        uti.check("turned on", || uti.set("Double-Click Desktop to Show", "true"));
         input.move_to(POINTER);
         triggers.double_click();
-        uti.check(opens_launcher(), "on the background it opens the Launcher");
-        sleep(800);
+        uti.check("on the background it opens the Launcher", on_launcher);
+        uti.shown();
+        // Presses right after it opens may belong to the double click.
+        uti.stays("and stays", || uti.visible());
         input.glide([1300.0, 500.0]);
         input.click();
-        uti.check(uti.hidden(), "a click on the background hides it");
-        sleep(400);
+        uti.check("a click on the background hides it", || !uti.visible());
         let other = uti.start_text_app();
-        other.has("");
-        sleep(1000);
+        uti.check("another app is over it", || other.shown());
         triggers.double_click();
-        uti.check(stays_hidden(), "on an app it does not");
+        uti.stays("on an app it does not", || !uti.visible());
     }
     uti.finish();
 }

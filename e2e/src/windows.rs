@@ -1,6 +1,6 @@
 //! Windows, input and pictures through Win32.
 
-use crate::{env, press, run, Backend, Desktop, Key, Point, Uti};
+use crate::{env, press, run, sleep, Backend, Desktop, Key, Point, Uti};
 use std::fs;
 use std::mem::size_of;
 use std::path::Path;
@@ -39,7 +39,7 @@ fn wide(text: &str) -> Vec<u16> {
 /// Leaves an action for uti (`UTI_DEBUG_COMMANDS`), once it has taken the last one.
 pub fn try_action(name: &str, param: &str) -> Option<()> {
     let path = env("E2E_COMMANDS");
-    crate::poll(5000, 5, || !Path::new(&path).exists()).then_some(())?;
+    crate::poll(crate::PATIENCE, || !Path::new(&path).exists()).then_some(())?;
     let line = if param.is_empty() {
         name.into()
     } else {
@@ -131,6 +131,8 @@ pub struct Background;
 impl Background {
     pub fn show(_: &Uti) -> Self {
         Self::taskbar(MINIMIZE_ALL);
+        // Until the windows are down.
+        sleep(1000);
         Self
     }
 

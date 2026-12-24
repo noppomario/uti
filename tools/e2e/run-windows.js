@@ -4,11 +4,11 @@
 // run fails either way.
 // Usage: node tools/e2e/run-windows.js --app dist/uti --out DIR [--shard I/N]
 //   [scenario..] (default: those spec.toml has for Windows)
-// Env: E2E_REPEAT (how often each has to pass, default 1)
+// Env: E2E_TEST (the built scenarios of e2e/), E2E_REPEAT (how often each has to pass, default 1)
 
 import {execFileSync, spawn} from 'node:child_process';
 import {appendFileSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
-import {basename, join, resolve} from 'node:path';
+import {join, parse, resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {parseArgs} from 'node:util';
 
@@ -101,7 +101,7 @@ async function runScenario(name, editor, monitor) {
 
     const output = openSync(result, 'w');
     // The scenarios of e2e/ (Rust) write their checks themselves.
-    const rust = process.env.E2E_TEST && existsSync(join(here, `../../e2e/tests/scenarios/${name}.rs`));
+    const rust = existsSync(join(here, `../../e2e/tests/scenarios/${name}.rs`));
     const command = rust
         ? [process.env.E2E_TEST, '--ignored', '--exact', `${name}::${name}`, '--nocapture']
         : [process.execPath, join(here, `${name}.js`)];
@@ -159,7 +159,7 @@ function report(name) {
     }
 }
 
-let scenarios = positionals.map(p => basename(p, '.js'));
+let scenarios = positionals.map(p => parse(p).name);
 if (!scenarios.length) {
     scenarios = execFileSync('python', [join(here, 'summary.py'), '--scenarios', 'windows', values.shard], {encoding: 'utf8'}).trim().split(/\s+/);
 }

@@ -1,6 +1,6 @@
 // Another app to copy from and paste into in e2e checks: a maximized window
-// with one text area that has the focus. Writes the area's text to argv[0] on
-// every change, and does what JSON in `<argv[0]>.do` asks: {text}: put it in
+// with one text area that has the focus. Writes {text: the area's, active: it
+// has the keyboard} to argv[0] on every change, and does what JSON in `<argv[0]>.do` asks: {text}: put it in
 // the area; {secret}: copy it like a password manager; {clear: true}: take
 // back what it copied; {fullscreen: bool}.
 
@@ -14,9 +14,10 @@ const encode = text => new GLib.Bytes(new TextEncoder().encode(text));
 const app = new Gtk.Application({application_id: 'io.github.noppomario.uti.e2e.TextApp'});
 app.connect('activate', () => {
     const area = new Gtk.TextView({top_margin: 700, left_margin: 40});
-    const save = () => GLib.file_set_contents(out, JSON.stringify(area.buffer.text));
-    area.buffer.connect('changed', save);
     const window = new Gtk.ApplicationWindow({application: app, title: 'text app', child: area});
+    const save = () => GLib.file_set_contents(out, JSON.stringify({text: area.buffer.text, active: window.is_active}));
+    area.buffer.connect('changed', save);
+    window.connect('notify::is-active', save);
     window.maximize();
     window.present();
     area.grab_focus();
