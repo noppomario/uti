@@ -47,7 +47,9 @@ case "$system" in
     version=$(basename /pkgs/uti_*_amd64.deb _amd64.deb)
     version=${version#uti_}
     releases="$root/github.com/noppomario/uti/releases"
-    mkdir -p "$releases/download/v$version" "$releases/tag/v$version"
+    mkdir -p "$releases/download/v$version" "$releases/tag"
+    # A file: a folder would redirect again.
+    touch "$releases/tag/v$version"
     cp /pkgs/*.deb "$releases/download/v$version/"
     echo "/noppomario/uti/releases/tag/v$version" >"$releases/latest/redirect"
     ;;

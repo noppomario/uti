@@ -49,7 +49,10 @@ in_group() { [[ " $(as_user 'id -nG tester') " == *" input "* ]]; }
 enabled() { [[ "$(as_user 'systemctl --user is-enabled uti-daemon.service' 2>/dev/null)" == enabled ]]; }
 setting() { as_user "gsettings get org.gnome.shell $1"; }
 login() {
-  in_box systemctl restart user@1500.service
+  in_box systemctl restart user@1500.service || {
+    in_box journalctl -n 40 --no-pager >&2
+    fail "no session for the user"
+  }
   # What the desktop starts at login.
   as_user 'systemctl --user start e2e-session.target'
 }

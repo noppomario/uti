@@ -4,7 +4,7 @@ ARG BASE
 FROM $BASE
 ARG SYSTEM
 RUN case "$SYSTEM" in \
-  fedora) dnf install -y --setopt=install_weak_deps=False systemd sudo gnome-shell dnf5-plugins openssl python3 \
+  fedora) dnf install -y --setopt=install_weak_deps=False systemd systemd-pam sudo gnome-shell dnf5-plugins openssl python3 \
       createrepo_c rpm-sign gnupg2 procps-ng ;; \
   ubuntu) printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\n' >/etc/apt/mirrors.txt && \
       sed -i 's|^URIs: .*|URIs: mirror+file:/etc/apt/mirrors.txt|' /etc/apt/sources.list.d/ubuntu.sources && \

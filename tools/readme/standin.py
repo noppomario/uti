@@ -25,6 +25,9 @@ TRUST = {
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     root = ""
+    # Keeps connections open: apt takes the end of one without a TLS goodbye,
+    # which Python does not send, for an error.
+    protocol_version = "HTTP/1.1"
 
     def translate_path(self, path):
         self.directory = f"{self.root}/{self.headers['Host']}"
