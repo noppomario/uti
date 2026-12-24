@@ -530,9 +530,10 @@ impl App {
             let text = format!("{msg:?}");
             // Not what was copied or typed; `Msg::Key` has a line of its own.
             let shown = match msg {
-                Msg::ClipboardText(_) | Msg::ClipboardRead(_) | Msg::SearchChanged(_) | Msg::Key(_) => {
-                    text.split('(').next().unwrap_or_default()
-                },
+                Msg::ClipboardText(_)
+                | Msg::ClipboardRead(_)
+                | Msg::SearchChanged(_)
+                | Msg::Key(_) => text.split('(').next().unwrap_or_default(),
                 _ => &text,
             };
             eprintln!(
