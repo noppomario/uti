@@ -189,7 +189,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 - A push to `main` checks nothing again if the merged branch had all of `main`, except to write the caches when what they depend on changed. Otherwise it runs everything.
 - When a push to `main` or the weekly run fails, it opens the issue "CI fails on main".
 
-The weekly run does everything, so an update of a desktop that breaks uti shows up without a change here. It and manual ones add GNOME on Fedora Rawhide, which tells early what the next GNOME breaks and never holds up a merge.
+The weekly run does everything, so an update of a desktop that breaks uti shows up without a change here. It and manual ones run each scenario three times, to find those that fail now and then, and add GNOME on Fedora Rawhide, which tells early what the next GNOME breaks and never holds up a merge.
 
 | Job | Runs |
 | --- | --- |

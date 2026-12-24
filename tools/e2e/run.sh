@@ -8,7 +8,8 @@
 # Usage: tools/e2e/run.sh [scenario.js..] (default: those spec.toml has for the desktop)
 # Env: E2E_DESKTOP (gnome, kwin, sway, hyprland; default gnome), E2E_JOBS
 # (scenarios at once, default 1), E2E_ONCE (1: do not run failed ones again),
-# E2E_SHARD (I/N: only the Ith of N parts), E2E_OUT (output folder, default target/e2e), E2E_SIZE
+# E2E_REPEAT (how often each has to pass, default 1), E2E_SHARD (I/N: only
+# the Ith of N parts), E2E_OUT (output folder, default target/e2e), E2E_SIZE
 # (theme.size, default normal), E2E_LANG (language, default en; scenarios
 # check English texts), E2E_BIN (an installed uti to check, default a debug
 # build), E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default
@@ -52,6 +53,11 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     echo "$((SECONDS - started)) s" >"$out/duration"
     ! grep -q '^FAIL' "$work/$name.txt"
   }
+  # Runs a scenario as often as it has to pass, or until it fails.
+  run_all() {
+    local n
+    for ((n = 0; n < ${E2E_REPEAT:-1}; n++)); do run_one "$1" || return; done
+  }
   # What a failed scenario ($1) logged.
   report() {
     for log in stderr shell uti text-app drag-source; do
@@ -64,7 +70,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   status=0
   for scenario in "${scenarios[@]}"; do
     while (($(jobs -rp | wc -l) >= ${E2E_JOBS:-1})); do wait -n || true; done
-    run_one "$(realpath "$scenario")" &
+    run_all "$(realpath "$scenario")" &
   done
   wait
   for scenario in "${scenarios[@]}"; do
