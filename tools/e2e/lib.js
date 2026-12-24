@@ -339,23 +339,28 @@ export function startDragSource(input, items) {
     const app = os.spawnApp('drag-source', [JSON.stringify(items), probe], out);
     sleep(2000);
     let origin = null;
-    for (let y = 60; y < MONITOR[1] && !origin; y += 40) {
-        for (let x = 20; x < MONITOR[0] && !origin; x += 60) {
-            input.moveTo(x, y);
-            if (!exists(probe)) continue;
-            sleep(300);
-            // A slow first answer is of a place the pointer has left: go back
-            // for one that is of where it is.
-            for (let back = x; back >= 0 && !origin; back -= 60) {
-                remove(probe);
-                input.moveTo(back + 1, y);
-                if (!waitFor(() => exists(probe), 500)) continue;
-                sleep(100);
-                const [lx, ly] = JSON.parse(readFile(probe));
-                origin = [input.x - lx, input.y - ly];
+    const sweep = () => {
+        for (let y = 60; y < MONITOR[1] && !origin; y += 40) {
+            for (let x = 20; x < MONITOR[0] && !origin; x += 60) {
+                input.moveTo(x, y);
+                if (!exists(probe)) continue;
+                sleep(300);
+                // A slow first answer is of a place the pointer has left: go back
+                // for one that is of where it is.
+                for (let back = x; back >= 0 && !origin; back -= 60) {
+                    remove(probe);
+                    input.moveTo(back + 1, y);
+                    if (!waitFor(() => exists(probe), 500)) continue;
+                    sleep(100);
+                    const [lx, ly] = JSON.parse(readFile(probe));
+                    origin = [input.x - lx, input.y - ly];
+                }
             }
         }
-    }
+        return origin !== null;
+    };
+    // Again if its window takes longer to show.
+    for (let i = 0; i < 10 && !sweep(); i++) sleep(1000);
     return {
         origin,
         row: i => [origin[0] + 130, origin[1] + 24 + 48 * i],

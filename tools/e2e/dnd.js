@@ -87,8 +87,9 @@ check(mid.levels.length === 2 && mid.levels[1].texts[0] === 'Terminal', 'holding
 input.glide(...at(1, 0, 0.2), 300, 15);
 sleep(200);
 input.button(false);
-sleep(700);
 const dev = () => items().find(i => i.name === 'Dev');
+waitFor(() => names(dev().children)[0] === 'Settings');
+sleep(700);
 check(names(dev().children)[0] === 'Settings', `Settings dropped first in Dev: ${names(dev().children)}`);
 check(state().levels.length === 2, 'Dev stays open after the drop');
 

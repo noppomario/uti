@@ -155,8 +155,14 @@ waitFor(() => !state().focused, 4000);
 sleep(1500);
 check(state().visible && editor()?.visible, 'popup and editor stay while choosing');
 snapshot('nodes-chooser');
-input.key(Keys.Escape);
-sleep(1000);
+// The chooser of a slow machine is not ready for keys yet.
+const closed = () => log().includes('Editor(Dialog(false))');
+for (let i = 0; i < 5 && !closed(); i++) {
+    input.key(Keys.Escape);
+    waitFor(closed, 3000);
+}
+waitFor(() => state().focused);
+sleep(500);
 const s = state();
 check(s.visible && s.editor?.name === 'new-directory', 'and after the chooser closes');
 input.type(`${data}/tree/Docs`);
