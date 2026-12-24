@@ -66,7 +66,7 @@ def sources(environments, tried, runs, artifacts):
 
 def fetch(folder, environments):
     log = subprocess.run(
-        ["git", "log", "--first-parent", f"-{COMMITS}", "--format=%H %P", "HEAD^1"],
+        ["git", "log", "--first-parent", f"-{COMMITS}", "--format=%H %P", "HEAD^2"],
         check=True,
         capture_output=True,
         text=True,
