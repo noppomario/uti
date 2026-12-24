@@ -37,7 +37,7 @@ lint-gha: (_need "actionlint") (_need "shellcheck")
 
 # Shell scripts shipped or run by users
 lint-sh: (_need "shellcheck")
-    shellcheck install.sh packaging/make-srpm.sh packaging/aur/publish.sh packaging/aur/PKGBUILD packaging/aur/uti-daemon.install packaging/deb/build.sh packaging/deb/install-build-deps.sh app/run-dev.sh tools/e2e/run.sh tools/e2e/setup.sh .claude/skills/release/wait-copr.sh
+    shellcheck install.sh packaging/make-srpm.sh packaging/vendor-source.sh packaging/obs/publish.sh packaging/aur/publish.sh packaging/aur/PKGBUILD packaging/aur/uti-daemon.install packaging/deb/build.sh packaging/deb/install-build-deps.sh packaging/deb/ppa.sh packaging/deb/debian/uti-daemon.postinst app/run-dev.sh tools/e2e/run.sh tools/e2e/setup.sh tools/e2e/first-setup.sh tools/e2e/install-arch.sh .claude/skills/release/wait-copr.sh
 
 # The first section of CHANGELOG.md is about the version in Cargo.toml
 lint-notes:

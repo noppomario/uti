@@ -1,0 +1,40 @@
+Source: uti
+Section: utils
+Priority: optional
+Maintainer: uti <noreply@github.com>
+Homepage: https://github.com/noppomario/uti
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13),
+ cargo,
+ rustc (>= 1.93),
+ pkgconf,
+ libgtk-4-dev (>= 4.22),
+ libadwaita-1-dev (>= 1.9),
+ libgtk4-layer-shell-dev
+
+Package: uti
+Architecture: any
+Depends: ${misc:Depends}, ${shlibs:Depends}, libgtk-4-1 (>= 4.22), libadwaita-1-0 (>= 1.9)
+Recommends: uti-daemon
+Suggests: gnome-shell-extension-uti
+Description: Clipboard history, snippets and launcher popup on double Ctrl
+ GTK4 / libadwaita popup with clipboard history, snippets and an app
+ launcher. Opened by uti-daemon on double Ctrl; positioned by the "uti for
+ GNOME" extension on GNOME and by the layer shell on KDE Plasma and other
+ Wayland compositors.
+
+Package: uti-daemon
+Architecture: any
+Depends: ${misc:Depends}, ${shlibs:Depends}, uti (= ${binary:Version}), systemd
+Description: uti keyboard daemon for double Ctrl detection
+ Monitors keyboards via evdev and notifies uti over D-Bus on double Ctrl.
+ Also provides the virtual keyboard used for auto-paste. Requires membership
+ in the input group.
+
+Package: gnome-shell-extension-uti
+Architecture: all
+Depends: ${misc:Depends}, uti (>= ${source:Version}), gnome-shell (>= 50)
+Description: uti for GNOME (panel menu and window positioning)
+ GNOME Shell extension for uti: panel menu, cursor-relative positioning,
+ always-on-top, hiding from the dash, paste and clipboard watch.

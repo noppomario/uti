@@ -1,6 +1,7 @@
 # shellcheck shell=bash disable=SC2034,SC2154,SC2164,SC2128
 # AUR package (pkgbase "uti"), the Arch counterpart of packaging/uti.spec.
-# release.yml sets pkgver, updates the checksum and pushes it to the AUR.
+# release.yml sets pkgver and the source and sends it to the Open Build Service
+# (packaging/obs/publish.sh) and the AUR (publish.sh).
 pkgbase=uti
 pkgname=(uti uti-daemon gnome-shell-extension-uti)
 pkgver=0.0.0
@@ -9,7 +10,7 @@ pkgdesc="Clipboard history, snippets and launcher popup, opened by double Ctrl"
 arch=(x86_64 aarch64)
 url="https://github.com/noppomario/uti"
 license=(MIT)
-makedepends=(cargo)
+makedepends=(cargo gtk4 libadwaita gtk4-layer-shell)
 # makepkg's -flto=auto turns the bundled SQLite (cc crate) into GCC LTO objects,
 # which Rust's default linker (lld) cannot read.
 options=(!lto)
@@ -21,7 +22,8 @@ _ext_uuid=uti@noppomario.github.io
 prepare() {
     cd "$pkgbase-$pkgver"
     export RUSTUP_TOOLCHAIN=stable
-    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+    # The Open Build Service has no network: its source carries the crates.
+    [ -d vendor ] || cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {

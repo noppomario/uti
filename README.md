@@ -37,7 +37,9 @@
 
 ## 📋 System Requirements
 
-- **OS**: Linux with systemd and libadwaita 1.9+ (Fedora 44+, Arch, Ubuntu 26.04+, Debian testing)
+- **OS**: Linux with libadwaita 1.9+ (Fedora 44+, Ubuntu 26.04+)
+- **systemd**: runs the service that detects double Ctrl and pastes. Distributions without it
+  (Alpine, Artix, Void, ...) are not supported
 - **Desktop**: GNOME 50 or 51 on Wayland (recommended), KDE Plasma 6.5+, Hyprland
   (Omarchy) and Sway on Wayland; other Wayland/X11 environments (limited)
 - **Architecture**: x86_64
@@ -45,10 +47,10 @@
 
 ## 🚀 Quick Start
 
-Install with one command:
+Install with one command (Fedora):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/noppomario/uti/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/noppomario/uti/v0.11.1/install.sh | bash
 ```
 
 After installation, **log out and log back in** (required for input group), then run `uti`.
@@ -73,7 +75,7 @@ sudo curl -fsSLo /etc/yum.repos.d/noppomario-uti.repo \
 rpm-ostree install uti uti-daemon  # add gnome-shell-extension-uti on Silverblue
 ```
 
-On Ubuntu 26.04 or later (Kubuntu, Ubuntu Studio, ...) and Debian testing, download the
+On Ubuntu 26.04 or later (Kubuntu, Ubuntu Studio, ...), download the
 `.deb` files from the [latest release](https://github.com/noppomario/uti/releases/latest) and
 install them with apt (add `gnome-shell-extension-uti_*.deb` on GNOME), then add yourself to
 the `input` group and enable the daemon as above:
@@ -82,9 +84,7 @@ the `input` group and enable the daemon as above:
 sudo apt install ./uti_*_amd64.deb ./uti-daemon_*_amd64.deb
 ```
 
-On Arch Linux, install `uti` and `uti-daemon` (plus `gnome-shell-extension-uti` on GNOME) from
-the [AUR](https://aur.archlinux.org/pkgbase/uti) (for example `yay -S uti uti-daemon`), then add
-yourself to the `input` group and enable the daemon as above.
+Packages for Arch Linux and Omarchy are in preparation.
 
 <details>
 <summary><strong>GNOME Users</strong></summary>
@@ -129,9 +129,8 @@ or double Ctrl hides it.
 
 ### Hyprland and Omarchy
 
-Install `uti` and `uti-daemon` (AUR or the release's packages). Double Ctrl works as
-everywhere; to toggle the popup with a key binding too, bind `uti --toggle` (it toggles the
-running uti, or starts it shown). Hyprland 0.55 and later read `~/.config/hypr/hyprland.lua`:
+Double Ctrl works as everywhere; to toggle the popup with a key binding too, bind
+`uti --toggle` (it toggles the running uti, or starts it shown). Hyprland 0.55 and later read `~/.config/hypr/hyprland.lua`:
 
 ```lua
 hl.bind("SUPER + CTRL + V", hl.dsp.exec_cmd("uti --toggle"))

@@ -1,62 +1,124 @@
 #!/bin/bash
-# uti installer for Fedora: enables the COPR repository and installs uti,
-# uti-daemon and, where GNOME Shell is installed, uti for GNOME. Updates then
-# come with `dnf upgrade`.
+# Installs or updates uti, then runs `uti --setup`. It adds the package
+# repository of the system, which later brings updates: COPR (Fedora), the PPA
+# (Ubuntu) or the Open Build Service (Arch Linux, Omarchy). Debian gets the
+# .deb files of the latest release.
+#
+# Env, for tests: UTI_DOWNLOAD (folder URL with the .deb files, used instead of
+# the PPA too), UTI_VERSION (their version), UTI_PACMAN (URL of the pacman
+# repository).
 set -euo pipefail
 
-COPR_PROJECT="noppomario/uti"
-EXT_UUID="uti@noppomario.github.io"
+REPO="https://github.com/noppomario/uti"
+PPA="ppa:noppomario/uti"
+# The Open Build Service names the pacman repository after its project.
+PACMAN_NAME="home_noppomario_uti_Arch"
+PACMAN_URL="${UTI_PACMAN:-https://download.opensuse.org/repositories/home:/noppomario:/uti/Arch/x86_64}"
 
-echo "=== uti Installer ==="
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+chmod 755 "$work" # apt reads the files as another user
 
-for tool in dnf systemctl; do
-    command -v "$tool" > /dev/null || { echo "Error: $tool not found (Fedora required)"; exit 1; }
-done
+die() {
+    echo "Error: $*" >&2
+    exit 1
+}
 
-echo "[1/4] Enabling COPR repository $COPR_PROJECT (sudo)..."
-sudo dnf -y copr enable "$COPR_PROJECT"
+install_fedora() {
+    local pkgs=(uti uti-daemon)
+    # Other desktops need no extension.
+    ! rpm -q gnome-shell > /dev/null 2>&1 || pkgs+=(gnome-shell-extension-uti)
+    echo "Installing ${pkgs[*]} from COPR (sudo)."
+    sudo dnf -y copr enable noppomario/uti
+    # dnf5 `install` leaves already installed packages as they are.
+    sudo dnf -y install "${pkgs[@]}"
+    sudo dnf -y upgrade "${pkgs[@]}"
+}
 
-echo "[2/4] Installing packages..."
-pkgs=(uti uti-daemon)
-# Other desktops (KDE Plasma, Sway, ...) use the layer shell instead.
-gnome=false
-if rpm -q gnome-shell > /dev/null 2>&1; then
-    gnome=true
-    pkgs+=(gnome-shell-extension-uti)
-fi
-# dnf5 `install` leaves already installed packages (e.g. old release RPMs) as is.
-sudo dnf -y install "${pkgs[@]}"
-sudo dnf -y upgrade "${pkgs[@]}"
+# Ubuntu, Debian and what is based on them.
+install_debian() {
+    local pkgs=(uti uti-daemon) adwaita version pkg arch files=()
+    [ "$(dpkg-query -W -f '${db:Status-Status}' gnome-shell 2> /dev/null)" != installed ] ||
+        pkgs+=(gnome-shell-extension-uti)
+    echo "Reading the package lists (sudo)."
+    sudo apt-get update
+    adwaita=$(apt-cache show --no-all-versions libadwaita-1-0 2> /dev/null | sed -n 's/^Version: //p')
+    dpkg --compare-versions "${adwaita:-0}" ge 1.9~ ||
+        die "uti needs libadwaita 1.9: Ubuntu 26.04 or later"
 
-# A user-local copy (old installer) would shadow the packaged extension.
-legacy_ext="$HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
-if [ -d "$legacy_ext" ]; then
-    rm -rf "$legacy_ext"
-    echo "  Removed old extension copy: $legacy_ext"
-fi
+    if [[ " $1 " == *" ubuntu "* ]] && [ -z "${UTI_DOWNLOAD:-}" ]; then
+        echo "Installing ${pkgs[*]} from $PPA (sudo)."
+        command -v add-apt-repository > /dev/null || sudo apt-get install -y software-properties-common
+        sudo add-apt-repository -y "$PPA"
+        sudo apt-get install -y "${pkgs[@]}"
+        return
+    fi
+    version=${UTI_VERSION:-}
+    if [ -z "$version" ]; then
+        # releases/latest redirects to releases/tag/vX.Y.Z.
+        version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$REPO/releases/latest")
+        version=${version##*/v}
+    fi
+    for pkg in "${pkgs[@]}"; do
+        arch=amd64
+        [ "$pkg" != gnome-shell-extension-uti ] || arch=all
+        files+=("$work/${pkg}_${version}_$arch.deb")
+        curl -fsSL -o "${files[-1]}" "${UTI_DOWNLOAD:-$REPO/releases/download/v$version}/${files[-1]##*/}"
+    done
+    echo "Installing ${pkgs[*]} $version (sudo)."
+    sudo apt-get install -y "${files[@]}"
+}
 
-echo "[3/4] Checking input group membership..."
-relogin=false
-if id -nG "$USER" | grep -qw input; then
-    echo "  Already in input group."
-else
-    sudo usermod -aG input "$USER"
-    echo "  Added $USER to the input group."
-    relogin=true
-fi
+# Arch Linux, Omarchy and what is based on them.
+install_arch() {
+    local pkgs=(uti uti-daemon) key
+    ! pacman -Q gnome-shell > /dev/null 2>&1 || pkgs+=(gnome-shell-extension-uti)
+    echo "Adding the repository $PACMAN_NAME to /etc/pacman.conf (sudo)."
+    # Every time: the key gets a new expiry date now and then.
+    curl -fsSL -o "$work/uti.key" "$PACMAN_URL/$PACMAN_NAME.key"
+    key=$(gpg --homedir "$work" --batch --show-keys --with-colons "$work/uti.key" | awk -F: '$1 == "fpr" { print $10; exit }')
+    [ -n "$key" ] || die "no key in $PACMAN_URL/$PACMAN_NAME.key"
+    sudo pacman-key --add "$work/uti.key"
+    sudo pacman-key --lsign-key "$key"
+    if ! grep -qxF "[$PACMAN_NAME]" /etc/pacman.conf; then
+        printf '\n[%s]\nSigLevel = Required\nServer = %s\n' "$PACMAN_NAME" "$PACMAN_URL" |
+            sudo tee -a /etc/pacman.conf > /dev/null
+    fi
+    # Arch supports new packages only together with a full update. pacman asks
+    # on the terminal, as stdin is this script.
+    echo "Updating the system and installing ${pkgs[*]} (sudo)."
+    if { : < /dev/tty; } 2> /dev/null; then
+        # shellcheck disable=SC2024 # the user may read their terminal
+        sudo pacman -Syu --needed "${pkgs[@]}" < /dev/tty
+    else
+        sudo pacman -Syu --needed --noconfirm "${pkgs[@]}"
+    fi
+}
 
-echo "[4/4] Enabling uti-daemon user service..."
-systemctl --user daemon-reload
-systemctl --user enable --now uti-daemon.service
+# A function, so that an incomplete download runs nothing.
+main() {
+    local ID="" ID_LIKE=""
+    [ "$(id -u)" != 0 ] || die "run this as yourself, without sudo; it asks for sudo itself"
+    [ "$(uname -m)" = x86_64 ] || die "uti is built for x86_64 only"
+    [ -d /run/systemd/system ] ||
+        die "this system does not use systemd, which uti needs to run its double Ctrl and paste service"
+    command -v sudo > /dev/null || die "sudo not found"
+    # shellcheck source=/dev/null
+    [ ! -r /etc/os-release ] || . /etc/os-release
 
-echo ""
-echo "Installation complete."
-if [ "$relogin" = true ]; then
-    echo "!! Log out and log back in: the daemon needs the input group. !!"
-fi
-if [ "$gnome" = true ]; then
-    echo "Enable uti for GNOME (after logging back in if it is not found yet):"
-    echo "  gnome-extensions enable $EXT_UUID"
-fi
-echo "Update: sudo dnf upgrade uti"
-echo "Uninstall: sudo dnf remove ${pkgs[*]}"
+    if [ -e /run/ostree-booted ]; then
+        die "on Fedora Atomic, follow $REPO#-quick-start"
+    elif command -v dnf > /dev/null; then
+        install_fedora
+    elif command -v apt-get > /dev/null; then
+        install_debian "$ID $ID_LIKE"
+    elif command -v pacman > /dev/null; then
+        install_arch
+    else
+        die "there are no uti packages for this Linux distribution: $REPO#-quick-start"
+    fi
+    echo
+    uti --setup
+}
+
+main "$@"

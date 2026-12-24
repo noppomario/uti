@@ -2750,9 +2750,7 @@ focus with real input, are only checked on a real Plasma session.
 ### Context
 
 uti needs GTK 4.22 and libadwaita 1.9 (GNOME 50). Ubuntu 26.04 and Debian
-testing have them; Debian 13 and Ubuntu 24.04 do not. Ubuntu 26.04 ships
-Rust 1.93, older than `rust-toolchain.toml`, so a PPA built with the
-distribution's Rust would not compile uti.
+testing have them; Debian 13 and Ubuntu 24.04 do not.
 
 ### Decision
 
@@ -2767,7 +2765,8 @@ distribution's Rust would not compile uti.
 
 ### Alternatives Considered
 
-1. A Launchpad PPA: builds with the distribution's Rust, too old.
+1. A Launchpad PPA: rejected as too old in Rust, which was wrong; added in
+   ADR-051.
 2. Flatpak: no library problem, but the daemon must be on the host and
    the launcher would start apps through `flatpak-spawn --host`.
 
@@ -2861,6 +2860,45 @@ needs a line and a check.
 **Negative**: CI takes minutes per change that affects the app; real GPUs,
 physical keyboards and COSMIC stay unchecked.
 
+## ADR-051
+
+### Ubuntu: a PPA from the same packaging as the .deb files
+
+**Date**: 2026-12-23
+**Status**: Accepted (updates ADR-048)
+**Decision Makers**: Project team
+
+### Context
+
+The `.deb` files on the release bring no updates. A Launchpad PPA does, as
+COPR does for Fedora. ADR-048 ruled it out because Ubuntu 26.04 ships Rust
+1.93 while `rust-toolchain.toml` pins a newer one, but that pin is for
+development: uti and its locked crates build with 1.93.
+
+### Decision
+
+- `packaging/deb/debian` (debhelper) describes the packages once; the
+  release's `.deb` files and the PPA are both built from it, with Ubuntu's
+  Rust, so the desktop checks run on what the PPA would build.
+- `packaging/deb/ppa.sh` makes a source package with vendored crates for
+  every supported Ubuntu release from 26.04 on (`distro-info`), and skips
+  what the PPA already has. `release.yml` signs and uploads them.
+- The `.deb` files stay on the release for Debian testing.
+
+### Alternatives Considered
+
+1. An own apt repository: signing, hosting and an index to maintain.
+2. A newer versioned Rust from Ubuntu's updates (as mise does): the way out
+   when a crate needs more than 1.93; not needed yet.
+
+### Consequences
+
+**Positive**: Ubuntu users get updates through apt; arm64 is a setting of
+the PPA.
+
+**Negative**: crates that need a newer Rust than Ubuntu's fail CI's
+`Debian packages` job; a key and a Launchpad account to keep.
+
 ## ADR-052
 
 ### Releases appear complete, and channels can be updated again
@@ -2924,3 +2962,91 @@ carries. There is no bucket.
 as the release is.
 
 **Negative**: `scoop search` does not find uti.
+
+## ADR-054
+
+### An install script over packages, and `uti --setup`
+
+**Date**: 2026-12-23
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+`install.sh` worked on Fedora only. Most of it was `dnf`; the rest (the
+`input` group, the user service, the GNOME extension) no package can do for
+a user, and was described again as manual steps for the other systems.
+
+### Decision
+
+- `install.sh` is the first way the README shows for Linux. It is thin: it
+  adds the system's repository (ADR-055) and installs the packages from it.
+  Debian, without one, gets the release's `.deb` files.
+- Systems without systemd are refused before anything is changed: the daemon
+  is a systemd user service.
+- `uti --setup` does what is left on Linux, the same after every way of
+  installing. It asks for sudo only to add the group, and enables the
+  extension in the Shell's settings, which also works before the login that
+  makes the Shell see it.
+- The script is a file of the release, so it always fits the version it
+  installs.
+
+### Alternatives Considered
+
+1. No script, only each system's packages: more steps, and different ones
+   per system. They stay as the alternative.
+2. Granting the group in a package script: a package cannot know the user,
+   and reading all input should be the user's choice.
+3. An install script for Windows too: winget, Scoop and the zip cover it.
+4. A setup dialog in the app: more to build; the command can become its
+   base.
+
+### Consequences
+
+**Positive**: one line to install on each Linux; CI runs it.
+
+**Negative**: `curl | bash` runs code from the web, which some people avoid;
+one more file to keep working.
+
+## ADR-055
+
+### Each system's usual package service, and the Open Build Service for Arch
+
+**Date**: 2026-12-24
+**Status**: Accepted (extends ADR-046, ADR-051)
+**Decision Makers**: Project team
+
+### Context
+
+uti uses the system's GTK and libadwaita, so its packages must be built per
+version of the system. Fedora has COPR for that and Ubuntu has PPAs. Arch
+Linux has the AUR, but new accounts are closed since June 2026 after
+malware waves, without a date for reopening, so Omarchy and Arch had no
+package.
+
+### Decision
+
+- Fedora: COPR. Ubuntu: PPA. Arch Linux and what is based on it: the Open
+  Build Service, which builds, signs and hosts a pacman repository.
+- The Arch packages are built from the PKGBUILD that is ready for the AUR.
+  The AUR is added once accounts are open again.
+
+### Alternatives Considered
+
+1. Everything on the Open Build Service (as Albert does): the three
+   packagings stay, users of COPR would have to move, and one expired key or
+   outage would stop all of Linux.
+2. An own signed repository on a static host: no service to depend on, but a
+   key and an index to keep. The fallback if the Open Build Service fails.
+   GitHub Releases cannot host one: pacman does not find the signatures of
+   signed packages after GitHub's redirect.
+3. Omarchy's own repository: only for Omarchy, and by its maintainers'
+   choice.
+
+### Consequences
+
+**Positive**: `pacman -Syu` updates uti; no server or key of our own; other
+systems (openSUSE, Debian) can be added there.
+
+**Negative**: the key of the project expires unless extended (every release
+does); no arm64 for Arch; one more account.

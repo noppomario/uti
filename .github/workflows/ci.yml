@@ -30,7 +30,8 @@ jobs:
       package: ${{ steps.diff.outputs.package }}
       deb: ${{ steps.diff.outputs.deb }}
       windows: ${{ steps.diff.outputs.windows }}
-      aur: ${{ steps.diff.outputs.aur }}
+      arch: ${{ steps.diff.outputs.arch }}
+      winget: ${{ steps.diff.outputs.winget }}
       desktops: ${{ steps.diff.outputs.desktops }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,7 +57,7 @@ jobs:
           # two also tell early what breaks uti in the next GNOME.
           if [ "$EVENT" != pull_request ]; then
             [ "$EVENT" = push ] || all=$(matrix gnome fedora44 rawhide kwin sway hyprland)
-            printf '%s\n' rust=true extension=true package=true deb=true windows=true aur=true \
+            printf '%s\n' rust=true extension=true package=true deb=true windows=true arch=true winget=true \
               "desktops=$all" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -77,9 +78,10 @@ jobs:
             echo "rust=$(match '^(app|core|daemon)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml|rustfmt\.toml|deny\.toml)$')"
             echo "extension=$(match '^gnome-extension/')"
             echo "windows=$(match '^(app|core|tools/e2e)/|^(packaging/windows|\.github/actions/windows-gtk)/|^(Cargo\.(toml|lock)|rust-toolchain\.toml)$')"
-            echo "aur=$(match '^packaging/aur/')"
+            echo "arch=$(match '^packaging/(aur|obs)/|^(install\.sh|packaging/vendor-source\.sh|tools/e2e/install-arch\.sh|Cargo\.lock)$')"
+            echo "winget=$(match '^packaging/winget/')"
             echo "package=$(match "$package")"
-            echo "deb=$(match "$package|^(app|core|daemon|gnome-extension|tools/e2e)/|^rust-toolchain\.toml$")"
+            echo "deb=$(match "$package|^(app|core|daemon|gnome-extension|tools/e2e)/|^(install\.sh|rust-toolchain\.toml)$")"
           } >> "$GITHUB_OUTPUT"
 
   rust:
@@ -353,6 +355,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ubuntu:26.04
     steps:
+      - name: Install git (checkout keeps the history with it)
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -361,8 +365,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo build --release --locked -p uti -p uti-daemon
       - run: packaging/deb/build.sh 0.0.0 dist
+      - name: Assemble the PPA's source packages
+        run: packaging/deb/ppa.sh HEAD "$RUNNER_TEMP/ppa"
       - name: Upload them for the checks
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -419,6 +424,26 @@ jobs:
             target/e2e/*/*.png
             target/e2e/*/*.log
           if-no-files-found: ignore
+
+  # install.sh and `uti --setup` for a new user, up to a running uti-daemon.
+  first-setup:
+    name: Installation (ubuntu)
+    needs: deb
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -n debs -D dist
+      - run: sudo modprobe uinput
+      - run: tools/e2e/first-setup.sh dist
 
   windows-test:
     name: Windows lint and test
@@ -522,31 +547,47 @@ jobs:
             dist/e2e/*/*.log
           if-no-files-found: ignore
 
-  # AUR: builds packaging/aur/PKGBUILD against the latest release tarball.
-  aur:
-    name: AUR package
+  # Arch Linux: builds the packages without network, as the Open Build Service
+  # does, and installs them with install.sh.
+  arch:
+    name: Arch packages
     needs: changes
-    if: needs.changes.outputs.aur == 'true'
+    if: needs.changes.outputs.arch == 'true'
     runs-on: ubuntu-latest
-    container: archlinux:base-devel
+    container:
+      image: archlinux:base-devel
+      options: --cap-add SYS_ADMIN # unshare: a build without network
+    steps:
+      - name: Install git (checkout keeps the history with it)
+        run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: packaging/obs/publish.sh HEAD --check dist
+      - run: tools/e2e/install-arch.sh dist
+
+  # winget: installs the latest release from packaging/winget on Windows.
+  winget:
+    name: winget package
+    needs: changes
+    if: needs.changes.outputs.winget == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build
+      - name: Install, start, upgrade, uninstall
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
         run: |
-          version=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/$REPO/releases/latest" |
-            sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
-          packaging/aur/publish.sh "$version" --check
+          $tag = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" --jq .tag_name
+          ./packaging/winget/publish.ps1 $tag.TrimStart("v") -Check
 
   # Required status check: passes when every job passed or was skipped.
   ci:
     name: Merge gate
-    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, ubuntu-desktop, windows-test, windows, windows-desktop, aur]
+    needs: [changes, rust, desktop, results, deny, markdown, extension, package, deb, ubuntu-desktop, first-setup, windows-test, windows, windows-desktop, arch, winget]
     if: always()
     runs-on: ubuntu-latest
     steps:

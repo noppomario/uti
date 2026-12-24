@@ -5,11 +5,12 @@
 #
 # The Windows zips and .deb files are built first and the GitHub Release
 # appears with all of them, so a failed build publishes nothing (re-run the
-# failed jobs). Then COPR, winget and the AUR are updated; each warns and
-# skips when its secret is not set.
+# failed jobs). Then COPR, winget, the AUR, the Ubuntu PPA and the Open Build
+# Service (Arch Linux) are updated; each warns and skips when its secret is not set.
 #
 # Run by hand (workflow_dispatch) it updates one of those channels again for
-# a published release, with the packaging files of the chosen branch.
+# a published release; the PPA gets the packaging files of the tag, the others
+# those of the chosen branch.
 name: Release
 
 on:
@@ -26,7 +27,7 @@ on:
       channel:
         description: Channel to update again
         type: choice
-        options: [copr, winget, aur]
+        options: [copr, winget, aur, ppa, obs]
         required: true
 
 permissions:
@@ -117,7 +118,6 @@ jobs:
           persist-credentials: false
       - name: Install build packages
         run: packaging/deb/install-build-deps.sh
-      - run: cargo build --release --locked -p uti -p uti-daemon
       - run: packaging/deb/build.sh "${TAG#v}" dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -152,7 +152,7 @@ jobs:
           # The first section, without its heading (`just lint-notes` checks the version).
           awk '/^## / { if (n++) exit; next } n' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           # gh keeps the release a draft until every file is uploaded.
-          gh release create "$TAG" dist/* --verify-tag --title "$TAG" \
+          gh release create "$TAG" dist/* install.sh --verify-tag --title "$TAG" \
             --notes-file "$RUNNER_TEMP/notes.md"
 
   copr:
@@ -182,20 +182,19 @@ jobs:
     if: >-
       !cancelled() && needs.tag.result == 'success' &&
       (needs.release.result == 'success' || inputs.channel == 'winget')
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     env:
       TAG: ${{ needs.tag.outputs.tag }}
-      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
     steps:
-      - if: env.WINGET_TOKEN == ''
+      - if: env.GITHUB_TOKEN == ''
         run: echo "::warning::WINGET_TOKEN is not set; winget was not updated"
-      - if: env.WINGET_TOKEN != ''
-        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
+      - if: env.GITHUB_TOKEN != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          identifier: noppomario.uti
-          release-tag: ${{ env.TAG }}
-          installers-regex: '-windows-x64\.zip$'
-          token: ${{ env.WINGET_TOKEN }}
+          persist-credentials: false
+      - if: env.GITHUB_TOKEN != ''
+        run: ./packaging/winget/publish.ps1 $env:TAG.TrimStart("v")
 
   # Pushes packaging/aur to ssh://aur@aur.archlinux.org/uti.git with the key
   # in AUR_SSH_PRIVATE_KEY (the AUR account's key).
@@ -221,3 +220,68 @@ jobs:
       - if: env.AUR_SSH_PRIVATE_KEY != ''
         name: Push to the AUR
         run: packaging/aur/publish.sh "${TAG#v}"
+
+  # Ubuntu PPA: uploads signed source packages (packaging/deb/ppa.sh);
+  # Launchpad builds them. Needs PPA_GPG_PRIVATE_KEY (docs/DEVELOPMENT.md);
+  # the variable PPA names another archive than ppa:noppomario/uti.
+  ppa:
+    name: Ubuntu PPA
+    needs: [tag, release]
+    if: >-
+      !cancelled() && needs.tag.result == 'success' &&
+      (needs.release.result == 'success' || inputs.channel == 'ppa')
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    env:
+      TAG: ${{ needs.tag.outputs.tag }}
+      PPA: ${{ vars.PPA || 'ppa:noppomario/uti' }}
+      PPA_GPG_PRIVATE_KEY: ${{ secrets.PPA_GPG_PRIVATE_KEY }}
+    steps:
+      - if: env.PPA_GPG_PRIVATE_KEY == ''
+        run: echo "::warning::PPA_GPG_PRIVATE_KEY is not set; the PPA was not updated"
+      - if: env.PPA_GPG_PRIVATE_KEY != ''
+        name: Install git (checkout keeps the history with it)
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
+      - if: env.PPA_GPG_PRIVATE_KEY != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0 # the tag itself
+          persist-credentials: false
+      - if: env.PPA_GPG_PRIVATE_KEY != ''
+        name: Install build packages
+        run: packaging/deb/install-build-deps.sh
+      - if: env.PPA_GPG_PRIVATE_KEY != ''
+        name: Upload to the PPA
+        run: packaging/deb/ppa.sh "$TAG" "$RUNNER_TEMP/ppa" "$PPA"
+
+  # Arch Linux and Omarchy: sends packaging/aur/PKGBUILD with its sources to
+  # the Open Build Service and waits for the build (packaging/obs/publish.sh).
+  # The variable OBS_PROJECT names another project than home:noppomario:uti.
+  obs:
+    name: Open Build Service
+    needs: [tag, release]
+    if: >-
+      !cancelled() && needs.tag.result == 'success' &&
+      (needs.release.result == 'success' || inputs.channel == 'obs')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TAG: ${{ needs.tag.outputs.tag }}
+      PROJECT: ${{ vars.OBS_PROJECT || 'home:noppomario:uti' }}
+      OBS_SSH_PRIVATE_KEY: ${{ secrets.OBS_SSH_PRIVATE_KEY }}
+    steps:
+      - if: env.OBS_SSH_PRIVATE_KEY == ''
+        run: echo "::warning::OBS_SSH_PRIVATE_KEY is not set; the Arch Linux packages were not updated"
+      # The packaging files of the chosen branch, with the sources of the tag.
+      - if: env.OBS_SSH_PRIVATE_KEY != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.channel && github.ref || env.TAG }}
+          fetch-depth: 0 # the tag itself
+          persist-credentials: false
+      - if: env.OBS_SSH_PRIVATE_KEY != ''
+        run: pipx install osc==1.28.0 # Ubuntu's is too old
+      - if: env.OBS_SSH_PRIVATE_KEY != ''
+        name: Build it there
+        run: packaging/obs/publish.sh "$TAG" "$PROJECT"

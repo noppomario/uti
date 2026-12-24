@@ -1,0 +1,4 @@
+target/release/uti usr/bin
+app/packaging/io.github.noppomario.uti.desktop usr/share/applications
+app/packaging/io.github.noppomario.uti.metainfo.xml usr/share/metainfo
+app/packaging/icons usr/share
