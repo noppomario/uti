@@ -2,7 +2,6 @@
 // and input and screenshots through the compositor (Mutter's RemoteDesktop
 // API, or `wayland-input.py` and wtype).
 
-import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import System from 'system';
@@ -31,8 +30,9 @@ export function readFile(path) {
     return new TextDecoder().decode(GLib.file_get_contents(path)[1]);
 }
 
-/** Replaces file `path` in one step. */
+/** Replaces file `path` in one step; its folder may not be there yet. */
 export function writeFile(path, text) {
+    GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755);
     GLib.file_set_contents(path, text);
 }
 
@@ -41,6 +41,7 @@ export const remove = path => GLib.unlink(path);
 export const copyFile = (from, to) => run('cp', from, to);
 export const inPath = program => GLib.find_program_in_path(program) !== null;
 
+/** @returns {any} */
 function call(name, path, iface, method, params = null, type = null) {
     return Gio.DBus.session.call_sync(
         name,
@@ -232,37 +233,10 @@ export function screenshot(path) {
         const iface = 'org.gnome.Shell.Screenshot';
         call(iface, '/org/gnome/Shell/Screenshot', iface, 'Screenshot', new GLib.Variant('(bbs)', [true, false, path]));
     } else if (DESKTOP === 'kwin') {
-        kwinScreenshot(path);
+        throw new Error("KWin's virtual output draws nothing without a GPU");
     } else {
         run('grim', '-c', path);
     }
-}
-
-/** Saves the workspace through KWin's ScreenShot2, which writes raw pixels. */
-function kwinScreenshot(path) {
-    const [file] = Gio.File.new_tmp('uti-e2e-XXXXXX');
-    const raw = file.replace(null, false, Gio.FileCreateFlags.NONE, null);
-    const [result] = Gio.DBus.session.call_with_unix_fd_list_sync(
-        'org.kde.KWin.ScreenShot2',
-        '/org/kde/KWin/ScreenShot2',
-        'org.kde.KWin.ScreenShot2',
-        'CaptureWorkspace',
-        new GLib.Variant('(a{sv}h)', [{'include-cursor': new GLib.Variant('b', true)}, 0]),
-        new GLib.VariantType('(a{sv})'),
-        Gio.DBusCallFlags.NONE,
-        10000,
-        Gio.UnixFDList.new_from_array([raw.get_fd()]),
-        null,
-    );
-    const [{width, height, stride}] = result.recursiveUnpack();
-    let bytes = null;
-    waitFor(() => {
-        bytes = file.load_bytes(null)[0];
-        return bytes.get_size() >= stride * height;
-    });
-    // QImage's 32-bit formats: BGRA in memory.
-    Gdk.MemoryTexture.new(width, height, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, stride).save_to_png(path);
-    file.delete(null);
 }
 
 /** Starts GTK app <name>.js of this folder, its output in `log`: {stop()}. */
@@ -323,6 +297,7 @@ class TrayHost {
         }
     }
 
+    /** @returns {any} */
     _call(path, iface, method, params, type = null) {
         return Gio.DBus.session.call_sync(this.item[0], path, iface, method, params, type && new GLib.VariantType(type), 0, 2000, null);
     }

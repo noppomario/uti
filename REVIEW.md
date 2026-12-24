@@ -40,16 +40,21 @@ feature's name in `README.md`, `docs/`, `app/packaging/` (metainfo) and the text
 - They still describe what uti does: steps, defaults, keys, limits, supported systems.
 - A new feature, option or key that users have to know is in `README.md`.
 - The same fact is not stated in a second file.
+- `CLAUDE.md`, `.claude/rules/` and the skills still say how work is done here; nothing in them repeats
+  what the code or a check says by itself.
 - A decision that a later reader would question has an ADR; one that is overturned says so.
 
 ## Look
 
-No machine compares pictures. For a change of `app/src/ui.rs`, other widgets or `app/data/*.css`:
+The comment with the results of the desktops lists the pictures that differ from main, with a page to
+see them. The gate does not judge them:
 
-- Each `theme.size`, light and dark, and both languages still fit: longer Japanese or English texts,
-  long file names, an empty list.
-- If you can run it, take screenshots before and after (`just e2e`, `target/e2e/*/*.png`) and look
-  at them. If not, say in the review that the look was not checked.
+- Each listed picture is meant to change, and the new one looks right. None is listed that the change
+  has nothing to do with.
+- A new widget or state is in a picture: `tools/e2e/look.js` takes them in each `theme.size`, light and
+  dark, in both languages.
+- Look at the pictures. If the page cannot be opened, take them yourself on both commits (`just e2e
+  tools/e2e/look.js`, `target/e2e/look/*.look.png`), or say in the review that the look was not checked.
 
 ## Systems
 

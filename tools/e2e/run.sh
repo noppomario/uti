@@ -161,8 +161,7 @@ EOF
 
 start_kwin() {
   protocols /usr/share/plasma-wayland-protocols/fake-input.xml
-  XDG_CURRENT_DESKTOP=KDE KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 \
-    KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 XDG_CONFIG_HOME="$work/shell" \
+  XDG_CURRENT_DESKTOP=KDE KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 XDG_CONFIG_HOME="$work/shell" \
     kwin_wayland --virtual --width "${size%x*}" --height "${size#*x}" --scale "$scale" \
     --output-count "$outputs" --no-lockscreen --socket "$display" >"$work/shell.log" 2>&1 &
   shell=$!

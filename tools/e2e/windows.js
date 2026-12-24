@@ -6,6 +6,7 @@ import {execFileSync, spawn} from 'node:child_process';
 import {
     copyFileSync,
     existsSync,
+    mkdirSync,
     openSync,
     readFileSync,
     renameSync,
@@ -13,7 +14,7 @@ import {
     writeFileSync,
     writeSync,
 } from 'node:fs';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {Worker} from 'node:worker_threads';
 import {evdevCodes, Keys} from './keys.js';
 
@@ -34,6 +35,7 @@ export const readFile = path => readFileSync(path, 'utf8');
 
 /** Replaces file `path` in one step. */
 export function writeFile(path, text) {
+    mkdirSync(dirname(path), {recursive: true});
     writeFileSync(`${path}.new`, text);
     // The reader of the old one may have it open.
     for (let i = 0; ; i++) {

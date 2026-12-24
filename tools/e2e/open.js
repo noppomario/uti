@@ -46,6 +46,7 @@ const other = startTextApp();
 check(waitFor(() => other.text() === ''), 'the other app is shown');
 sleep(1000);
 input.moveTo(...POINTER);
+/** @type {[string, number, number][]} */
 const keys = [['left Ctrl', Ctrl.Left, Ctrl.Left], ['right Ctrl', Ctrl.Right, Ctrl.Right], ['one of each', Ctrl.Left, Ctrl.Right]];
 for (const [name, first, second] of keys) {
     triggers.doubleCtrl(first, second);
@@ -121,13 +122,15 @@ restart('uti');
 input.moveTo(...OUTSIDE);
 sleep(500);
 const [W, H] = MONITOR;
-for (const [name, x, y] of [
+/** @type {[string, number, number][]} */
+const corners = [
     // Not in GNOME's hot corner, below its panel.
-    ['top left', ...(DESKTOP === 'gnome' ? [20, 40] : [1, 1])],
+    DESKTOP === 'gnome' ? ['top left', 20, 40] : ['top left', 1, 1],
     ['top right', W - 2, 40],
     ['bottom left', 1, H - 2],
     ['bottom right', W - 2, H - 2],
-]) {
+];
+for (const [name, x, y] of corners) {
     input.moveTo(x, y);
     triggers.doubleCtrl();
     check(shown(), `${name}: opens`);

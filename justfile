@@ -32,6 +32,11 @@ lint-md: (_need "rumdl")
 lint-ext: (_need "biome")
     cd gnome-extension && biome ci .
 
+# Types of the extension and of the end-to-end checks: names, arguments and nulls
+lint-js: (_need "npm")
+    npm ci --prefix tools/types --no-audit --no-fund --silent
+    cd tools/types && npx --no-install tsc -p extension.json && npx --no-install tsc -p e2e.json
+
 # GitHub Actions workflow lint
 # (shellcheck is required: actionlint silently skips run: scripts without it)
 lint-gha: (_need "actionlint") (_need "shellcheck")
@@ -51,7 +56,7 @@ lint-tools: (_need "ruff") (_need "biome")
 lint-notes:
     @grep -qx "version = \"$(sed -n 's/^## //p' CHANGELOG.md | head -1)\"" Cargo.toml || { echo "The first section of CHANGELOG.md is not about the version in Cargo.toml" >&2; exit 1; }
 
-lint: lint-rust lint-md lint-ext lint-gha lint-sh lint-tools lint-notes
+lint: lint-rust lint-md lint-ext lint-js lint-gha lint-sh lint-tools lint-notes
 
 # Advisories, licenses, bans and sources of dependencies
 deny: (_need "cargo-deny")

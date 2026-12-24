@@ -3088,6 +3088,13 @@ made the next pull request wait for runners.
   changed lines on pull requests and everywhere weekly.
 - A new operation without a scenario fails: the app logs its messages, and
   `summary.py` compares them with the enums in the source.
+- Scenarios save pictures of uti alone, the same bytes each time. `look.py`
+  lists those that differ from main in the comment on the pull request. It does
+  not fail: whether a change is meant, only a review can say. No pictures in
+  the repository, which would change with every font of the distributions.
+- The JavaScript is type-checked (`just lint-js`) as it is: no build step, and
+  the extension stays the file that users get. The first run found a function
+  of the checks that had never worked.
 - `REVIEW.md` lists what stays with the review: whether sentences in the docs
   are true, the look, and whether expectations are right. The `merge` skill
   runs it in the session that merges. Not in CI: a public repository would
@@ -3112,6 +3119,9 @@ made the next pull request wait for runners.
 2. GitHub's merge queue: only for repositories of organizations.
 3. Reruns that turn a check green (as GitHub itself does): hides real bugs;
    most first failures here were some.
+4. Playwright: drives web pages and Electron only. A service or tool that
+   compares pictures (odiff, reg-suit): for pictures that never come out
+   quite the same; these do.
 
 ### Consequences
 

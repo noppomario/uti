@@ -67,7 +67,9 @@ check(/uti(\.exe")? --minimized/.test(autostart()), `hidden: ${autostart()}`);
 check(setting('Launch at Login', 'false') && autostart() === null, 'off again');
 
 feature('size');
-for (const [label, id, width] of [['Minimal', 'minimal', 300], ['Wide', 'wide', 500], ['Normal', 'normal', 320]]) {
+/** @type {[string, string, number][]} */
+const sizes = [['Minimal', 'minimal', 300], ['Wide', 'wide', 500], ['Normal', 'normal', 320]];
+for (const [label, id, width] of sizes) {
     check(setting('Window Size', label), `${label} chosen`);
     showPopup();
     check(waitFor(() => state().size[0] === width), `${label}: ${state().size}`);

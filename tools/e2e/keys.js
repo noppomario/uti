@@ -23,11 +23,13 @@ const EVDEV = {
     0xff52: 103, 0xff54: 108, 0xff51: 105, 0xff53: 106, 0xff0d: 28, 0xff1b: 1, 0xff09: 15,
     0xff08: 14, 0xffff: 111, 0xffbf: 60, 0xff67: 127, 0xffe3: 29, 0x20: 57,
 };
-for (const [first, row] of [[2, '1234567890'], [16, 'qwertyuiop'], [30, 'asdfghjkl'], [44, 'zxcvbnm']])
+/** @type {[number, string][]} */
+const ROWS = [
+    [2, '1234567890'], [16, 'qwertyuiop'], [30, 'asdfghjkl'], [44, 'zxcvbnm'],
+    [12, '-='], [26, '[]'], [39, ";'`"], [43, '\\'], [51, ',./'],
+];
+for (const [first, row] of ROWS)
     [...row].forEach((ch, i) => { EVDEV[ch.codePointAt(0)] = first + i; });
-[[12, '-='], [26, '[]'], [39, ";'`"], [43, '\\'], [51, ',./']].forEach(([first, row]) => {
-    [...row].forEach((ch, i) => { EVDEV[ch.codePointAt(0)] = first + i; });
-});
 /** Characters typed with Shift: the key each is on. */
 const SHIFTED = Object.fromEntries([
     ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(ch => [ch, ch.toLowerCase()]),

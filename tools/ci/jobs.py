@@ -42,6 +42,7 @@ RULES = [
     (r"docs/|\.claude/|(?!README)[^/]+\.md$|\.(gitignore|editorconfig|markdownlint\.json)$|lefthook\.yml$", set()),
     (r"\.github/(dependabot|workflows/codeql)\.yml$|app/run-dev\.sh$", set()),
     (r"ruff\.toml$|tools/biome\.json$", set()),
+    (r"tools/types/", set()),
     (r"tools/stores/", {"stores"}),
     (r"\.cargo/mutants\.toml$", {"mutants"}),
     (r"PSScriptAnalyzerSettings\.psd1$", {"windows-test"}),

@@ -43,6 +43,17 @@ class Docs(unittest.TestCase):
                 if "/" in path and path.split("/")[0] in tops:
                     self.assertTrue(path in FOLDERS or fnmatch.filter(FILES | FOLDERS, pattern), f"{doc}: {path}")
 
+    def test_claude_knows_the_folders(self):
+        folders = {f"`{file.split('/')[0]}/`" for file in FILES if "/" in file and not file.startswith(".")}
+        self.assertEqual([folder for folder in sorted(folders) if folder not in read("CLAUDE.md")], [])
+
+    def test_rules_are_about_files(self):
+        rules = [file for file in FILES if file.startswith(".claude/rules/")]
+        self.assertTrue(rules)
+        for rule in rules:
+            for pattern in re.findall(r'^  - "(.*)"$', read(rule).split("---")[1], flags=re.M):
+                self.assertTrue(fnmatch.filter(FILES, pattern), f"{rule}: {pattern}")
+
     def test_recipes_exist(self):
         recipes = set(re.findall(r"^([a-z][\w-]*)\b[^\n=]*:", read("justfile"), flags=re.M))
         found = {

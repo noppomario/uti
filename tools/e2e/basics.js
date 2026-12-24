@@ -98,7 +98,8 @@ check(waitFor(() => other.text() === 'Beta'), `the snippet is pasted: ${other.te
 
 feature('hide');
 // Every way to hide.
-for (const [how, hide] of [
+/** @type {[string, () => void][]} */
+const ways = [
     ['a click on another app', () => {
         input.glide(...OUTSIDE);
         sleep(500);
@@ -106,7 +107,8 @@ for (const [how, hide] of [
         input.click();
     }],
     ['double Ctrl', () => triggers.doubleCtrl()],
-]) {
+];
+for (const [how, hide] of ways) {
     action('hide');
     hidden();
     input.moveTo(...POINTER);

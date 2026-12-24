@@ -9,6 +9,7 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
 
 use adw::prelude::*;
@@ -147,9 +148,12 @@ pub enum Msg {
     Setting(settings::Event),
     /// Development aid: `UTI_DEBUG_SNAPSHOT` after a `debug-key`.
     DebugSnapshot,
+    /// The same of the settings window.
+    DebugSnapshotSettings,
     /// Development aid: write the Launcher state and row positions as JSON.
     DebugState(String),
-    /// Development aid: `title=value` for a row of the settings window.
+    /// Development aid: `title=value` for a row of the settings window,
+    /// `page=id` to show another page, or `close`.
     DebugSetting(String),
     /// Open the palette asked for from Settings, now that the popup is shown.
     PresentPalette,
@@ -663,6 +667,12 @@ impl App {
                 debug_snapshot(&self.ui.root, &popovers);
                 None
             },
+            Msg::DebugSnapshotSettings => {
+                if let Some(ui) = &self.settings {
+                    debug_snapshot(&ui.window, &[]);
+                }
+                None
+            },
             Msg::DebugSetting(change) => {
                 if change == "close" {
                     if let Some(ui) = &self.settings {
@@ -671,7 +681,12 @@ impl App {
                     return;
                 }
                 let (title, value) = change.split_once('=').unwrap_or((&change, ""));
-                let done = self.settings.as_ref().is_some_and(|ui| ui.debug_set(title, value));
+                let done = self.settings.as_ref().is_some_and(|ui| {
+                    if title != "page" {
+                        return ui.debug_set(title, value);
+                    }
+                    SettingsPage::from_id(value).map(|page| ui.open(page)).is_some()
+                });
                 eprintln!("DEBUG setting {change}: {done}");
                 None
             },
@@ -2585,9 +2600,6 @@ impl App {
             if let Some(toggle) = self.ui.tab_group.toggle_by_name(ui::page_name(tab)) {
                 toggle.set_tooltip(ui::tab_label(tab).0);
             }
-            if let Some(list) = self.ui.lists.get(&tab) {
-                list.set_placeholder(Some(&ui::empty_page(tab)));
-            }
         }
         self.ui.pin.set_tooltip_text(Some(crate::i18n::t("main.pin")));
         self.nav.close_palette();
@@ -2726,7 +2738,11 @@ impl App {
             Tab::Launcher => unreachable!("handled above"),
         };
         self.nav.set_len(tab, rows.len());
+        // Also removes the placeholder.
         listbox.remove_all();
+        if rows.is_empty() {
+            listbox.set_placeholder(Some(&ui::empty_page(tab, !data.query.is_empty())));
+        }
         for (index, (text, tooltip)) in rows.iter().enumerate() {
             let spec = ui::RowSpec {
                 index,
@@ -2782,6 +2798,9 @@ impl App {
         self.nav.set_launcher_rows(rows);
         if let Some(list) = self.ui.lists.get(&Tab::Launcher) {
             self.fill_level(list, 0, &self.launcher_rows, searching);
+            if self.launcher_rows.is_empty() {
+                list.set_placeholder(Some(&ui::empty_page(Tab::Launcher, searching)));
+            }
         }
         self.sync_tree();
         if self.nav.tab() == Tab::Launcher && self.ui.root.is_visible() {
@@ -3023,6 +3042,11 @@ impl App {
             "snippets": self.debug_snippets(),
             "query": self.ui.search.text().to_string(),
             "searchShown": self.ui.search_bar.is_search_mode(),
+            // What the page says instead of rows.
+            "message": self.ui.lists.get(&self.nav.tab()).and_then(|list| {
+                let page = list.first_child().and_downcast::<adw::StatusPage>()?;
+                page.is_child_visible().then(|| page.title().to_string())
+            }),
             "tabTips": Tab::ALL
                 .iter()
                 .filter_map(|&t| self.ui.tab_group.toggle_by_name(ui::page_name(t)))
@@ -3488,7 +3512,6 @@ fn build_list(tab: Tab, tx: &Sender, drop_ok: &Rc<Cell<bool>>) -> gtk::ListBox {
         .focusable(true)
         .css_classes(["navigation-sidebar"])
         .build();
-    listbox.set_placeholder(Some(&ui::empty_page(tab)));
     let t = tx.clone();
     if tab == Tab::Launcher {
         listbox.add_css_class("uti-tree");
@@ -3670,36 +3693,65 @@ fn popover_origin(root: &adw::ApplicationWindow, popover: &gtk::Popover) -> (f64
     (x - rx, y - ry)
 }
 
+/// How long a debug snapshot waits for the window to look as it did before.
+const SNAPSHOT_SETTLE: std::time::Duration = std::time::Duration::from_millis(200);
+
 /// Development aid: with `UTI_DEBUG_SNAPSHOT=<file.png>`, renders the window
-/// and the given popovers (separate surfaces) to one PNG, shortly after.
+/// and the given popovers (separate surfaces) to one PNG, as soon as two
+/// pictures in a row are the same: nothing moves any more.
 fn debug_snapshot(root: &adw::ApplicationWindow, popovers: &[gtk::Popover]) {
-    let Ok(path) = std::env::var("UTI_DEBUG_SNAPSHOT") else {
+    static LATEST: AtomicU32 = AtomicU32::new(0);
+    let Some(path) = std::env::var_os("UTI_DEBUG_SNAPSHOT").map(std::path::PathBuf::from) else {
         return;
     };
+    // One that is still waiting would write the picture asked for before.
+    let id = LATEST.fetch_add(1, Ordering::Relaxed) + 1;
+    // Always the same picture: a blinking caret is there or not.
+    root.settings().set_gtk_cursor_blink(false);
     let root = root.clone();
     let popovers = popovers.to_vec();
-    glib::timeout_add_local_once(std::time::Duration::from_millis(500), move || {
-        let snapshot = gtk::Snapshot::new();
-        let at = |w: &gtk::Widget, (x, y): (f64, f64)| {
-            snapshot.save();
-            snapshot.translate(&gtk::graphene::Point::new(x as f32, y as f32));
-            gtk::WidgetPaintable::new(Some(w)).snapshot(
-                &snapshot,
-                f64::from(w.width()),
-                f64::from(w.height()),
-            );
-            snapshot.restore();
-        };
-        at(root.upcast_ref(), (0.0, 0.0));
-        for popover in popovers.iter().filter(|p| p.is_visible()) {
-            at(popover.upcast_ref(), popover_origin(&root, popover));
+    let mut last = None;
+    let mut tries = 0;
+    glib::timeout_add_local(SNAPSHOT_SETTLE, move || {
+        if LATEST.load(Ordering::Relaxed) != id {
+            return glib::ControlFlow::Break;
         }
-        if let (Some(node), Some(renderer)) = (snapshot.to_node(), root.renderer()) {
-            if let Err(e) = renderer.render_texture(&node, None).save_to_png(&path) {
-                eprintln!("Snapshot failed: {e}");
-            }
+        let now = render(&root, &popovers);
+        tries += 1;
+        if tries < 20 && (now.is_none() || now != last) {
+            last = now;
+            return glib::ControlFlow::Continue;
         }
+        // Written whole, then renamed: scripts wait for the file.
+        let tmp = path.with_extension("tmp");
+        let written =
+            now.map(|png| std::fs::write(&tmp, &png).and_then(|()| std::fs::rename(&tmp, &path)));
+        if !matches!(written, Some(Ok(()))) {
+            eprintln!("Snapshot failed: {written:?}");
+        }
+        glib::ControlFlow::Break
     });
+}
+
+/// The window and the visible ones of `popovers` as a PNG.
+fn render(root: &adw::ApplicationWindow, popovers: &[gtk::Popover]) -> Option<glib::Bytes> {
+    let snapshot = gtk::Snapshot::new();
+    let at = |w: &gtk::Widget, (x, y): (f64, f64)| {
+        snapshot.save();
+        snapshot.translate(&gtk::graphene::Point::new(x as f32, y as f32));
+        gtk::WidgetPaintable::new(Some(w)).snapshot(
+            &snapshot,
+            f64::from(w.width()),
+            f64::from(w.height()),
+        );
+        snapshot.restore();
+    };
+    at(root.upcast_ref(), (0.0, 0.0));
+    for popover in popovers.iter().filter(|p| p.is_visible()) {
+        at(popover.upcast_ref(), popover_origin(root, popover));
+    }
+    let node = snapshot.to_node()?;
+    Some(root.renderer()?.render_texture(&node, None).save_to_png_bytes())
 }
 
 /// Development aid: does what a script writes to file `path`, one action per
@@ -3765,6 +3817,7 @@ fn register_actions(app: &adw::Application, tx: &Sender) {
                 },
                 // The Settings window's close button.
                 Some("close-settings") => return send(&t, Msg::DebugSetting("close".into())),
+                Some("snap-settings") => return send(&t, Msg::DebugSnapshotSettings),
                 // Anything else: `UTI_DEBUG_SNAPSHOT` with open popovers.
                 _ => return send(&t, Msg::DebugSnapshot),
             };
