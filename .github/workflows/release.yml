@@ -101,11 +101,12 @@ jobs:
           pattern: release-*
           path: dist
           merge-multiple: true
+      - uses: ./.github/actions/tools
       - name: Check the files
         run: |
           cp install.sh dist/
           ls -l dist
-          python3 tools/ci/release.py check dist "$VERSION" "$RUNNER_TEMP/notes.md"
+          uti-tools release check dist "$VERSION" "$RUNNER_TEMP/notes.md"
       - name: Tag
         if: github.event_name == 'pull_request'
         env:

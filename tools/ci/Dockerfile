@@ -1,4 +1,4 @@
-# A container for jobs of ci.yml with their packages (images.py, images.yml).
+# A container for jobs of ci.yml with their packages (tools/src/images.rs, images.yml).
 ARG BASE
 FROM $BASE
 ARG ENVIRONMENT

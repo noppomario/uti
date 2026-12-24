@@ -13,6 +13,8 @@ pkgs=$(realpath "${3:?$usage}")
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 box="uti-readme-$$"
+tools=(cargo run -q --manifest-path "$root/Cargo.toml" -p uti-tools --locked --)
+! command -v uti-tools >/dev/null || tools=(uti-tools)
 # GNOME, except on Arch, where Omarchy is the one that counts.
 desktop=GNOME
 [[ $system != arch ]] || desktop=Hyprland
@@ -36,7 +38,7 @@ answers=y
 [[ $system != fedora ]] || answers=$'y\n1'
 step() {
   local commands
-  commands=$(python3 "$here/blocks.py" show "$system" "$1")
+  commands=$("${tools[@]}" readme show "$system" "$1")
   echo "-- $1" >&2
   echo "$commands" >&2
   as_user "yes $(printf '%q' "$answers") 2>/dev/null | timeout 180 bash -ec $(printf '%q' "$commands")" 2>&1 |
@@ -86,7 +88,7 @@ check_installed() {
   ok "$1: packages, group, service, extension, and the daemon runs after the next login"
 }
 
-# A ready one (tools/ci/images.py) comes from the Dockerfile, too.
+# A ready one (tools/src/images.rs) comes from the Dockerfile, too.
 if [[ $image == ghcr.io/* ]]; then
   docker pull -q "$image" >/dev/null
   docker tag "$image" "uti-readme-$system"
@@ -110,7 +112,7 @@ done
 in_box grep '^serving' /tmp/standin.log || fail "the stand-in does not start"
 login
 
-script=$(python3 "$here/blocks.py" show "$system" script)
+script=$("${tools[@]}" readme show "$system" script)
 if out=$(in_box bash -c "$script" 2>&1); then fail "the script runs as root: $out"; fi
 ok "root is refused"
 
@@ -132,7 +134,7 @@ out=$(step script) || fail "script again: $out"
 [[ $out == *"Start uti and press Ctrl twice"* && $out != *"Adding tester"* ]] || fail "script again: $out"
 ok "the script again changes nothing"
 
-for name in $(python3 "$here/blocks.py" list "$system"); do
+for name in $("${tools[@]}" readme list "$system"); do
   case "$name" in
     script) ;;
     remove)

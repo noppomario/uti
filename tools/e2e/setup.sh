@@ -18,20 +18,20 @@ case "$ID" in
     # minrate and timeout: leave a slow mirror for another one; one has taken 10 minutes.
     dnf install -y --setopt=install_weak_deps=False --setopt=keepcache=True --setopt=minrate=100k --setopt=timeout=10 \
       git gcc rustup gtk4-devel libadwaita-devel gtk4-layer-shell-devel wayland-devel \
-      gjs dbus-daemon python3 procps-ng adwaita-icon-theme adwaita-sans-fonts \
+      gjs dbus-daemon procps-ng adwaita-icon-theme adwaita-sans-fonts \
       google-noto-sans-cjk-vf-fonts "${packages[@]}"
     ;;
   arch)
     [[ "$desktop" == hyprland ]] || { echo "no packages for $desktop on Arch" >&2; exit 1; }
     pacman -Syu --noconfirm --needed git gcc pkgconf rustup gtk4 libadwaita gtk4-layer-shell \
-      wayland gjs dbus python adwaita-icon-theme adwaita-fonts mesa \
+      wayland gjs dbus adwaita-icon-theme adwaita-fonts mesa \
       hyprland wtype grim
     ;;
   ubuntu)
     [[ "$desktop" == gnome ]] || { echo "no packages for $desktop on Ubuntu" >&2; exit 1; }
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      gnome-shell gnome-control-center gjs dbus-daemon libglib2.0-bin python3 procps \
+      gnome-shell gnome-control-center gjs dbus-daemon libglib2.0-bin procps \
       adwaita-icon-theme fonts-adwaita-sans fonts-noto-cjk
     ;;
   *) echo "unknown distribution: $ID" >&2; exit 1 ;;

@@ -121,7 +121,7 @@ installs them in a container. `E2E_BIN` checks an installed `uti` with the scena
 signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses
 another `theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`). The
 scenario `look` takes such pictures in every size, color and language, the same bytes each time, so
-`tools/e2e/look.py` can list on a pull request what looks different from main. Results, logs and
+`uti-tools` (`tools/src/look.rs`) can list on a pull request what looks different from main. Results, logs and
 screenshots land in `target/e2e/` (KWin: uti alone, its virtual output renders nothing without a
 GPU).
 
@@ -188,12 +188,12 @@ Subsequent builds are much faster (<30 seconds for small changes).
 
 `ci.yml` runs the `just` recipes. A green `Merge gate` is meant to be enough to merge (ADR-056):
 
-- `Select jobs` picks the jobs by changed files from the rules in `tools/ci/jobs.py`; docs-only PRs run lint only. A file without a rule gets every job. The gate compares the jobs that were needed with those that passed, so a job skipped by mistake closes it.
+- `Select jobs` picks the jobs by changed files from the rules in `tools/src/jobs.rs`; docs-only PRs run lint only. A file without a rule gets every job. The gate compares the jobs that were needed with those that passed, so a job skipped by mistake closes it.
 - What no check sees is up to the review before the merge: [REVIEW.md](../REVIEW.md), in the `merge` skill.
 - A scenario that fails counts as failed even if it passes when it runs again alone. Find the cause; `Re-run failed jobs` is for trouble outside uti, such as a mirror.
 - Every job has a time limit, two to three times what it usually takes. `just test-tools` checks this and the rules.
 - A push to `main` checks nothing again if the merged branch had all of `main`, except to write the caches when what they depend on changed. Otherwise it runs everything.
-- Linux jobs run in containers that have their packages (`ghcr.io/noppomario/uti/ci`), built by `images.yml` from `tools/ci/images.py` when those change and weekly. Without a matching one they start from the plain distribution, as the weekly run and release PRs always do: slower, same result.
+- Linux jobs run in containers that have their packages (`ghcr.io/noppomario/uti/ci`), built by `images.yml` from `tools/src/images.rs` when those change and weekly. Without a matching one they start from the plain distribution, as the weekly run and release PRs always do: slower, same result.
 - When a push to `main` or the weekly run fails, it opens the issue "CI fails on main".
 
 The weekly run does everything, so an update of a desktop that breaks uti shows up without a change here. It and manual ones run each scenario three times, to find those that fail now and then, and add GNOME on Fedora Rawhide, which tells early what the next GNOME breaks and never holds up a merge.
@@ -202,7 +202,7 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | --- | --- |
 | Rust lint and test | `fedora:44`, `just deny lint-rust test` |
 | Tests notice changes | `just mutants` ([cargo-mutants](https://mutants.rs/): `cargo install --locked cargo-mutants`) breaks `core/` and `app/src/state/` in one place after the other; a test has to fail each time. Pull requests: the changed lines; weekly: everything |
-| Published versions | weekly: the stores that the README installs from have the latest release (`tools/stores/stores.py`, with a list of those that have no uti yet) |
+| Published versions | weekly: the stores that the README installs from have the latest release (`tools/src/stores.rs`, with a list of those that have no uti yet) |
 | Desktop (gnome, fedora44, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:45`, GNOME also in `fedora:44`, Hyprland in Arch (each split over jobs) |
 | Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works at the first try in each environment, and, when all of them ran, unless some scenario used each operation of the app; table in the run summary and one PR comment, with the pictures that differ from main's |
 | Docs and tools lint | `just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes test-tools`: also that the docs name files, recipes, jobs and options that exist |
@@ -214,7 +214,7 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | winget package | installs, starts, updates and uninstalls `packaging/winget` with the latest release on Windows |
 | Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files (`build-deb.yml`, as `release.yml`) |
 | PPA source packages | `packaging/deb/ppa.sh` assembles them, unsigned |
-| Release rehearsal | the files of the two builds and the notes are what a release needs: `tools/ci/release.py`, as `release.yml` before it publishes |
+| Release rehearsal | the files of the two builds and the notes are what a release needs: `tools/src/release.rs`, as `release.yml` before it publishes |
 | Installation (Fedora, Ubuntu, Arch) | the command blocks of `README.md` as they stand there, for a new user with systemd: the script, up to a running daemon after the next login, the removal, the installation by hand (`tools/readme/run.sh`). The hosts are replaced by a local server with signed repositories of this run's packages. `tools/readme/blocks.toml` lists every block; one without an entry fails |
 | Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` |
 | Merge gate | the only required check: every job that `Select jobs` picked passed |
@@ -265,7 +265,7 @@ gh pr create --base main --fill
 
 The first section of `CHANGELOG.md` is the release notes, written for users of the last published version: what they can do now, which bugs they had are gone, known issues, and a link to all changes. No tests, CI or fixes of things never released. `just lint-notes` checks that it is about the version in `Cargo.toml`.
 
-When the PR merges, `release.yml` builds the Windows zips and `.deb` files, checks them (`tools/ci/release.py`), tags the merge commit with `GITHUB_TOKEN` (no PAT needed), publishes the GitHub Release with the files, `install.sh` and the first section of `CHANGELOG.md`, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is tagged or published: re-run the failed jobs, or merge the fix from a new branch `release/vX.Y.Z` of the same name. After the tag, release the next patch version instead; write its notes from the last published one. To update COPR, winget, the AUR, the PPA or the Open Build Service again later, run the workflow by hand with the tag and the channel (the PPA gets the packaging files of the tag, the others those of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
+When the PR merges, `release.yml` builds the Windows zips and `.deb` files, checks them (`tools/src/release.rs`), tags the merge commit with `GITHUB_TOKEN` (no PAT needed), publishes the GitHub Release with the files, `install.sh` and the first section of `CHANGELOG.md`, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is tagged or published: re-run the failed jobs, or merge the fix from a new branch `release/vX.Y.Z` of the same name. After the tag, release the next patch version instead; write its notes from the last published one. To update COPR, winget, the AUR, the PPA or the Open Build Service again later, run the workflow by hand with the tag and the channel (the PPA gets the packaging files of the tag, the others those of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
 
 ### Packages (COPR)
 

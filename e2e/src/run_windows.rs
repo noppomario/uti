@@ -277,16 +277,14 @@ fn stop(child: &mut Child) {
 
 pub fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
-    let [app, out, part] = &args[..] else {
-        eprintln!("usage: uti-e2e APP_DIR OUT_DIR I/N");
+    let [app, out, scenarios @ ..] = &args[..] else {
+        eprintln!("usage: uti-e2e APP_DIR OUT_DIR SCENARIO..");
         exit(1);
     };
     let folder = |path: &str| {
         fs::create_dir_all(path)?;
         fs::canonicalize(path).map(plain)
     };
-    let summary = format!("{TOOLS}/summary.py");
-    let scenarios = run("python", &[&summary, "--scenarios", "windows", part]);
     let runner = Runner {
         app: folder(app).expect("the folder of uti"),
         out: folder(out).expect("the output folder"),
@@ -294,13 +292,9 @@ pub fn main() {
         editor: powershell(ADD_EDITOR),
     };
     assert!(!runner.editor.is_empty(), "the Start menu does not list E2E Editor");
-    println!(
-        "{} on {}",
-        scenarios.split_whitespace().collect::<Vec<_>>().join(" "),
-        runner.monitor
-    );
+    println!("{} on {}", scenarios.join(" "), runner.monitor);
     println!("E2E Editor is {}", runner.editor);
     let times = env::var("E2E_REPEAT").map_or(1, |n| n.parse().expect("E2E_REPEAT is a number"));
-    let failed = scenarios.split_whitespace().filter(|name| !runner.check(name, times)).count();
+    let failed = scenarios.iter().filter(|name| !runner.check(name, times)).count();
     exit(i32::from(failed > 0));
 }

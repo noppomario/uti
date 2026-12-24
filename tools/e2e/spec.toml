@@ -1,6 +1,6 @@
 # What "uti works" means: every feature below, on every environment. The
 # "Results by desktop" job fails, and with it the merge gate, unless all
-# checks of each one passed (summary.py). [scenario] is
+# checks of each one passed (tools/src/results.rs). [scenario] is
 # e2e/tests/scenarios/<scenario>.rs, its keys the feature() calls there.
 
 # Environments, by the name of their results.

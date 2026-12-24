@@ -1,6 +1,6 @@
 //! Pictures of what the other scenarios do not show: every tab in each window
 //! size, light and dark, in both languages, with short and long texts and with
-//! none; and the pages of Settings. look.py compares them with those of main.
+//! none; and the pages of Settings. uti-tools compares them with those of main.
 
 use serde_json::json;
 use std::cell::Cell;

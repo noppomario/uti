@@ -25,6 +25,7 @@ jobs:
         with:
           name: ${{ inputs.artifact }}
           path: dist
+      - uses: ./.github/actions/tools
       - run: sudo modprobe uinput
       - env:
           SYSTEM: ${{ inputs.system }}
