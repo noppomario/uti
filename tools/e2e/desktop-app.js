@@ -15,6 +15,7 @@ app.connect('activate', () => {
     // As Plasma's does: a click on it takes the keyboard.
     LayerShell.set_keyboard_mode(window, LayerShell.KeyboardMode.ON_DEMAND);
     for (const edge of ['LEFT', 'TOP', 'RIGHT', 'BOTTOM']) LayerShell.set_anchor(window, LayerShell.Edge[edge], true);
+    window.connect('map', () => print('shown'));
     window.present();
 });
 app.run([System.programInvocationName]);

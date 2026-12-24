@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "daemon", "app"]
+members = ["core", "daemon", "app", "e2e"]
 resolver = "2"
 
 # The release version of all packages (`just bump X.Y.Z`).

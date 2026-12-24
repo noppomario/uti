@@ -1,5 +1,5 @@
 # text-app.js for Windows: a maximized window with one text box that has the
-# focus; writes its text to $Out on every change and does what $Out.do asks.
+# focus; writes its text, and whether it has the keyboard, to $Out and does what $Out.do asks.
 param([Parameter(Mandatory)] [string] $Out)
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot/retry.ps1"
@@ -15,10 +15,12 @@ $form = [Windows.Forms.Form]@{ Text = "text app"; WindowState = "Maximized" }
 $box = [Windows.Forms.TextBox]@{ Dock = "Fill"; Multiline = $true; MaxLength = 0 }
 $form.Controls.Add($box)
 function Save {
-    $json = ConvertTo-Json -Compress -InputObject $box.Text.Replace("`r`n", "`n")
+    $json = ConvertTo-Json -Compress -InputObject @{ text = $box.Text.Replace("`r`n", "`n"); active = $box.Focused }
     Retry { [IO.File]::WriteAllText($Out, $json) }
 }
 $box.add_TextChanged({ Save })
+$box.add_GotFocus({ Save })
+$box.add_LostFocus({ Save })
 # The .NET Framework's text box has no Ctrl+A.
 $box.add_KeyDown({ if ($_.Control -and $_.KeyCode -eq "A") { $box.SelectAll(); $_.SuppressKeyPress = $true } })
 $form.add_Shown({

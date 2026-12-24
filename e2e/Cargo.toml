@@ -1,0 +1,33 @@
+[package]
+name = "uti-e2e"
+version.workspace = true
+edition = "2021"
+license = "MIT"
+publish = false
+description = "uti used like a person would, on every desktop"
+
+# Only what uti itself is built with.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+evdev = "0.13"
+gio = "0.22"
+wayland-backend = "0.3"
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+wayland-scanner = "0.31"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_GdiPlus",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[[test]]
+name = "scenarios"
+path = "tests/scenarios/main.rs"

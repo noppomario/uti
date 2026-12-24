@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # End-to-end checks of the GTK app in a headless desktop on a private session
-# bus: a scenario (gjs) moves the pointer and types through the compositor and
+# bus: a scenario (e2e/, or here with gjs) moves the pointer and types through the compositor and
 # asserts on the app's `debug-state`.
 # Each scenario gets its own desktop, app, output folder and
 # `fixtures/<scenario>.launcher.json` (else `fixtures/launcher.json`); one that
 # fails is run again alone, as a busy machine misses hover delays.
-# Usage: tools/e2e/run.sh [scenario.js..] (default: those spec.toml has for the desktop)
+# Usage: tools/e2e/run.sh [scenario..] (default: those spec.toml has for the desktop)
 # Env: E2E_DESKTOP (gnome, kwin, sway, hyprland; default gnome), E2E_JOBS
 # (scenarios at once, default 1), E2E_ONCE (1: do not run failed ones again),
 # E2E_REPEAT (how often each has to pass, default 1), E2E_SHARD (I/N: only
 # the Ith of N parts), E2E_OUT (output folder, default target/e2e), E2E_SIZE
 # (theme.size, default normal), E2E_LANG (language, default en; scenarios
 # check English texts), E2E_BIN (an installed uti to check, default a debug
-# build), E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default
+# build), E2E_TEST (the built scenarios of e2e/), E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default
 # its signal; needs root), E2E_ANY_SHELL (true: load uti for GNOME in a GNOME
 # Shell its metadata.json does not list).
 set -euo pipefail
@@ -34,25 +34,29 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 1; }
   done
   [[ -n "${E2E_BIN:-}" ]] || cargo build -p uti --locked
-  scenarios=("$@")
+  if [[ -z "${E2E_TEST:-}" ]]; then
+    built="$(cd "$root" && cargo test -p uti-e2e --test scenarios --no-run --locked 2>&1)" || { echo "$built" >&2; exit 1; }
+    E2E_TEST="$(cd "$root" && realpath "$(sed -n 's/.*Executable.*(\(.*\))/\1/p' <<<"$built")")"
+    export E2E_TEST
+  fi
+  scenarios=()
+  for scenario in "$@"; do scenarios+=("$(basename "${scenario%.*}")"); done
   if [[ ${#scenarios[@]} -eq 0 ]]; then
     names="$(python3 "$here/summary.py" --scenarios "$desktop" "${E2E_SHARD:-1/1}")"
     mapfile -t scenarios <<<"$names"
-    scenarios=("${scenarios[@]/#/$here/}")
-    scenarios=("${scenarios[@]/%/.js}")
   fi
   rm -rf "$work"
   mkdir -p "$work"
   # One scenario in a desktop of its own; its checks go to <scenario>.txt.
   run_one() {
-    local name out started=$SECONDS
-    name="$(basename "$1" .js)"
+    local name=$1 out started=$SECONDS
     out="$work/$name"
     rm -rf "$out"
     mkdir -p "$out"
+    : >"$work/$name.txt"
     # The config folder also holds the settings of the desktop (dconf), not the user's.
     XDG_RUNTIME_DIR="$(mktemp -d)" XDG_CONFIG_HOME="$out/config" E2E_INNER=1 E2E_OUT="$out" dbus-run-session -- "$0" "$1" \
-      >"$work/$name.txt" 2>"$out/stderr.log" || echo "FAIL $name did not pass" >>"$work/$name.txt"
+      >>"$work/$name.txt" 2>"$out/stderr.log" || echo "FAIL $name did not pass" >>"$work/$name.txt"
     echo "$((SECONDS - started)) s" >"$out/duration"
     ! grep -q '^FAIL' "$work/$name.txt"
   }
@@ -73,16 +77,15 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   status=0
   for scenario in "${scenarios[@]}"; do
     while (($(jobs -rp | wc -l) >= ${E2E_JOBS:-1})); do wait -n || true; done
-    run_all "$(realpath "$scenario")" &
+    run_all "$scenario" &
   done
   wait
-  for scenario in "${scenarios[@]}"; do
-    name="$(basename "$scenario" .js)"
+  for name in "${scenarios[@]}"; do
     if [[ -z "${E2E_ONCE:-}" ]] && grep -q '^FAIL' "$work/$name.txt"; then
       mv "$work/$name.txt" "$work/first-try-$name.log"
       sed 's/^/first try: /' "$work/first-try-$name.log"
       report "$name"
-      run_one "$(realpath "$scenario")" || true
+      run_one "$name" || true
       sed -n 's/^FAIL/retry/p' "$work/first-try-$name.log" >>"$work/$name.txt"
     fi
     ! grep -qE '^(FAIL|retry)' "$work/$name.txt" || status=1
@@ -95,8 +98,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   exit $status
 fi
 
-scenario="$1"
-name="$(basename "$scenario" .js)"
+name="$1"
 mkdir -p "$work/config/uti" "$work/data"
 cp -r "$here/fixtures/recently-used.xbel" "$here/fixtures/files.xbel" "$here/fixtures/applications" \
   "$work/data/"
@@ -305,7 +307,14 @@ uti_env=(XDG_CURRENT_DESKTOP="$current" GDK_BACKEND=wayland GTK_A11Y=none ADW_DI
 uti=("${E2E_BIN:-$root/target/debug/uti}")
 keep uti env "${uti_env[@]}" "${uti[@]}" &
 app=$!
+run=(gjs -m "$here/$name.js")
+# The scenarios of e2e/ (Rust) write their checks themselves.
+if [[ -f "$root/e2e/tests/scenarios/$name.rs" ]]; then
+  # shellcheck disable=SC2016  # expanded by the inner shell
+  run=(sh -c 'exec "$0" "$@" >&2' "$E2E_TEST" --ignored --exact "$name::$name" --nocapture)
+  export E2E_RESULTS="$work.txt" E2E_SCRIPTS="$here"
+fi
 E2E_DESKTOP=$desktop E2E_MONITOR="$monitor" E2E_SCREEN="$((${monitor%x*} * outputs))x${monitor#*x}" E2E_SCENARIO=$name E2E_WORK="$work" \
   E2E_CONFIG="$work/config/uti" E2E_HISTORY="$work/data/uti/clipboard.json" E2E_EDITOR=uti-e2e-editor.desktop \
   E2E_DISPLAY=$display E2E_LOG="$work/uti.log" \
-  E2E_UTI="env $(printf '%q ' "${uti_env[@]}" "${uti[@]}")" gjs -m "$scenario"
+  E2E_UTI="env $(printf '%q ' "${uti_env[@]}" "${uti[@]}")" "${run[@]}"
