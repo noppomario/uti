@@ -8,7 +8,7 @@ Complete setup guide for developing **uti** on Fedora 44.
 
 - **OS**: Fedora 44 (GNOME 50/Wayland). Ubuntu cannot build the app (no libadwaita 1.9); CI builds in a `fedora:44` container.
 - **Rust**: Install [rustup](https://rustup.rs/); `rust-toolchain.toml` pins the version (Fedora 44's rust, used by COPR/RPM builds) with `rustfmt` and `clippy`
-- **mise**: Install [mise](https://mise.jdx.dev/); `mise.toml` + `mise.lock` pin just, lefthook, biome, cargo-deny, rumdl and actionlint
+- **mise**: Install [mise](https://mise.jdx.dev/); `mise.toml` + `mise.lock` pin just, lefthook, biome, cargo-deny, rumdl, actionlint, shellcheck and Caddy (the hosts in `tools/readme/`)
 
 ---
 
@@ -215,7 +215,7 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files (`build-deb.yml`, as `release.yml`) |
 | PPA source packages | `packaging/deb/ppa.sh` assembles them, unsigned |
 | Release rehearsal | the files of the two builds and the notes are what a release needs: `tools/src/release.rs`, as `release.yml` before it publishes |
-| Installation (Fedora, Ubuntu, Arch) | the command blocks of `README.md` as they stand there, for a new user with systemd: the script, up to a running daemon after the next login, the removal, the installation by hand (`tools/readme/run.sh`). The hosts are replaced by a local server with signed repositories of this run's packages. `tools/readme/blocks.toml` lists every block; one without an entry fails |
+| Installation (Fedora, Ubuntu, Arch) | the command blocks of `README.md` as they stand there, for a new user with systemd: the script, up to a running daemon after the next login, the removal, the installation by hand (`tools/readme/run.sh`). The hosts are replaced by Caddy with signed repositories of this run's packages. `tools/readme/blocks.toml` lists every block; one without an entry fails |
 | Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` |
 | Merge gate | the only required check: every job that `Select jobs` picked passed |
 

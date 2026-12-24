@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Puts the packages in /pkgs into a signed repository like the one that uti is
-# installed from on this system, below /standin, and starts standin.py.
+# installed from on this system, below /standin, and starts Caddy, which serves
+# /standin/<host>/<path> as https://<host>/<path> and lets this machine trust it.
 # Usage: repository.sh SYSTEM (as root in the container of run.sh)
 set -euo pipefail
 
 system=${1:?usage: repository.sh SYSTEM}
 root=/standin
+latest= # where the page of the latest release leads
 GNUPGHOME=$(mktemp -d)
 export GNUPGHOME
 gpg --batch --quiet --passphrase '' --quick-gen-key 'uti test <test@example.com>' rsa3072 default 2d
@@ -27,7 +29,7 @@ case "$system" in
     createrepo_c -q "$results/fedora-$release-x86_64"
     gpg --batch --armor --export "$key" >"$results/pubkey.gpg"
     # What COPR answers to `dnf copr enable` (apiv3_rpmrepo.py in its source).
-    sed "s/@RELEASE@/$release/g" /src/tools/readme/copr.json >"$api/answer.json"
+    sed "s/@RELEASE@/$release/g" /src/tools/readme/copr.json >"$api/index.html"
     ;;
   ubuntu)
     # shellcheck source=/dev/null
@@ -48,10 +50,9 @@ case "$system" in
     version=${version#uti_}
     releases="$root/github.com/noppomario/uti/releases"
     mkdir -p "$releases/download/v$version" "$releases/tag"
-    # A file: a folder would redirect again.
     touch "$releases/tag/v$version"
     cp /pkgs/*.deb "$releases/download/v$version/"
-    echo "/noppomario/uti/releases/tag/v$version" >"$releases/latest/redirect"
+    latest="redir /noppomario/uti/releases/latest /noppomario/uti/releases/tag/v$version"
     ;;
   arch)
     name=home_noppomario_uti_Arch
@@ -64,4 +65,16 @@ case "$system" in
     ;;
 esac
 chmod -R a+rX "$root"
-exec python3 /src/tools/readme/standin.py "$root"
+
+hosts=$(ls "$root")
+echo "127.0.0.1 ${hosts//$'\n'/ }" >>/etc/hosts
+cat >/tmp/Caddyfile <<EOF
+${hosts//$'\n'/, } {
+  tls internal
+  root * $root/{host}
+  $latest
+  file_server
+}
+EOF
+# In a file: it would keep the output of this script open.
+caddy start --config /tmp/Caddyfile &>/tmp/caddy.log
