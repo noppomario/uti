@@ -496,7 +496,7 @@ jobs:
       # Part of the runner's image.
       - name: PowerShell scripts
         run: |
-          $found = git ls-files '*.ps1' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Severity Error, Warning }
+          $found = git ls-files '*.ps1' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Settings PSScriptAnalyzerSettings.psd1 }
           $found | Format-List ScriptName, Line, RuleName, Message
           if ($found) { exit 1 }
 
@@ -630,7 +630,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: python3 tools/stores/stores.py
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/stores/stores.py
 
   # Required status check: every job that the change needs passed. A job that
   # was skipped although it is needed closes the gate.

@@ -37,19 +37,24 @@ def answers(version):
 
 
 class Stores(unittest.TestCase):
-    def problems(self, pages, age=30, pending=frozenset()):
+    def problems(self, pages, releases=(("1.2.3", 30), ("1.2.2", 60)), pending=frozenset()):
         def get(url):
             return next((body for part, body in pages.items() if part in url), None)
 
-        return stores.problems(get, "1.2.3", timedelta(days=age), pending)
+        return stores.problems(get, {version: timedelta(days=age) for version, age in releases}, pending)
 
     def test_all_have_the_release(self):
         self.assertEqual(self.problems(answers("1.2.3")), [])
 
     def test_an_old_version_counts_after_a_while(self):
-        found = self.problems(answers("1.2.2") | {"install.sh": b"x"})
+        found = self.problems(answers("1.2.2"))
         self.assertEqual(len(found), 5, found)
-        self.assertEqual(self.problems(answers("1.2.2"), age=1), [])
+        recent = (("1.2.3", 1), ("1.2.2", 60))
+        self.assertEqual(self.problems(answers("1.2.2"), recent), [])
+
+    def test_a_new_release_does_not_excuse_an_older_gap(self):
+        recent = (("1.2.3", 1), ("1.2.2", 60))
+        self.assertEqual(len(self.problems(answers("1.2.1"), recent)), 5)
 
     def test_a_missing_store(self):
         self.assertEqual(len(self.problems({})), len(stores.STORES))

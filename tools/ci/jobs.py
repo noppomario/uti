@@ -42,6 +42,7 @@ RULES = [
     (r"\.github/(dependabot|workflows/codeql)\.yml$|app/run-dev\.sh$", set()),
     (r"ruff\.toml$|tools/(biome\.json$|stores/)", set()),
     (r"\.cargo/mutants\.toml$", {"mutants"}),
+    (r"PSScriptAnalyzerSettings\.psd1$", {"windows-test"}),
     # Logic without GTK: changed in places to see a test fail.
     (r"app/src/state/", {"rust", "mutants", "install-ubuntu"} | DESKTOPS | UBUNTU | WINDOWS),
     (r"core/src/", {"rust", "mutants", "install-ubuntu"} | DESKTOPS | UBUNTU | WINDOWS),

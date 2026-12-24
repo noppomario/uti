@@ -14,7 +14,7 @@ $form = [Windows.Forms.Form]@{ Text = "text app"; WindowState = "Maximized" }
 $box = [Windows.Forms.TextBox]@{ Dock = "Fill"; Multiline = $true; MaxLength = 0 }
 $form.Controls.Add($box)
 function Save {
-    $json = ConvertTo-Json -Compress $box.Text.Replace("`r`n", "`n")
+    $json = ConvertTo-Json -Compress -InputObject $box.Text.Replace("`r`n", "`n")
     [IO.File]::WriteAllText($Out, $json)
 }
 $box.add_TextChanged({ Save })
