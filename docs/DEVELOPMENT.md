@@ -100,30 +100,30 @@ gdbus call --session -d io.github.noppomario.uti -o /io/github/noppomario/uti \
   -m org.freedesktop.Application.ActivateAction debug-key '[<"right">]' '{}'
 ```
 
-`just e2e` drives the app in a headless desktop (private bus, fixtures from
-`tools/e2e/fixtures`): scenarios move the pointer and type through the compositor and assert on the
-app's `debug-state` (Launcher levels and row positions). They are tests in Rust
-(`e2e/tests/scenarios/`), those not moved yet JavaScript (`tools/e2e/*.js`); `just e2e basics` runs
-one. They wait until a check is true, never for a time that should be enough.
+`just e2e` drives the app in a headless desktop (private bus, fixtures from `tools/e2e/fixtures`):
+scenarios move the pointer and type through the compositor and assert on the app's `debug-state`
+(Launcher levels and row positions). They are tests in Rust (`e2e/tests/scenarios/`);
+`just e2e basics` runs one. They wait until a check is true, never for a time that should be enough.
 `text-app.js` is another app to copy from and paste into. `tools/e2e/spec.toml` lists the features
 and says what "works" means: a new one gets a line there and a `feature()` in a scenario, or a
 reason why it cannot be checked. It also names the enums of the app's operations (messages, menu
-entries, keys): the logs of the scenarios have to show each variant at least once. Each scenario gets a
-desktop and app of its own and `fixtures/<scenario>.launcher.json` if present; double Ctrl is
+entries, keys): the logs of the scenarios have to show each variant at least once. Each scenario
+gets a desktop and app of its own and `fixtures/<scenario>.launcher.json` if present; double Ctrl is
 the daemon's signal, sent by the scenario; power actions and opened files and links only log
 (`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from other apps come from `drag-source.js`.
-`e2e/src/lib.rs` is the same everywhere; `linux.rs` and `windows.rs` do what depends on the system
-(for JavaScript `lib.js`, `linux.js` with gjs and `windows.js` with Node). Windows has no D-Bus: scripts write actions to the file `UTI_DEBUG_COMMANDS` names.
+`e2e/src/lib.rs` is the same everywhere; `linux.rs` and `windows.rs` do what depends on the system.
+Windows has no D-Bus: actions go to the file that `UTI_DEBUG_COMMANDS` names.
 
-`E2E_DESKTOP` picks the desktop: `gnome` (default, with the extension from this
-tree), `kwin`, `sway` or `hyprland` (needs a DRM device).
-`tools/e2e/setup.sh DESKTOP` lists the packages and installs them in a container. `E2E_BIN` checks
-an installed `uti` with the scenarios built as `E2E_TEST`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending
-its signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses another
-`theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`). `look.js` takes such
-pictures in every size, color and language, the same bytes each time, so `tools/e2e/look.py` can list on
-a pull request what looks different from main. Results, logs and screenshots land in `target/e2e/` (KWin: uti alone, its virtual
-output renders nothing without a GPU).
+`E2E_DESKTOP` picks the desktop: `gnome` (default, with the extension from this tree), `kwin`,
+`sway` or `hyprland` (needs a DRM device). `tools/e2e/setup.sh DESKTOP` lists the packages and
+installs them in a container. `E2E_BIN` checks an installed `uti` with the scenarios built as
+`E2E_TEST`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending its
+signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses
+another `theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`). The
+scenario `look` takes such pictures in every size, color and language, the same bytes each time, so
+`tools/e2e/look.py` can list on a pull request what looks different from main. Results, logs and
+screenshots land in `target/e2e/` (KWin: uti alone, its virtual output renders nothing without a
+GPU).
 
 `debug-key` skips GTK's key handling, so check these by hand after UI changes, in every
 `theme.size` (Settings > Window Size applies it live):

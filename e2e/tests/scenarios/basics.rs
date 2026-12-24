@@ -1,7 +1,7 @@
 //! What uti is for, against another app and through the real desktop
 //! integration.
 
-use uti_e2e::{Desktop, Key, Point, Triggers, Uti};
+use uti_e2e::{Desktop, Key, Point, TextApp, Triggers, Uti};
 
 const POINTER: Point = [300.0, 120.0];
 /// On the text app, far from the popup.
@@ -14,11 +14,10 @@ fn basics() {
     let input = &uti.input;
 
     uti.feature("start");
-    uti.check("app answers debug-state", || uti.answers());
+    uti.stays("hidden", || !uti.visible());
     let triggers = Triggers::new();
     uti.expect("its helpers answer to uti only", Vec::<&str>::new(), || uti.stranger_can());
-    let other = uti.start_text_app();
-    uti.check("the other app is shown", || other.shown());
+    let other = TextApp::start(&uti);
     input.move_to(OUTSIDE);
     input.type_text("first");
     uti.expect("typing reaches the other app", "first", || other.text());
@@ -37,16 +36,10 @@ fn basics() {
     uti.expect("and the next one", ["second", "first"], || uti.history());
 
     uti.feature("open");
-    let open = || {
-        input.move_to(POINTER);
-        triggers.double_ctrl();
-        uti.shown()
-    };
+    let open = || uti.open(POINTER, || triggers.double_ctrl());
     uti.check("double Ctrl shows the popup", open);
     uti.screenshot("basics-clipboard");
-    if uti.at_pointer() {
-        uti.expect("at the pointer", POINTER, || uti.origin(POINTER));
-    }
+    uti.expect("at the pointer, or centered", uti.expected_origin(POINTER), || uti.origin());
     if uti.switcher().is_some() {
         uti.expect("Alt+Tab does not offer it", Some(vec!["text app".into()]), || uti.switcher());
     }
@@ -69,7 +62,7 @@ fn basics() {
     input.key(Key::Right);
     uti.check("Right goes to Snippets", || uti.on_tab("snippets"));
     uti.screenshot("basics-snippets");
-    uti.click_row(POINTER, uti.state().snippets.rows[1]);
+    uti.click(uti.state().snippets.rows[1]);
     uti.check("a click picks and hides", || !uti.visible());
     paste();
     uti.expect("the snippet is pasted", "Beta", || other.text());
@@ -85,31 +78,24 @@ fn basics() {
     uti.check("double Ctrl hides it", || !uti.visible());
 
     uti.feature("apps");
-    let open_launcher = || {
-        open();
-        input.key(Key::Right);
-        input.key(Key::Right);
-        uti.on_tab("launcher")
-    };
-    uti.check("Right goes to Launcher", open_launcher);
-    let lists = |level, text: &str| uti.entries(level).iter().any(|t| t == text);
-    uti.check("Applications is there", || uti.click_entry(POINTER, 0, "Applications"));
-    if uti.desktop == Desktop::Windows {
-        // The Start menu has no categories: all apps by name.
-        uti.check("Applications has the test app", || lists(1, "E2E Editor"));
+    uti.check("Right goes to Launcher", || uti.show_launcher(POINTER));
+    uti.click(uti.entry(0, "Applications"));
+    let lists = |level, text: &str| uti.texts(level).iter().any(|t| t == text);
+    // The Start menu has no categories: all apps by name.
+    let level = if uti.desktop == Desktop::Windows {
+        1
     } else {
-        let category = || uti.click_entry(POINTER, 1, "Programming");
-        uti.check("Applications has the test app's", category);
-        uti.check("and the app in it", || lists(2, "E2E Editor"));
-    }
+        uti.click(uti.entry(1, "Programming"));
+        2
+    };
+    uti.check("Applications has the test app", || lists(level, "E2E Editor"));
     uti.settle();
     uti.screenshot("basics-apps");
 
     uti.feature("type-to-search");
-    uti.hide();
-    open_launcher();
+    uti.show_launcher(POINTER);
     input.type_text("e2e edito");
-    uti.expect("typing searches", ["E2E Editor"], || uti.entries(0));
+    uti.expect("typing searches", ["E2E Editor"], || uti.texts(0));
     uti.screenshot("basics-search");
     uti.finish();
 }

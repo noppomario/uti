@@ -1,6 +1,7 @@
 //! Windows, input and pictures through Win32.
 
-use crate::{env, press, sleep, try_run, Backend, Desktop, Key, Point, Uti};
+use crate::input::{press, Backend, BTN_LEFT, BTN_RIGHT};
+use crate::{env, run, sleep, try_run, wait_for, Desktop, Key, Point, Uti};
 use std::fs;
 use std::mem::size_of;
 use std::path::Path;
@@ -21,9 +22,12 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
     MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEINPUT,
 };
+use windows_sys::Win32::UI::Shell::{Shell_NotifyIconGetRect, NOTIFYICONIDENTIFIER};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, FindWindowW, GetSystemMetrics, GetWindowRect, IsWindowVisible, PostMessageW,
-    SetCursorPos, SetProcessDPIAware, SM_CXSCREEN, SM_CYSCREEN, WM_COMMAND,
+    FindWindowExW, FindWindowW, GetMenuItemCount, GetMenuStringW, GetSystemMetrics, GetWindowRect,
+    IsWindowVisible, PostMessageW, SendMessageTimeoutW, SendMessageW, SetCursorPos,
+    SetProcessDPIAware, HWND_BROADCAST, MF_BYPOSITION, MN_GETHMENU, SMTO_ABORTIFHUNG, SM_CXSCREEN,
+    SM_CYSCREEN, WM_APP, WM_COMMAND, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
 };
 
 /// GDI+'s encoder of PNG files.
@@ -53,9 +57,53 @@ pub fn try_action(name: &str, param: &str) -> Option<()> {
     crate::poll(crate::PATIENCE, || leave().is_ok()).then_some(())
 }
 
-pub fn action(name: &str, param: &str) {
-    try_action(name, param).unwrap_or_else(|| panic!("uti takes the action {name}"));
+/// Runs uti once more with `args`; its output.
+pub fn run_uti(args: &str) -> String {
+    run(&env("E2E_UTI"), &args.split_whitespace().collect::<Vec<_>>())
 }
+
+pub fn running(pid: &str) -> bool {
+    run("tasklist", &["/nh", "/fi", &format!("PID eq {pid}")]).contains("uti.exe")
+}
+
+pub fn in_path(_: &str) -> bool {
+    false
+}
+
+/// Changes the setting, and tells the windows.
+pub fn set_dark(dark: bool) {
+    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+    let light = if dark { "0" } else { "1" };
+    let value = ["/v", "AppsUseLightTheme", "/t", "REG_DWORD", "/d", light, "/f"];
+    run("reg", &[&["add", key], &value[..]].concat());
+    let name = wide("ImmersiveColorSet");
+    // SAFETY: `name` ends with 0 and outlives the call, which waits for the answers.
+    unsafe {
+        let flags = SMTO_ABORTIFHUNG;
+        SendMessageTimeoutW(
+            HWND_BROADCAST,
+            WM_SETTINGCHANGE,
+            0,
+            name.as_ptr() as isize,
+            flags,
+            500,
+            null_mut(),
+        )
+    };
+}
+
+/// What starts uti with the session.
+pub fn autostart(_: &Path) -> Option<String> {
+    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    try_run("reg", &["query", key, "/v", "uti"]).ok()
+}
+
+/// uti itself does what the daemon does elsewhere.
+pub fn restart_daemon(_: &Path) {}
+
+/// Only GNOME has extensions.
+pub fn enable_extension(_: bool) {}
+pub fn show_tray_icon(_: bool) {}
 
 pub fn window_origin(uti: &Uti) -> Option<Point> {
     let title = wide("uti");
@@ -173,9 +221,11 @@ impl Devices {
         Self
     }
 
-    pub fn signal(&self, _: &str) -> bool {
-        false
+    pub fn are_there(&self) -> bool {
+        true
     }
+
+    pub fn signal(&self, _: &str) {}
 
     pub fn emit(&self, code: u16, down: bool) {
         send(code, down);
@@ -209,18 +259,21 @@ impl Backend for Win32 {
 /// Presses or releases the key or button of an evdev code.
 fn send(code: u16, down: bool) {
     match (code, down) {
-        (crate::BTN_LEFT, true) => return mouse(MOUSEEVENTF_LEFTDOWN),
-        (crate::BTN_LEFT, false) => return mouse(MOUSEEVENTF_LEFTUP),
-        (crate::BTN_RIGHT, true) => return mouse(MOUSEEVENTF_RIGHTDOWN),
-        (crate::BTN_RIGHT, false) => return mouse(MOUSEEVENTF_RIGHTUP),
+        (BTN_LEFT, true) => return mouse(MOUSEEVENTF_LEFTDOWN),
+        (BTN_LEFT, false) => return mouse(MOUSEEVENTF_LEFTUP),
+        (BTN_RIGHT, true) => return mouse(MOUSEEVENTF_RIGHTDOWN),
+        (BTN_RIGHT, false) => return mouse(MOUSEEVENTF_RIGHTUP),
         _ => (),
     }
-    // Scan codes are evdev's up to 88; the arrows have the extended flag.
+    // Scan codes are evdev's up to 88; the others have the extended flag.
     let (scan, extended) = match code {
+        97 => (0x1D, KEYEVENTF_EXTENDEDKEY),
         103 => (0x48, KEYEVENTF_EXTENDEDKEY),
         105 => (0x4B, KEYEVENTF_EXTENDEDKEY),
         106 => (0x4D, KEYEVENTF_EXTENDEDKEY),
         108 => (0x50, KEYEVENTF_EXTENDEDKEY),
+        111 => (0x53, KEYEVENTF_EXTENDEDKEY),
+        127 => (0x5D, KEYEVENTF_EXTENDEDKEY),
         code => (code, 0),
     };
     let up = if down { 0 } else { KEYEVENTF_KEYUP };
@@ -250,4 +303,90 @@ fn input(input: INPUT) {
     // SAFETY: one INPUT of the size given.
     let sent = unsafe { SendInput(1, &input, size_of::<INPUT>() as i32) };
     assert_eq!(sent, 1, "SendInput: {}", std::io::Error::last_os_error());
+}
+
+/// What uti's icon sends for a click.
+const TRAY_MESSAGE: u32 = WM_APP + 3;
+
+/// The icon of uti in the taskbar.
+pub struct Tray<'a>(&'a Uti);
+
+impl<'a> Tray<'a> {
+    pub fn new(uti: &'a Uti) -> Self {
+        Self(uti)
+    }
+
+    /// The window that has the icon.
+    fn window() -> HWND {
+        // SAFETY: the class name ends with 0.
+        unsafe { FindWindowW(wide("io.github.noppomario.uti.Desktop").as_ptr(), null()) }
+    }
+
+    /// Whether it is there.
+    pub fn icon(&self) -> bool {
+        let id = NOTIFYICONIDENTIFIER {
+            cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+            hWnd: Self::window(),
+            uID: 1,
+            ..Default::default()
+        };
+        // SAFETY: both structures outlive the call.
+        unsafe { Shell_NotifyIconGetRect(&id, &mut RECT::default()) == 0 }
+    }
+
+    /// Sends what Explorer does for a button released on the icon.
+    fn send(button: u32) {
+        // SAFETY: plain numbers.
+        unsafe { PostMessageW(Self::window(), TRAY_MESSAGE, 1, button as isize) };
+    }
+
+    pub fn click(&self) {
+        Self::send(WM_LBUTTONUP);
+    }
+
+    pub fn open(&self) {
+        Self::send(WM_RBUTTONUP);
+        wait_for(|| !Self::shown().is_empty());
+        // Until it takes keys.
+        sleep(300);
+    }
+
+    pub fn close(&self) {
+        self.0.input.key(Key::Escape);
+        wait_for(|| Self::shown().is_empty());
+    }
+
+    /// The labels of the open menu.
+    fn shown() -> Vec<String> {
+        // SAFETY: the class name ends with 0; Windows answers what is no menu with nothing.
+        unsafe {
+            let window = FindWindowW(wide("#32768").as_ptr(), null());
+            if window.is_null() || IsWindowVisible(window) == 0 {
+                return vec![];
+            }
+            let menu = SendMessageW(window, MN_GETHMENU, 0, 0) as _;
+            let label = |i| {
+                let mut text = [0; 200];
+                let length = GetMenuStringW(menu, i, text.as_mut_ptr(), 200, MF_BYPOSITION);
+                String::from_utf16_lossy(&text[..length as usize])
+            };
+            let labels = (0..GetMenuItemCount(menu).max(0) as u32).map(label);
+            labels.filter(|l| !l.is_empty()).collect()
+        }
+    }
+
+    pub fn labels(&self) -> Vec<String> {
+        self.open();
+        let labels = Self::shown();
+        self.close();
+        labels
+    }
+
+    /// Chooses the entry `label` of the menu.
+    pub fn choose(&self, label: &str) {
+        self.open();
+        let index = Self::shown().iter().position(|l| l == label).expect(label);
+        (0..=index).for_each(|_| self.0.input.key(Key::Down));
+        self.0.input.key(Key::Enter);
+    }
 }

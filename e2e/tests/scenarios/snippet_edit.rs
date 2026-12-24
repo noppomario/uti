@@ -1,0 +1,118 @@
+//! Editing snippets in the editor beside the popup (ADR-043). Snippets: Alpha,
+//! Beta, Gamma, Delta.
+
+use uti_e2e::{wait_for, Key, Point, TextApp, Uti};
+
+/// Room on the left for the editor.
+const POINTER: Point = [600.0, 150.0];
+
+#[test]
+#[ignore = "needs a desktop: just e2e snippet-edit"]
+fn snippet_edit() {
+    let uti = Uti::start("snippet-edit");
+    let input = &uti.input;
+    let values = || {
+        let value = |i: &serde_json::Value| i["value"].as_str().unwrap_or_default().to_string();
+        uti.items("snippets.json").iter().map(value).collect::<Vec<_>>()
+    };
+    let show = || {
+        uti.show(POINTER);
+        input.key(Key::Right);
+        uti.on_tab("snippets")
+    };
+    let row = |index: usize| {
+        uti.settle();
+        uti.state().snippets.rows[index]
+    };
+    let editor = |name: &str| uti.state().editor.is_some_and(|e| e.name == name);
+    let no_editor = || uti.state().editor.is_none();
+    let text = || uti.state().editor.map(|e| e.fields["value"].text.clone()).unwrap_or_default();
+    let select = |index: usize| {
+        for _ in uti.state().snippets.selected.unwrap_or(0)..index {
+            input.key(Key::Down);
+        }
+        wait_for(|| uti.state().snippets.selected == Some(index));
+    };
+    let f2 = || {
+        input.key(Key::F2);
+        uti.check("F2 opens the selected snippet", || editor("edit-snippet"));
+        uti.settle();
+    };
+
+    uti.feature("menu");
+    uti.check("the Snippets tab", show);
+    let menu = ["edit", "new", "move-up", "move-down", "delete"];
+    uti.expect("a snippet's menu", menu, || uti.menu(row(2)));
+
+    uti.feature("new");
+    uti.pick("new");
+    uti.check("New Snippet... opens the editor", || editor("new-snippet"));
+    uti.check("the text has the focus; empty cannot be saved", || {
+        uti.state().editor.is_some_and(|e| e.fields["value"].focus && !e.valid)
+    });
+    input.type_text("One");
+    input.key(Key::Enter);
+    input.type_text("Two");
+    uti.expect("Enter adds a line in the text", "One\nTwo", text);
+    uti.snapshot("snippet-new");
+    input.ctrl(Key::Enter);
+    let saved = ["Alpha", "Beta", "One\nTwo", "Gamma", "Delta"];
+    uti.expect("Ctrl+Enter saves it before Gamma", saved, values);
+    uti.check("the editor closes", no_editor);
+    uti.expect("the new snippet is selected", Some(2), || uti.state().snippets.selected);
+
+    uti.feature("edit");
+    select(3);
+    f2();
+    uti.expect("with its text", "Gamma", text);
+    input.type_text("X");
+    input.key(Key::Escape);
+    uti.check("Esc closes the editor", no_editor);
+    uti.expect("and keeps the snippet", saved, values);
+    uti.menu(row(1));
+    uti.pick("edit");
+    uti.check("Edit in the menu opens a snippet", || editor("edit-snippet"));
+    uti.expect("the one of the menu", "Beta", text);
+    input.key(Key::Escape);
+    wait_for(no_editor);
+    select(3);
+    f2();
+    uti.click(uti.state().editor.expect("an editor").fields["label"].rect);
+    input.type_text("Greek");
+    uti.click(uti.state().editor.expect("an editor").save);
+    uti.check("Save saves the label", || {
+        let gamma = &uti.items("snippets.json")[3];
+        gamma["value"] == "Gamma" && gamma["label"] == "Greek"
+    });
+    uti.check("the editor closes", no_editor);
+    uti.check("the popup stays", || uti.visible());
+
+    // Also while a field has the focus.
+    uti.feature("outside");
+    uti.hide();
+    let other = TextApp::start(&uti);
+    show();
+    select(3);
+    f2();
+    input.type_text("Y");
+    input.glide([1200.0, 700.0]);
+    input.click();
+    uti.check("a click on another app closes the popup", || !uti.visible());
+    uti.check("and the editor", no_editor);
+    uti.expect("and saves nothing", saved, values);
+    show();
+    f2();
+    let before = text();
+    input.type_text("Z");
+    uti.check("it opens again, and takes keys", || text() != before);
+    input.key(Key::Escape);
+    wait_for(no_editor);
+    drop(other);
+
+    uti.feature("switch-tab");
+    f2();
+    uti.click_tab(2);
+    uti.check("a click on the Launcher tab arrives", || uti.on_tab("launcher"));
+    uti.check("leaving the tab closes the editor", no_editor);
+    uti.finish();
+}

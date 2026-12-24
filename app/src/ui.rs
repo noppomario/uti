@@ -68,14 +68,27 @@ pub fn empty_page(tab: Tab, searching: bool) -> adw::StatusPage {
         .build()
 }
 
-/// Maps a key press to a list key; `None` for keys the lists ignore.
-pub fn map_key(key: gdk::Key, state: gdk::ModifierType) -> Option<Key> {
-    let plain = !state.intersects(
+/// Without Ctrl, Alt or Super.
+fn is_plain(state: gdk::ModifierType) -> bool {
+    !state.intersects(
         gdk::ModifierType::CONTROL_MASK
             | gdk::ModifierType::ALT_MASK
             | gdk::ModifierType::SUPER_MASK,
-    );
-    if !plain {
+    )
+}
+
+/// Whether a key press types something to search for: a character, or an
+/// accent for the next one (also with Compose). A space presses the button with the focus.
+pub fn starts_search(key: gdk::Key, state: gdk::ModifierType) -> bool {
+    let types = key.to_unicode().is_some_and(|c| !c.is_control() && c != ' ')
+        || key == gdk::Key::Multi_key
+        || key.name().is_some_and(|name| name.starts_with("dead_"));
+    types && is_plain(state)
+}
+
+/// Maps a key press to a list key; `None` for keys the lists ignore.
+pub fn map_key(key: gdk::Key, state: gdk::ModifierType) -> Option<Key> {
+    if !is_plain(state) {
         return None;
     }
     if key == gdk::Key::F10 {
@@ -733,4 +746,22 @@ pub fn drop_target(
         accept.get()
     });
     list.add_controller(target);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_types_starts_a_search() {
+        let none = gdk::ModifierType::empty();
+        for key in [gdk::Key::g, gdk::Key::G, gdk::Key::dead_acute, gdk::Key::Multi_key] {
+            assert!(starts_search(key, none), "{key:?}");
+            assert!(!starts_search(key, gdk::ModifierType::CONTROL_MASK), "{key:?}");
+        }
+        for key in [gdk::Key::Home, gdk::Key::BackSpace, gdk::Key::Tab, gdk::Key::space] {
+            assert!(!starts_search(key, none), "{key:?}");
+        }
+        assert!(!starts_search(gdk::Key::Shift_L, gdk::ModifierType::SHIFT_MASK));
+    }
 }

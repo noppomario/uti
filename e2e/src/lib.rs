@@ -1,28 +1,34 @@
 //! uti used like a person would: a scenario moves the pointer and types on a
 //! real desktop, looks at what uti shows, and checks it.
 
+mod apps;
+mod input;
 mod keys;
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
 mod os;
+mod state;
 
-use serde::Deserialize;
+use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::fmt::Debug;
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::thread;
 use std::time::{Duration, Instant};
 
-pub use keys::Key;
+pub use apps::{DragSource, TextApp};
+pub use input::{Input, Triggers};
+pub use keys::{Key, LEFT_CTRL, RIGHT_CTRL};
+pub use os::{Background, Tray};
+pub use state::{Editor, List, Palette, Settings, Spot, State};
 
 /// A place on the screen, or a size.
 pub type Point = [f64; 2];
-
-const BTN_LEFT: u16 = 0x110;
-const BTN_RIGHT: u16 = 0x111;
+/// x, y, width and height; those that uti tells start at its popup.
+pub type Rect = [f64; 4];
 
 /// The desktop under test.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,44 +40,10 @@ pub enum Desktop {
     Windows,
 }
 
-/// What uti shows (its action `debug-state`).
-#[derive(Deserialize)]
-pub struct State {
-    pub visible: bool,
-    /// Has the keyboard.
-    pub focused: bool,
-    pub size: Point,
-    /// Where the window starts in its surface, inside the shadow.
-    pub offset: Point,
-    pub tab: String,
-    pub levels: Vec<Level>,
-    pub snippets: Rows,
-    pub settings: Option<Settings>,
-}
-
-/// A list of the Launcher.
-#[derive(Deserialize)]
-pub struct Level {
-    pub texts: Vec<String>,
-    pub rows: Vec<[f64; 4]>,
-}
-
-/// Where the rows of a list are in the window: x, y, width, height.
-#[derive(Deserialize)]
-pub struct Rows {
-    pub rows: Vec<[f64; 4]>,
-}
-
-/// The Settings window.
-#[derive(Deserialize)]
-pub struct Settings {
-    pub active: bool,
-}
-
 /// How long something may take, on a busy machine.
-const PATIENCE: Duration = Duration::from_secs(5);
+const PATIENCE: Duration = Duration::from_secs(8);
 /// How long to look whether something does happen that should not.
-const STAYS: Duration = Duration::from_millis(500);
+pub const STAYS: Duration = Duration::from_millis(500);
 
 fn sleep(ms: u64) {
     thread::sleep(Duration::from_millis(ms));
@@ -82,7 +54,12 @@ pub fn wait_for(done: impl FnMut() -> bool) -> bool {
     poll(PATIENCE, done)
 }
 
-fn poll(time: Duration, mut done: impl FnMut() -> bool) -> bool {
+/// What uti must not log. GDK and GIO also warn of the desktop: a frame shown
+/// late, a portal that is not there.
+const COMPLAINTS: [&str; 3] = ["Gtk-WARNING **", "Adwaita-WARNING **", "-CRITICAL **"];
+
+/// Whether `done` gets true in this `time`.
+pub fn poll(time: Duration, mut done: impl FnMut() -> bool) -> bool {
     let end = Instant::now() + time;
     loop {
         if done() {
@@ -99,6 +76,13 @@ fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set: run `just e2e`"))
 }
 
+/// `WxH` in the environment variable `name`.
+fn size(name: &str) -> Point {
+    let text = env(name);
+    let (width, height) = text.split_once('x').expect("WxH");
+    [width.parse().expect("a width"), height.parse().expect("a height")]
+}
+
 /// Runs a command to its end and returns what it printed.
 fn try_run(program: &str, args: &[&str]) -> Result<String, String> {
     let out = Command::new(program)
@@ -112,21 +96,49 @@ fn try_run(program: &str, args: &[&str]) -> Result<String, String> {
     }
 }
 
+fn run(program: &str, args: &[&str]) -> String {
+    try_run(program, args).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Replaces the file `path` in one step.
+fn write(path: impl AsRef<Path>, text: &str) {
+    let path = path.as_ref();
+    let new = path.with_extension("new");
+    fs::create_dir_all(path.parent().expect("a folder")).expect("its folder");
+    // On Windows the reader of the old one, or a virus scanner, may have it open.
+    let replace = || fs::write(&new, text).and_then(|()| fs::rename(&new, path));
+    assert!(wait_for(|| replace().is_ok()), "{path:?}: {:?}", replace());
+}
+
+/// The text of file `path`, empty without one.
+fn read(path: impl AsRef<Path>) -> String {
+    String::from_utf8_lossy(&fs::read(path).unwrap_or_default()).into_owned()
+}
+
 /// A running uti on a desktop, and what was found out about it.
 pub struct Uti {
     pub desktop: Desktop,
     /// The pointer and the keyboard.
     pub input: Input,
+    /// Size of a monitor, without a taskbar.
+    pub monitor: Point,
+    /// Folder with the files of `tools/e2e/fixtures`, written with /.
+    pub data: String,
+    /// Id of the app "E2E Editor".
+    pub editor_app: String,
+    /// Top-left of the shown popup.
+    origin: Cell<Point>,
     scenario: String,
     /// The feature that the checks are about.
     feature: RefCell<String>,
     failed: Cell<usize>,
     asked: Cell<usize>,
+    started: Instant,
     work: PathBuf,
 }
 
 impl Uti {
-    /// The uti that `run.sh` started for `scenario`.
+    /// The hidden uti that `run.sh` started for `scenario`, once it answers.
     pub fn start(scenario: &str) -> Self {
         let desktop = match env("E2E_DESKTOP").as_str() {
             "gnome" => Desktop::Gnome,
@@ -136,15 +148,22 @@ impl Uti {
             "windows" => Desktop::Windows,
             other => panic!("unknown E2E_DESKTOP: {other}"),
         };
-        Self {
+        let uti = Self {
             desktop,
             input: Input::new(desktop, size("E2E_SCREEN")),
+            monitor: size("E2E_MONITOR"),
+            data: format!("{}/data", env("E2E_WORK")),
+            editor_app: env("E2E_EDITOR").replace('\\', "/"),
+            origin: Cell::default(),
             scenario: scenario.into(),
             feature: RefCell::default(),
             failed: Cell::new(0),
             asked: Cell::new(0),
+            started: Instant::now(),
             work: env("E2E_WORK").into(),
-        }
+        };
+        assert!(uti.answers(), "uti does not answer");
+        uti
     }
 
     /// Starts the checks of feature `id`, `<scenario>.<id>` in spec.toml: it
@@ -186,6 +205,8 @@ impl Uti {
         results
             .and_then(|mut file| file.write_all(line.as_bytes()))
             .expect("E2E_RESULTS");
+        // To see what takes long.
+        eprint!("{:6.2} s {line}", self.started.elapsed().as_secs_f64());
         if !ok {
             self.failed.set(self.failed.get() + 1);
             // The first few tell enough.
@@ -195,23 +216,21 @@ impl Uti {
         }
     }
 
-    /// Ends the scenario, which fails if a check did.
+    /// Ends the scenario, which fails if a check did or GTK complained.
     pub fn finish(self) {
+        let log = self.log();
+        let complaints: Vec<&str> =
+            (log.lines()).filter(|l| COMPLAINTS.iter().any(|c| l.contains(c))).collect();
+        assert!(complaints.is_empty(), "{complaints:#?}");
         assert_eq!(self.failed.get(), 0, "checks failed");
-    }
-
-    /// Whether the popup opens at the pointer here, or centered.
-    pub fn at_pointer(&self) -> bool {
-        self.desktop != Desktop::Sway
     }
 
     /// Activates an action of uti, with a parameter unless it is empty.
     pub fn action(&self, name: &str, param: &str) {
-        os::action(name, param);
+        os::try_action(name, param).unwrap_or_else(|| panic!("uti takes the action {name}"));
     }
 
-    /// Waits until uti answers.
-    pub fn answers(&self) -> bool {
+    fn answers(&self) -> bool {
         poll(3 * PATIENCE, || self.ask().is_some())
     }
 
@@ -256,25 +275,146 @@ impl Uti {
         self.state().visible
     }
 
-    /// Waits until the popup is there with the keyboard: what is typed before
-    /// goes to the other app.
-    pub fn shown(&self) -> bool {
-        let shown = wait_for(|| {
-            let state = self.state();
-            state.visible && state.focused
-        });
-        self.settle();
-        shown
-    }
-
     pub fn hidden(&self) -> bool {
         wait_for(|| !self.visible())
+    }
+
+    /// Waits until the popup is there with the keyboard: what is typed before
+    /// goes to the other app. A pinned one leaves that the keyboard.
+    pub fn shown(&self) -> bool {
+        let ready = || {
+            let state = self.state();
+            state.visible && (state.focused || state.pinned)
+        };
+        // Without another window, Hyprland lets the hidden popup keep the
+        // keyboard: it gets the keys when shown again, and is not told so.
+        let shown = if self.desktop == Desktop::Hyprland {
+            wait_for(|| self.visible()) && (poll(STAYS, ready) || self.visible())
+        } else {
+            wait_for(ready)
+        };
+        self.settle();
+        shown
     }
 
     /// Hides the popup.
     pub fn hide(&self) {
         self.action("hide", "");
         self.hidden();
+    }
+
+    /// Does what opens the popup, with the pointer at `pointer`; whether it opens.
+    pub fn open(&self, pointer: Point, how: impl FnOnce()) -> bool {
+        self.input.move_to(pointer);
+        how();
+        let shown = self.shown();
+        self.locate(pointer);
+        shown
+    }
+
+    /// Shows the popup afresh for `pointer`.
+    pub fn show(&self, pointer: Point) -> bool {
+        self.hide();
+        self.open(pointer, || self.action("show", ""))
+    }
+
+    /// Shows the popup afresh for `pointer`, on the Launcher tab.
+    pub fn show_launcher(&self, pointer: Point) -> bool {
+        self.show(pointer);
+        self.input.key(Key::Right);
+        self.input.key(Key::Right);
+        self.on_tab("launcher")
+    }
+
+    /// Whether the popup opens at the pointer here, or centered.
+    pub fn at_pointer(&self) -> bool {
+        self.desktop != Desktop::Sway
+    }
+
+    /// Where the popup should open for `pointer`: all of it on its monitor.
+    pub fn expected_origin(&self, pointer: Point) -> Point {
+        let popup = self.state().size;
+        let left = (pointer[0] / self.monitor[0]).floor() * self.monitor[0];
+        let free = [self.monitor[0] - popup[0], self.monitor[1] - popup[1]];
+        if self.at_pointer() {
+            [left + (pointer[0] - left).min(free[0]), pointer[1].min(free[1])]
+        } else {
+            [left + (free[0] / 2.0).round(), (free[1] / 2.0).round()]
+        }
+    }
+
+    /// Finds the shown popup: asked where the desktop tells, else where it
+    /// should be. Clicks then tell whether it is there.
+    fn locate(&self, pointer: Point) {
+        let mut origin = None;
+        if matches!(self.desktop, Desktop::Gnome | Desktop::Windows) {
+            wait_for(|| {
+                origin = os::window_origin(self);
+                origin.is_some()
+            });
+        }
+        self.origin.set(origin.unwrap_or_else(|| self.expected_origin(pointer)));
+    }
+
+    /// Top-left of the popup, as it was opened.
+    pub fn origin(&self) -> Point {
+        self.origin.get()
+    }
+
+    /// The place on the screen in the middle of `rect`, `down` of its height down.
+    pub fn place(&self, rect: Rect, down: f64) -> Point {
+        let ([left, top], [x, y, width, height]) = (self.origin(), rect);
+        [left + x + width / 2.0, top + y + height * down]
+    }
+
+    /// Moves the pointer to the middle of `rect`.
+    pub fn hover(&self, rect: Rect) {
+        self.input.glide(self.place(rect, 0.5));
+    }
+
+    /// Points at row `text` of level `level`, and waits until it is selected.
+    pub fn select(&self, level: usize, text: &str) {
+        self.hover(self.entry(level, text));
+        let index = self.texts(level).iter().position(|t| t == text);
+        wait_for(|| self.state().levels[level].selected == index);
+    }
+
+    /// Clicks in the middle of `rect`.
+    pub fn click(&self, rect: Rect) {
+        self.hover(rect);
+        self.input.click();
+    }
+
+    /// Clicks the button of tab `index`.
+    pub fn click_tab(&self, index: u8) {
+        let [x, y, width, height] = self.state().tabs;
+        let button = width / 3.0;
+        self.click([x + button * f64::from(index), y, button, height]);
+    }
+
+    /// Right-clicks in the middle of `rect`; the actions of the menu there.
+    pub fn menu(&self, rect: Rect) -> Vec<String> {
+        self.hover(rect);
+        self.input.right_click();
+        self.menu_actions()
+    }
+
+    /// The actions of the menu, once it is open.
+    pub fn menu_actions(&self) -> Vec<String> {
+        wait_for(|| self.state().menu);
+        self.settle();
+        self.state().menu_items.into_iter().map(|i| i.action).collect()
+    }
+
+    /// Clicks the entry of the open menu with `action`, a name that does not
+    /// depend on the language.
+    pub fn pick(&self, action: &str) {
+        let items = self.state().menu_items;
+        let item = items.iter().find(|i| i.action == action);
+        self.click(item.unwrap_or_else(|| panic!("no {action} in {items:?}")).rect);
+        // The click closes the menu and acts at once, but can arrive late.
+        wait_for(|| !self.state().menu);
+        self.settle();
     }
 
     /// Waits for `tab`, and until its page has slid in.
@@ -284,91 +424,221 @@ impl Uti {
         there
     }
 
-    /// Top-left of the shown popup: asked where the desktop tells, else where
-    /// uti should have put it for `pointer`. Clicks then tell whether it is there.
-    pub fn origin(&self, pointer: Point) -> Point {
-        if matches!(self.desktop, Desktop::Gnome | Desktop::Windows) {
-            let mut origin = None;
-            wait_for(|| {
-                origin = os::window_origin(self);
-                origin.is_some()
-            });
-            return origin.expect("the window of uti");
-        }
-        if self.at_pointer() {
-            return pointer;
-        }
-        let (monitor, popup) = (size("E2E_MONITOR"), self.state().size);
-        let left = (pointer[0] / monitor[0]).floor() * monitor[0];
-        [
-            left + ((monitor[0] - popup[0]) / 2.0).round(),
-            ((monitor[1] - popup[1]) / 2.0).round(),
-        ]
+    /// Texts in list `level` of the Launcher, none when it is not open.
+    pub fn texts(&self, level: usize) -> Vec<String> {
+        self.state().levels.into_iter().nth(level).unwrap_or_default().texts
     }
 
-    /// Clicks in the middle of `row` of the popup shown for `pointer`.
-    pub fn click_row(&self, pointer: Point, row: [f64; 4]) {
-        let origin = self.origin(pointer);
-        let [x, y, width, height] = row;
-        self.input.glide([origin[0] + x + width / 2.0, origin[1] + y + height / 2.0]);
-        self.input.click();
+    /// Row `index` of list `level`, once it is where it stays.
+    pub fn row(&self, level: usize, index: usize) -> Rect {
+        self.row_of(level, |_| Some(index))
+            .unwrap_or_else(|| panic!("no row {index} in {:?}", self.state().levels.get(level)))
     }
 
-    /// Clicks the entry `text` in list `level` of the Launcher, once it is
-    /// there; false when it does not come.
-    pub fn click_entry(&self, pointer: Point, level: usize, text: &str) -> bool {
-        let place = || {
+    /// Row `text` of list `level`, once it is where it stays.
+    pub fn entry(&self, level: usize, text: &str) -> Rect {
+        self.row_of(level, |list| list.find(text))
+            .unwrap_or_else(|| panic!("no {text} in {:?}", self.texts(level)))
+    }
+
+    fn row_of(&self, level: usize, index: impl Fn(&List) -> Option<usize>) -> Option<Rect> {
+        let row = || {
             let state = self.state();
-            let level = state.levels.get(level)?;
-            let index = level.texts.iter().position(|t| t == text)?;
+            let list = state.levels.get(level)?;
             // A rebuilt list first has rows without a place.
-            level.rows.get(index).copied().filter(|row| row[2] > 0.0)
+            list.rows.get(index(list)?).copied().filter(|row| row[2] > 0.0)
         };
-        if !wait_for(|| place().is_some()) {
-            return false;
-        }
+        wait_for(|| row().is_some());
         self.settle();
-        place().map(|row| self.click_row(pointer, row)).is_some()
+        row()
     }
 
-    /// Texts in list `level` of the Launcher.
-    pub fn entries(&self, level: usize) -> Vec<String> {
-        self.state().levels.into_iter().nth(level).map(|l| l.texts).unwrap_or_default()
+    /// Goes to the pin with the keyboard, turns it on or off, and comes back.
+    pub fn toggle_pin(&self) {
+        let pinned = self.state().pinned;
+        wait_for(|| {
+            self.input.key(Key::Up);
+            self.state().focus == "Search"
+        });
+        for key in [Key::Right, Key::Enter, Key::Left] {
+            self.input.key(key);
+        }
+        wait_for(|| self.state().pinned != pinned);
+        self.settle();
+    }
+
+    /// Drags from one place to another, looks with `during` before it lets go,
+    /// and waits for the end of the drag.
+    pub fn drag(&self, from: Point, to: Point, during: impl FnOnce()) {
+        self.begin_drag(from);
+        self.input.glide(to);
+        during();
+        self.end_drag();
+    }
+
+    /// Presses at `from` and moves past the distance where a drag begins.
+    pub fn begin_drag(&self, from: Point) {
+        self.input.glide(from);
+        self.input.button(true);
+        self.input.glide([from[0] + 20.0, from[1] + 12.0]);
+        // Not for long: some rows cannot be dragged.
+        poll(STAYS, || {
+            self.input.nudge();
+            self.state().drag
+        });
+    }
+
+    pub fn end_drag(&self) {
+        self.release();
+        self.dropped();
+    }
+
+    /// Waits until uti is done with a drop.
+    pub(crate) fn dropped(&self) {
+        wait_for(|| !self.state().drag);
+        self.settle();
+    }
+
+    /// Lets go of what is dragged. Windows drops it only if uti took it at the
+    /// motion before, and uti answers a motion too late for that very one.
+    pub(crate) fn release(&self) {
+        let motions = || self.log().matches("msg=DragMotion").count();
+        let before = motions();
+        poll(STAYS, || {
+            self.input.nudge();
+            motions() > before + 1
+        });
+        self.input.button(false);
+    }
+
+    /// Whether the dragged row would go to such a spot now. The pointer moves a
+    /// little, as Windows tells of a drag that began late only then.
+    pub fn over(&self, spot: impl Fn(&Spot) -> bool) -> bool {
+        self.input.nudge();
+        self.state().drop.as_ref().is_some_and(spot)
+    }
+
+    /// The path of file `name` in uti's folder.
+    pub fn config_path(&self, name: &str) -> String {
+        format!("{}/{name}", env("E2E_CONFIG"))
+    }
+
+    /// uti's file `name`, with / in paths; null while it cannot be read.
+    pub fn config(&self, name: &str) -> Value {
+        let mut text = read(self.config_path(name));
+        if self.desktop == Desktop::Windows {
+            text = text.replace(r"\\", "/");
+        }
+        serde_json::from_str(&text).unwrap_or_default()
+    }
+
+    pub fn write_config(&self, name: &str, text: &str) {
+        write(self.config_path(name), text);
+    }
+
+    /// The items saved in `launcher.json` or `snippets.json`.
+    pub fn items(&self, file: &str) -> Vec<Value> {
+        self.config(file)["items"].as_array().cloned().unwrap_or_default()
+    }
+
+    /// The file with uti's history.
+    pub fn history_path(&self) -> String {
+        env("E2E_HISTORY")
     }
 
     /// Texts of the saved clipboard history, newest first.
     pub fn history(&self) -> Vec<String> {
-        #[derive(Deserialize)]
-        struct History {
-            items: Vec<Item>,
-        }
-        #[derive(Deserialize)]
-        struct Item {
-            text: String,
-        }
-        let saved = fs::read_to_string(env("E2E_HISTORY")).unwrap_or_default();
-        let history = serde_json::from_str(&saved).unwrap_or(History { items: vec![] });
-        history.items.into_iter().map(|i| i.text.replace("\r\n", "\n")).collect()
+        let saved: Value = serde_json::from_str(&read(self.history_path())).unwrap_or_default();
+        let items = saved["items"].as_array().cloned().unwrap_or_default();
+        let text = |i: &Value| i["text"].as_str().unwrap_or_default().replace("\r\n", "\n");
+        items.iter().map(text).collect()
     }
 
-    /// Changes the settings row titled `title` as if used, with Settings open
-    /// only meanwhile.
-    pub fn set(&self, title: &str, value: &str) -> bool {
+    pub fn write_history(&self, text: &str) {
+        write(self.history_path(), text);
+    }
+
+    pub fn open_settings(&self) -> bool {
         self.action("settings", "");
-        wait_for(|| self.state().settings.is_some_and(|s| s.active));
-        self.action("debug-setting", &format!("{title}={value}"));
-        let done =
-            wait_for(|| self.log().contains(&format!("DEBUG setting {title}={value}: true")));
+        wait_for(|| self.state().settings.is_some_and(|s| s.active))
+    }
+
+    pub fn close_settings(&self) {
         self.action("debug-key", "close-settings");
         wait_for(|| self.state().settings.is_none());
         // Until it has faded out.
         sleep(400);
+    }
+
+    /// Changes the row titled `title` of the open Settings as if used, or
+    /// presses one without a value.
+    pub fn set(&self, title: &str, value: &str) -> bool {
+        let line = format!("DEBUG setting {title}={value}: ");
+        let answer = || self.log().rsplit_once(&line).map(|(_, rest)| rest.starts_with("true"));
+        let before = self.log().matches(&line).count();
+        self.action("debug-setting", &format!("{title}={value}"));
+        wait_for(|| self.log().matches(&line).count() > before) && answer() == Some(true)
+    }
+
+    /// The same, with Settings open only meanwhile.
+    pub fn set_once(&self, title: &str, value: &str) -> bool {
+        let done = self.open_settings() && self.set(title, value);
+        self.close_settings();
         done
     }
 
-    /// What uti printed so far.
+    /// What uti printed so far, with / in paths.
     pub fn log(&self) -> String {
-        String::from_utf8_lossy(&fs::read(env("E2E_LOG")).unwrap_or_default()).into_owned()
+        let text = read(env("E2E_LOG"));
+        if self.desktop != Desktop::Windows {
+            return text;
+        }
+        let quote = '\u{1}';
+        text.replace("\r\n", "\n")
+            .replace(r"\\", "/")
+            .replace("\\\"", &quote.to_string())
+            .replace('\\', "/")
+            .replace(quote, "\\\"")
+    }
+
+    /// Waits until uti has printed `text`.
+    pub fn logged(&self, text: &str) -> bool {
+        wait_for(|| self.log().contains(text))
+    }
+
+    /// The link to file `path`.
+    pub fn uri(&self, path: &str) -> String {
+        let root = if self.desktop == Desktop::Windows {
+            "/"
+        } else {
+            ""
+        };
+        format!("file://{root}{path}")
+    }
+
+    /// Ends uti and starts it again with `args`.
+    pub fn restart(&self, args: &str) {
+        let pid = || read(self.work.join("uti.pid"));
+        let old = pid();
+        write(self.work.join("restart-uti"), &format!("{args}\n"));
+        self.action("quit", "");
+        assert!(wait_for(|| ![old.as_str(), ""].contains(&pid().as_str())), "uti ends");
+        assert!(self.answers(), "uti starts again");
+    }
+
+    /// Whether uti runs.
+    pub fn running(&self) -> bool {
+        os::running(read(self.work.join("uti.pid")).trim())
+    }
+
+    /// Runs uti once more with `args`, as a key binding would; its output.
+    pub fn run(&self, args: &str) -> String {
+        os::run_uti(args)
+    }
+
+    /// Ends uti-daemon and starts it again.
+    pub fn restart_daemon(&self) {
+        os::restart_daemon(&self.work);
     }
 
     /// Titles of the windows that Alt+Tab offers, where the desktop tells.
@@ -381,25 +651,69 @@ impl Uti {
         os::stranger_can(self.desktop)
     }
 
-    /// Saves the whole screen to `<name>.png`, where the desktop can.
+    /// Makes the style of the system dark or light.
+    pub fn set_dark(&self, dark: bool) {
+        os::set_dark(dark);
+    }
+
+    /// What starts uti with the session, if something does.
+    pub fn autostart(&self) -> Option<String> {
+        os::autostart(&self.work)
+    }
+
+    /// Whether GNOME Settings is installed.
+    pub fn has_gnome_settings(&self) -> bool {
+        self.desktop == Desktop::Gnome || os::in_path("gnome-control-center")
+    }
+
+    /// Turns uti for GNOME on or off.
+    pub fn enable_extension(&self, on: bool) {
+        os::enable_extension(on);
+    }
+
+    /// Sets its setting for the icon in the panel.
+    pub fn show_tray_icon(&self, on: bool) {
+        os::show_tray_icon(on);
+    }
+
+    /// Saves the whole screen to `<name>.png`; where the desktop cannot, uti alone.
     pub fn screenshot(&self, name: &str) {
-        let path = self.work.join(format!("{name}.png"));
-        if let Err(e) = os::screenshot(self.desktop, &path) {
+        if self.desktop == Desktop::Kwin {
+            // Its virtual output draws nothing without a GPU.
+            if self.visible() {
+                self.snapshot(name);
+            }
+        } else if let Err(e) = os::screenshot(self.desktop, &self.work.join(format!("{name}.png")))
+        {
             eprintln!("no screenshot {name}: {e}");
         }
     }
 
-    /// Bares the desktop's background until it is dropped.
-    pub fn show_background(&self) -> os::Background {
-        os::Background::show(self)
+    /// Saves uti alone, the popup with what is open beside it, to
+    /// `<name>.look.png` once nothing moves in it.
+    pub fn snapshot(&self, name: &str) {
+        self.take("snap", name);
     }
 
-    /// Starts another app, with one text area that has the keyboard.
-    pub fn start_text_app(&self) -> TextApp {
-        let out = self.work.join("text-app.json");
-        let _ = fs::remove_file(&out);
-        let app = self.spawn("text-app", &[out.to_str().expect("a path in UTF-8")]);
-        TextApp { app, out }
+    /// The same for the Settings window.
+    pub fn snapshot_settings(&self, name: &str) {
+        self.take("snap-settings", name);
+    }
+
+    fn take(&self, key: &str, name: &str) {
+        let last = self.work.join("last.png");
+        assert!(wait_for(|| fs::remove_file(&last).is_ok() || !last.exists()), "{last:?}");
+        self.action("debug-key", key);
+        let copy = self.work.join(format!("{name}.look.png"));
+        // Up to twenty pictures, until two are the same.
+        if !poll(2 * PATIENCE, || last.exists() && fs::copy(&last, &copy).is_ok()) {
+            panic!("no picture for {name}");
+        }
+    }
+
+    /// Bares the desktop's background until it is dropped.
+    pub fn show_background(&self) -> Background {
+        Background::show(self)
     }
 
     /// Starts the program `name` of tools/e2e, its output in `<name>.log`.
@@ -411,168 +725,14 @@ impl Uti {
     }
 }
 
-/// `WxH` in the environment variable `name`.
-fn size(name: &str) -> Point {
-    let text = env(name);
-    let (width, height) = text.split_once('x').expect("WxH");
-    [width.parse().expect("a width"), height.parse().expect("a height")]
+/// The names of `items` of a file; the type of those without.
+pub fn names(items: &[Value]) -> Vec<String> {
+    let name = |i: &Value| i["name"].as_str().or(i["type"].as_str()).unwrap_or_default().into();
+    items.iter().map(name).collect()
 }
 
-/// Another app to copy from and paste into; ends when it is dropped.
-pub struct TextApp {
-    app: Child,
-    out: PathBuf,
-}
-
-impl TextApp {
-    fn read(&self) -> Option<TextAppState> {
-        serde_json::from_str(&fs::read_to_string(&self.out).ok()?).ok()
-    }
-
-    /// What its text area has.
-    pub fn text(&self) -> String {
-        self.read().map(|s| s.text).unwrap_or_default()
-    }
-
-    /// Waits until it covers the screen, with the keyboard.
-    pub fn shown(&self) -> bool {
-        let shown = wait_for(|| self.active());
-        // Until GNOME has let it grow to its size.
-        sleep(300);
-        shown
-    }
-
-    /// Whether it has the keyboard.
-    pub fn active(&self) -> bool {
-        self.read().is_some_and(|s| s.active)
-    }
-}
-
-#[derive(Deserialize)]
-struct TextAppState {
-    text: String,
-    active: bool,
-}
-
-impl Drop for TextApp {
-    fn drop(&mut self) {
-        os::stop(&mut self.app);
-    }
-}
-
-/// The pointer and the keyboard.
-pub struct Input {
-    backend: Box<dyn Backend>,
-    at: Cell<Point>,
-}
-
-/// How a desktop takes input.
-trait Backend {
-    fn motion(&self, from: Point, to: Point);
-    fn button(&self, code: u16, down: bool);
-    fn chord(&self, ctrl: bool, key: Key);
-}
-
-/// Presses the keys of `key` one after the other and releases them.
-fn press(ctrl: bool, key: Key, send: impl Fn(u16, bool)) {
-    let mut codes = key.codes();
-    if ctrl {
-        codes.insert(0, keys::CTRL);
-    }
-    codes.iter().for_each(|&code| send(code, true));
-    codes.iter().rev().for_each(|&code| send(code, false));
-}
-
-impl Input {
-    fn new(desktop: Desktop, screen: Point) -> Self {
-        let corner = [screen[0] - 1.0, screen[1] - 1.0];
-        let backend = os::backend(desktop, screen);
-        backend.motion(corner, corner);
-        Self {
-            backend,
-            at: Cell::new(corner),
-        }
-    }
-
-    fn motion(&self, to: Point) {
-        self.backend.motion(self.at.replace(to), to);
-    }
-
-    /// Jumps to a place in one motion.
-    pub fn move_to(&self, to: Point) {
-        self.motion(to);
-    }
-
-    /// Moves to a place in a straight line.
-    pub fn glide(&self, to: Point) {
-        let from = self.at.get();
-        for step in 1..=10 {
-            let part = f64::from(step) / 10.0;
-            self.motion([0, 1].map(|i| from[i] + (to[i] - from[i]) * part));
-            sleep(10);
-        }
-    }
-
-    pub fn click(&self) {
-        self.backend.button(BTN_LEFT, true);
-        self.backend.button(BTN_LEFT, false);
-    }
-
-    pub fn key(&self, key: Key) {
-        self.backend.chord(false, key);
-        sleep(10);
-    }
-
-    /// Presses the key of `letter` with Ctrl.
-    pub fn ctrl(&self, letter: char) {
-        self.backend.chord(true, Key::Char(letter));
-        sleep(10);
-    }
-
-    pub fn type_text(&self, text: &str) {
-        text.chars().for_each(|ch| self.key(Key::Char(ch)));
-    }
-}
-
-/// Double Ctrl and the mouse triggers, on devices that uti or uti-daemon
-/// watches; without the daemon (no E2E_DAEMON), its signals.
-pub struct Triggers(os::Devices);
-
-impl Triggers {
-    pub fn new() -> Self {
-        Self(os::Devices::new())
-    }
-
-    pub fn double_ctrl(&self) {
-        let tap = [(keys::CTRL, true), (keys::CTRL, false)];
-        self.play("Triggered", &[tap, tap].concat());
-    }
-
-    /// Left double click where the pointer is.
-    pub fn double_click(&self) {
-        let tap = [(BTN_LEFT, true), (BTN_LEFT, false)];
-        self.play("DoubleClicked", &[tap, tap].concat());
-    }
-
-    /// Right click while the left button is held.
-    pub fn left_right_click(&self) {
-        let right = [(BTN_LEFT, true), (BTN_RIGHT, true), (BTN_RIGHT, false), (BTN_LEFT, false)];
-        self.play("LeftRightClicked", &right);
-    }
-
-    /// Presses (true) and releases keys and buttons, 50 ms apart.
-    fn play(&self, signal: &str, steps: &[(u16, bool)]) {
-        if !self.0.signal(signal) {
-            for &(code, down) in steps {
-                self.0.emit(code, down);
-                sleep(50);
-            }
-        }
-    }
-}
-
-impl Default for Triggers {
-    fn default() -> Self {
-        Self::new()
-    }
+/// The children of the folder `name` in `items`.
+pub fn children(items: &[Value], name: &str) -> Vec<Value> {
+    let folder = items.iter().find(|i| i["name"] == json!(name));
+    folder.and_then(|f| f["children"].as_array().cloned()).unwrap_or_default()
 }

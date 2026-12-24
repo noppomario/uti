@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end checks of the GTK app in a headless desktop on a private session
-# bus: a scenario (e2e/, or here with gjs) moves the pointer and types through the compositor and
-# asserts on the app's `debug-state`.
+# bus: a scenario of e2e/ moves the pointer and types through the compositor
+# and asserts on the app's `debug-state`.
 # Each scenario gets its own desktop, app, output folder and
 # `fixtures/<scenario>.launcher.json` (else `fixtures/launcher.json`); one that
 # fails is run again alone, as a busy machine misses hover delays.
@@ -12,8 +12,9 @@
 # the Ith of N parts), E2E_OUT (output folder, default target/e2e), E2E_SIZE
 # (theme.size, default normal), E2E_LANG (language, default en; scenarios
 # check English texts), E2E_BIN (an installed uti to check, default a debug
-# build), E2E_TEST (the built scenarios of e2e/), E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default
-# its signal; needs root), E2E_ANY_SHELL (true: load uti for GNOME in a GNOME
+# build), E2E_TEST (the built scenarios of e2e/, needed with E2E_BIN),
+# E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default its
+# signal; needs root), E2E_ANY_SHELL (true: load uti for GNOME in a GNOME
 # Shell its metadata.json does not list).
 set -euo pipefail
 
@@ -57,6 +58,8 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     # The config folder also holds the settings of the desktop (dconf), not the user's.
     XDG_RUNTIME_DIR="$(mktemp -d)" XDG_CONFIG_HOME="$out/config" E2E_INNER=1 E2E_OUT="$out" dbus-run-session -- "$0" "$1" \
       >>"$work/$name.txt" 2>"$out/stderr.log" || echo "FAIL $name did not pass" >>"$work/$name.txt"
+    # `cargo test` is content with a name that no test has.
+    [[ -s "$work/$name.txt" ]] || echo "FAIL $name checked nothing" >"$work/$name.txt"
     echo "$((SECONDS - started)) s" >"$out/duration"
     ! grep -q '^FAIL' "$work/$name.txt"
   }
@@ -162,7 +165,6 @@ EOF
 }
 
 start_kwin() {
-  protocols /usr/share/plasma-wayland-protocols/fake-input.xml
   XDG_CURRENT_DESKTOP=KDE KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 XDG_CONFIG_HOME="$work/shell" \
     kwin_wayland --virtual --width "${size%x*}" --height "${size#*x}" --scale "$scale" \
     --output-count "$outputs" --no-lockscreen --socket "$display" >"$work/shell.log" 2>&1 &
@@ -172,7 +174,6 @@ start_kwin() {
 }
 
 start_sway() {
-  protocols "$here/protocols/wlr-virtual-pointer-unstable-v1.xml"
   # A virtual keyboard that stays: wtype's own come and go with each call.
   cat >"$work/sway.conf" <<EOF
 output HEADLESS-1 resolution $size position 0 0 scale $scale
@@ -190,7 +191,6 @@ EOF
 
 # Needs a DRM device (GitHub's runners have Hyper-V's), drawn by the CPU.
 start_hyprland() {
-  protocols "$here/protocols/wlr-virtual-pointer-unstable-v1.xml"
   cat >"$work/hyprland.lua" <<EOF
 hl.monitor({ output = "", mode = "$size@60", position = "0x0", scale = $scale })
 hl.monitor({ output = "HEADLESS-2", mode = "$size@60", position = "1400x0", scale = $scale })
@@ -225,12 +225,6 @@ find_display() {
     sleep 0.5
   done
   wait_for_display
-}
-
-# Python modules of protocol $1 for wayland-input.py.
-protocols() {
-  export E2E_PROTOCOLS="$work/protocols"
-  python3 -m pywayland.scanner -i /usr/share/wayland/wayland.xml "$1" -o "$E2E_PROTOCOLS" 2>"$work/scanner.log"
 }
 
 wait_for_display() {
@@ -307,14 +301,8 @@ uti_env=(XDG_CURRENT_DESKTOP="$current" GDK_BACKEND=wayland GTK_A11Y=none ADW_DI
 uti=("${E2E_BIN:-$root/target/debug/uti}")
 keep uti env "${uti_env[@]}" "${uti[@]}" &
 app=$!
-run=(gjs -m "$here/$name.js")
-# The scenarios of e2e/ (Rust) write their checks themselves.
-if [[ -f "$root/e2e/tests/scenarios/$name.rs" ]]; then
-  # shellcheck disable=SC2016  # expanded by the inner shell
-  run=(sh -c 'exec "$0" "$@" >&2' "$E2E_TEST" --ignored --exact "$name::$name" --nocapture)
-  export E2E_RESULTS="$work.txt" E2E_SCRIPTS="$here"
-fi
-E2E_DESKTOP=$desktop E2E_MONITOR="$monitor" E2E_SCREEN="$((${monitor%x*} * outputs))x${monitor#*x}" E2E_SCENARIO=$name E2E_WORK="$work" \
+E2E_DESKTOP=$desktop E2E_MONITOR="$monitor" E2E_SCREEN="$((${monitor%x*} * outputs))x${monitor#*x}" E2E_WORK="$work" \
   E2E_CONFIG="$work/config/uti" E2E_HISTORY="$work/data/uti/clipboard.json" E2E_EDITOR=uti-e2e-editor.desktop \
-  E2E_DISPLAY=$display E2E_LOG="$work/uti.log" \
-  E2E_UTI="env $(printf '%q ' "${uti_env[@]}" "${uti[@]}")" "${run[@]}"
+  E2E_DISPLAY=$display E2E_LOG="$work/uti.log" E2E_RESULTS="$work.txt" E2E_SCRIPTS="$here" \
+  E2E_UTI="env $(printf '%q ' "${uti_env[@]}" "${uti[@]}")" \
+  "$E2E_TEST" --ignored --exact "${name//-/_}::${name//-/_}" --nocapture >&2

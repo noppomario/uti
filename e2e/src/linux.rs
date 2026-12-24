@@ -1,6 +1,7 @@
 //! D-Bus, input and pictures through the compositor under test.
 
-use crate::{env, press, sleep, try_run, wait_for, Backend, Desktop, Key, Point, Uti};
+use crate::input::{press, Backend};
+use crate::{env, read, run, sleep, try_run, wait_for, write, Desktop, Key, Point, Uti};
 use evdev::uinput::VirtualDevice;
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode};
 use gio::glib::variant::{ObjectPath, ToVariant, Variant};
@@ -8,6 +9,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::{Child, Command};
+use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::Instant;
 use wayland_client::globals::{registry_queue_init, GlobalListContents};
@@ -65,12 +67,35 @@ pub fn try_action(name: &str, param: &str) -> Option<()> {
         .map(drop)
 }
 
-pub fn action(name: &str, param: &str) {
-    try_action(name, param).unwrap_or_else(|| panic!("uti takes the action {name}"));
+/// Runs uti once more with `args`; its output.
+pub fn run_uti(args: &str) -> String {
+    run("sh", &["-c", &format!("{} {args}", env("E2E_UTI"))])
 }
 
-fn run(program: &str, args: &[&str]) {
-    try_run(program, args).unwrap_or_else(|e| panic!("{e}"));
+pub fn running(pid: &str) -> bool {
+    Path::new("/proc").join(pid).exists()
+}
+
+pub fn in_path(program: &str) -> bool {
+    std::env::split_paths(&env("PATH")).any(|folder| folder.join(program).exists())
+}
+
+pub fn set_dark(dark: bool) {
+    let scheme = if dark { "prefer-dark" } else { "default" };
+    run("gsettings", &["set", "org.gnome.desktop.interface", "color-scheme", scheme]);
+}
+
+/// What starts uti with the session.
+pub fn autostart(work: &Path) -> Option<String> {
+    std::fs::read_to_string(work.join("config/autostart/uti.desktop")).ok()
+}
+
+pub fn restart_daemon(work: &Path) {
+    let opened = || read(work.join("daemon.log")).matches("] monitoring").count();
+    let before = opened();
+    write(work.join("restart-daemon"), "\n");
+    run("kill", &[read(work.join("daemon.pid")).trim()]);
+    assert!(wait_for(|| opened() >= before + 2), "uti-daemon opens the devices again");
 }
 
 /// Runs `js` in GNOME Shell (`--unsafe-mode`) and returns its result.
@@ -91,6 +116,21 @@ pub fn window_origin(uti: &Uti) -> Option<Point> {
         "(() => { const r = global.get_window_actors().map(a => a.meta_window)
         .find(w => w.title === 'uti')?.get_frame_rect(); return r ? [r.x, r.y] : null; })()",
     )
+}
+
+const EXTENSION: &str = "uti@noppomario.github.io";
+
+pub fn enable_extension(on: bool) {
+    let turn = if on { "enable" } else { "disable" };
+    let _: bool =
+        shell_eval(&format!("(Main.extensionManager.{turn}Extension('{EXTENSION}'), true)"));
+}
+
+pub fn show_tray_icon(on: bool) {
+    let _: bool = shell_eval(&format!(
+        "Main.extensionManager.lookup('{EXTENSION}').stateObj.getSettings()
+        .set_boolean('enable-tray-icon', {on})"
+    ));
 }
 
 pub fn switcher(desktop: Desktop) -> Option<Vec<String>> {
@@ -163,7 +203,7 @@ impl Background {
         Self((uti.desktop == Desktop::Kwin).then(|| {
             let app = uti.spawn("desktop-app", &[]);
             let log = format!("{}/desktop-app.log", env("E2E_WORK"));
-            wait_for(|| std::fs::read_to_string(&log).is_ok_and(|text| text.contains("shown")));
+            wait_for(|| read(&log).contains("shown"));
             sleep(200);
             app
         }))
@@ -192,17 +232,20 @@ impl Devices {
         // The daemon takes devices with an A key for keyboards.
         let keyboard = Self::create(
             KEYBOARD,
-            &[KeyCode::KEY_A, KeyCode::KEY_LEFTCTRL, KeyCode::KEY_RIGHTCTRL],
+            &[
+                KeyCode::KEY_A,
+                KeyCode::KEY_C,
+                KeyCode::KEY_V,
+                KeyCode::KEY_LEFTCTRL,
+                KeyCode::KEY_RIGHTCTRL,
+            ],
             &[],
         );
         let axes = [RelativeAxisCode::REL_X, RelativeAxisCode::REL_Y];
         let mouse = Self::create(MOUSE, &[KeyCode::BTN_LEFT, KeyCode::BTN_RIGHT], &axes);
         // The daemon opens new devices as they appear.
         let log = format!("{}/daemon.log", env("E2E_WORK"));
-        let opened = |name| {
-            std::fs::read_to_string(&log)
-                .is_ok_and(|text| text.contains(&format!("[{name}] monitoring")))
-        };
+        let opened = |name| read(&log).contains(&format!("[{name}] monitoring"));
         assert!(wait_for(|| opened(KEYBOARD) && opened(MOUSE)), "uti-daemon opens the devices");
         Self(Some(RefCell::new([keyboard, mouse])))
     }
@@ -231,16 +274,17 @@ impl Devices {
         device
     }
 
-    /// Sends the daemon's signal `name`; false when the devices are there.
-    pub fn signal(&self, name: &str) -> bool {
-        if self.0.is_none() {
-            let path = "/io/github/noppomario/uti/Daemon";
-            bus()
-                .emit_signal(None, path, &format!("{DAEMON}1"), name, None)
-                .expect("a signal");
-            bus().flush_sync(gio::Cancellable::NONE).expect("a signal");
-        }
-        self.0.is_none()
+    pub fn are_there(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// Sends the signal `name` of the daemon.
+    pub fn signal(&self, name: &str) {
+        let path = "/io/github/noppomario/uti/Daemon";
+        bus()
+            .emit_signal(None, path, &format!("{DAEMON}1"), name, None)
+            .expect("a signal");
+        bus().flush_sync(gio::Cancellable::NONE).expect("a signal");
     }
 
     pub fn emit(&self, code: u16, down: bool) {
@@ -441,5 +485,154 @@ impl Backend for Wayland {
             Key::Char(ch) if ch != ' ' => run("wtype", &[&name]),
             _ => run("wtype", &["-k", &name]),
         };
+    }
+}
+
+const ITEM: &str = "org.kde.StatusNotifierItem";
+const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+const MENU: &str = "com.canonical.dbusmenu";
+
+/// The icon of uti, used as a panel does: the button of uti for GNOME, else
+/// a tray that this takes the place of.
+pub struct Tray(Option<Rc<RefCell<Option<[String; 2]>>>>);
+
+impl Tray {
+    pub fn new(uti: &Uti) -> Self {
+        if uti.desktop == Desktop::Gnome {
+            return Self(None);
+        }
+        let xml = format!(
+            "<node><interface name='{WATCHER}'>
+            <method name='RegisterStatusNotifierItem'><arg type='s' direction='in'/></method>
+            <property name='IsStatusNotifierHostRegistered' type='b' access='read'/>
+            </interface></node>"
+        );
+        let node = gio::DBusNodeInfo::for_xml(&xml).expect("an interface");
+        let item = Rc::new(RefCell::new(None));
+        let registered = item.clone();
+        bus()
+            .register_object(
+                "/StatusNotifierWatcher",
+                &node.lookup_interface(WATCHER).expect("an interface"),
+            )
+            .method_call(move |_, sender, _, _, _, params, invocation| {
+                let (service,) = params.get::<(String,)>().expect("(s)");
+                let sender = sender.unwrap_or_default().to_string();
+                registered.replace(Some(if service.starts_with('/') {
+                    [sender, service]
+                } else {
+                    [service, "/StatusNotifierItem".into()]
+                }));
+                invocation.return_value(None);
+            })
+            .property(|_, _, _, _, _| true.to_variant())
+            .build()
+            .expect("the tray");
+        let args = (WATCHER, 0u32).to_variant();
+        let dbus = "org.freedesktop.DBus";
+        call(dbus, "/org/freedesktop/DBus", dbus, "RequestName", Some(args))
+            .expect("the name of the tray");
+        // The main loop answers uti.
+        wait_for(|| {
+            while gio::glib::MainContext::default().iteration(false) {}
+            item.borrow().is_some()
+        });
+        Self(Some(item))
+    }
+
+    /// Runs `js` with the `button` of uti for GNOME.
+    fn button<T: serde::de::DeserializeOwned>(&self, js: &str) -> T {
+        shell_eval(&format!(
+            "(() => {{ const button = Main.panel.statusArea['{EXTENSION}']; {js} }})()"
+        ))
+    }
+
+    fn call(&self, path: &str, iface: &str, method: &str, params: Variant) -> Variant {
+        let item = self.0.as_ref().and_then(|item| item.borrow().clone());
+        let [name, _] = item.expect("uti in the tray");
+        call(&name, path, iface, method, Some(params)).unwrap_or_else(|e| panic!("{method}: {e}"))
+    }
+
+    /// Where the item of uti is on the bus.
+    fn path(&self) -> String {
+        let item = self.0.as_ref().and_then(|item| item.borrow().clone());
+        item.map(|[_, path]| path).unwrap_or_default()
+    }
+
+    fn property<T: gio::glib::variant::FromVariant>(&self, name: &str) -> T {
+        let properties = "org.freedesktop.DBus.Properties";
+        let answer = self.call(&self.path(), properties, "Get", (ITEM, name).to_variant());
+        answer.child_value(0).as_variant().and_then(|v| v.get()).expect(name)
+    }
+
+    /// Whether it is shown.
+    pub fn icon(&self) -> bool {
+        match &self.0 {
+            None => self.button("return Boolean(button?.visible);"),
+            Some(item) => {
+                item.borrow().is_some()
+                    && self.property::<String>("IconName") == APP
+                    && self.property::<String>("Status") == "Active"
+            },
+        }
+    }
+
+    pub fn click(&self) {
+        if self.0.is_none() {
+            self.choose("Show/Hide");
+        } else {
+            self.call(&self.path(), ITEM, "Activate", (0i32, 0i32).to_variant());
+        }
+    }
+
+    /// Opens the menu in the panel of GNOME.
+    pub fn open(&self) {
+        let _: bool = self.button("button.menu.open(); return true;");
+    }
+
+    /// Closes it.
+    pub fn close(&self) {
+        let _: bool = self.button("button.menu.close(); return true;");
+    }
+
+    /// The labels of the menu, with their numbers in it.
+    fn entries(&self) -> Vec<(String, i32)> {
+        let menu: ObjectPath = self.property("Menu");
+        let args = (0i32, -1i32, Vec::<String>::new()).to_variant();
+        let layout = self.call(menu.as_str(), MENU, "GetLayout", args);
+        let children = layout.child_value(1).child_value(2);
+        let entry = |child: Variant| {
+            let child = child.as_variant()?;
+            let (id, properties) = (child.child_value(0).get()?, child.child_value(1));
+            let properties: HashMap<String, Variant> = properties.get()?;
+            Some((properties.get("label")?.get()?, id))
+        };
+        children.iter().filter_map(entry).collect()
+    }
+
+    pub fn labels(&self) -> Vec<String> {
+        if self.0.is_none() {
+            return self.button(
+                "return button.menu._getMenuItems().filter(i => i.label?.text).map(i => i.label.text);",
+            );
+        }
+        self.entries().into_iter().map(|(label, _)| label).collect()
+    }
+
+    /// Chooses the entry `label` of the menu.
+    pub fn choose(&self, label: &str) {
+        if self.0.is_none() {
+            self.open();
+            let _: bool = self.button(&format!(
+                "button.menu._getMenuItems().find(i => i.label?.text === '{label}').activate(null);
+                return true;"
+            ));
+            return;
+        }
+        let entries = self.entries();
+        let (_, id) = entries.iter().find(|(l, _)| l == label).expect(label);
+        let menu: ObjectPath = self.property("Menu");
+        let args = (*id, "clicked", 0i32.to_variant(), 0u32).to_variant();
+        self.call(menu.as_str(), MENU, "Event", args);
     }
 }

@@ -261,8 +261,9 @@ pub fn node_editor(
             let icon = entry("launcher.editor.icon", &opt(&icon));
             let app_row = adw::ActionRow::builder()
                 .title(t("launcher.editor.app"))
-                .subtitle(app.map_or(desktop_id.clone(), |a| a.name.clone()))
+                .use_markup(false)
                 .build();
+            app_row.set_subtitle(&app.map_or(desktop_id.clone(), |a| a.name.clone()));
             let (n, i) = (name.clone(), icon.clone());
             let mut form = Form::new(read(move || {
                 Some(NodeKind::App {
