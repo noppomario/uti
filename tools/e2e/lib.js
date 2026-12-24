@@ -48,6 +48,19 @@ export function waitFor(fn, ms = 5000, every = 100) {
     return false;
 }
 
+/** What `fn` returns once it stays the same for a while: a place in a moving layout. */
+export function settled(fn) {
+    let last = null;
+    let times = 0;
+    waitFor(() => {
+        const now = JSON.stringify(fn());
+        times = now === last ? times + 1 : 0;
+        last = now;
+        return times === 3;
+    });
+    return JSON.parse(last);
+}
+
 /** Virtual pointer and keyboard. Coordinates are global (monitor) pixels. */
 export class Input {
     constructor() {

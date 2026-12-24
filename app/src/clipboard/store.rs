@@ -5,7 +5,6 @@
 
 use super::ClipboardItem;
 use serde::{Deserialize, Serialize};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -52,7 +51,7 @@ impl ClipboardStore {
             return Self::new();
         }
 
-        match fs::read_to_string(path) {
+        match crate::sys::fs::read_to_string(path) {
             Ok(content) => serde_json::from_str(&content).unwrap_or_else(|e| {
                 eprintln!("Failed to parse clipboard history: {e}");
                 crate::sys::fs::keep_broken(path);

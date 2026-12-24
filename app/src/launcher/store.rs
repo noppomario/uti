@@ -32,7 +32,7 @@ impl LauncherFile {
     /// Reads `path`. A missing file gives the default tree; an invalid one
     /// too, with [`LauncherFile::error`] set.
     pub fn load(path: &Path) -> Self {
-        let contents = std::fs::read_to_string(path).ok();
+        let contents = crate::sys::fs::read_to_string(path).ok();
         let parsed = match &contents {
             None => Ok(LauncherConfig::default()),
             Some(text) => serde_json::from_str::<LauncherConfig>(text).map_err(|e| e.to_string()),
@@ -56,7 +56,7 @@ impl LauncherFile {
     /// Reads `path` again if it changed since it was read or written;
     /// `true` when it did.
     pub fn reload_if_changed(&mut self, path: &Path) -> bool {
-        if std::fs::read_to_string(path).ok() == self.on_disk {
+        if crate::sys::fs::read_to_string(path).ok() == self.on_disk {
             return false;
         }
         *self = Self::load(path);
@@ -108,7 +108,7 @@ impl LauncherFile {
             error: None,
             extra: Map::new(),
             // As read now: the edit below must not read it again.
-            on_disk: std::fs::read_to_string(path).ok(),
+            on_disk: crate::sys::fs::read_to_string(path).ok(),
         };
         self.edit(path, |nodes| {
             *nodes = super::default_tree();
@@ -236,6 +236,18 @@ mod tests {
         assert!(matches!(f.edit(&path, push_separator), Err(EditError::Invalid(_))));
         assert!(!f.editable());
         assert!(!f.reload_if_changed(&path), "unchanged since");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reset_waits_for_an_invalid_file_that_is_in_use() {
+        let dir = TempDir::new().unwrap();
+        let path = file(&dir, Some("{ broken"));
+        let mut f = LauncherFile::load(&path);
+        let holder = crate::sys::fs::hold(&path);
+        f.reset(&path).unwrap();
+        holder.join().unwrap();
+        assert!(LauncherFile::load(&path).editable());
     }
 
     #[test]

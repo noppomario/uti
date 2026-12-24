@@ -224,7 +224,7 @@ impl AppConfig {
     pub fn load() -> Self {
         let path = Self::get_config_path();
 
-        match std::fs::read_to_string(&path) {
+        match crate::sys::fs::read_to_string(&path) {
             Ok(contents) => match serde_json::from_str::<Self>(&contents) {
                 Ok(mut config) => {
                     println!("Loaded config from: {:?}", path);

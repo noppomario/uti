@@ -1,4 +1,4 @@
-//! Crash-safe file writes
+//! Crash-safe file writes, and reads that do not mistake a busy file for none
 
 use std::io::{self, Write};
 use std::path::Path;
@@ -6,11 +6,23 @@ use std::path::Path;
 #[cfg(unix)]
 mod linux;
 #[cfg(unix)]
-use linux::{create_private, sync_dir};
+use linux::{create_private, sync_dir, when_free};
 #[cfg(windows)]
 mod windows;
+#[cfg(all(test, windows))]
+pub use windows::hold;
 #[cfg(windows)]
-use windows::{create_private, sync_dir};
+use windows::{create_private, sync_dir, when_free};
+
+/// Reads the text of `path`, on Windows also if another program (a virus
+/// scanner, a backup) has it open for a moment.
+///
+/// # Errors
+///
+/// Returns an error if the file does not exist or cannot be read.
+pub fn read_to_string(path: &Path) -> io::Result<String> {
+    when_free(|| std::fs::read_to_string(path))
+}
 
 /// Writes `contents` to `path` atomically, readable by the user only
 /// (mode 0600 on Linux).
@@ -44,7 +56,7 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> io::Result<()> {
         let mut file = create_private(&tmp)?;
         file.write_all(contents)?;
         file.sync_all()?;
-        std::fs::rename(&tmp, path)?;
+        when_free(|| std::fs::rename(&tmp, path))?;
         sync_dir(dir)
     })();
     if result.is_err() {
