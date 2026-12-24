@@ -201,11 +201,12 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | Extension lint | `just lint-ext` |
 | RPM build | SRPM + RPMs on each COPR Fedora release |
 | Windows lint and test | clippy and tests on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
-| Windows build | the portable zip (`packaging/windows/bundle.ps1`) as an artifact |
-| Desktop (windows) | uti from the zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
+| Windows build | the zips of a release (`packaging/windows/bundle.ps1`) with the workflow `release.yml` calls too: `build-windows.yml` |
+| Desktop (windows) | uti from the portable zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
 | Arch packages | `archlinux:base-devel`: `packaging/obs/publish.sh --check` builds the packages without network, `install.sh` installs them from a signed repository (`tools/e2e/install-arch.sh`) |
 | winget package | installs, starts, updates and uninstalls `packaging/winget` with the latest release on Windows |
-| Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files, `packaging/deb/ppa.sh` the unsigned source packages of the PPA |
+| Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files, `packaging/deb/ppa.sh` the unsigned source packages of the PPA (`build-deb.yml`, as `release.yml`) |
+| Release rehearsal | the files of the two builds and the notes are what a release needs: `tools/ci/release.py`, as `release.yml` before it publishes |
 | Installation (ubuntu) | `install.sh` and `uti --setup` for a new user in `ubuntu:26.04` with systemd, up to a running daemon after the next login: `tools/e2e/first-setup.sh` |
 | Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` |
 | Merge gate | the only required check: every job that `Select jobs` picked passed |
@@ -256,7 +257,7 @@ gh pr merge --auto --merge
 
 The first section of `CHANGELOG.md` is the release notes, written for users of the last published version: what they can do now, which bugs they had are gone, known issues, and a link to all changes. No tests, CI or fixes of things never released. `just lint-notes` checks that it is about the version in `Cargo.toml`.
 
-When the PR merges, `release.yml` tags the merge commit with `GITHUB_TOKEN` (no PAT needed), builds the Windows zips and `.deb` files, publishes the GitHub Release with them, `install.sh` and the first section of `CHANGELOG.md`, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is published: re-run the failed jobs. When the fix needs a commit, release the next patch version; write its notes from the last published one. To update COPR, winget, the AUR, the PPA or the Open Build Service again later, run the workflow by hand with the tag and the channel (the PPA gets the packaging files of the tag, the others those of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
+When the PR merges, `release.yml` builds the Windows zips and `.deb` files, checks them (`tools/ci/release.py`), tags the merge commit with `GITHUB_TOKEN` (no PAT needed), publishes the GitHub Release with the files, `install.sh` and the first section of `CHANGELOG.md`, then triggers the COPR build and the [other channels](#other-channels). If a build fails, nothing is tagged or published: re-run the failed jobs, or merge the fix from a new branch `release/vX.Y.Z` of the same name. After the tag, release the next patch version instead; write its notes from the last published one. To update COPR, winget, the AUR, the PPA or the Open Build Service again later, run the workflow by hand with the tag and the channel (the PPA gets the packaging files of the tag, the others those of the branch it runs on). Pushing a `vX.Y.Z` tag manually runs everything but the tagging.
 
 ### Packages (COPR)
 

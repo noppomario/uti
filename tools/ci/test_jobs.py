@@ -109,7 +109,23 @@ class Workflows(unittest.TestCase):
     def test_every_job_has_a_time_limit(self):
         for workflow in WORKFLOWS.glob("*.yml"):
             for job, text in job_texts(workflow.name).items():
-                self.assertRegex(text, r"(?m)^    timeout-minutes: \d+$", f"{workflow.name}: {job}")
+                # A called workflow has the limits of its own jobs.
+                self.assertRegex(text, r"(?m)^    (timeout-minutes: \d+|uses: \./.*)$", f"{workflow.name}: {job}")
+
+    def test_a_release_is_built_as_rehearsed(self):
+        ci, release = job_texts("ci.yml"), job_texts("release.yml")
+        for job in "windows", "deb":
+            called = f"    uses: ./.github/workflows/build-{job}.yml\n"
+            self.assertIn(called, ci[job])
+            self.assertIn(called, release[job])
+        for text in ci["release"], release["release"]:
+            self.assertIn("release.py check dist", text)
+        for file in ".github/workflows/release.yml", "packaging/windows/bundle.ps1", "packaging/deb/build.sh":
+            self.assertIn("release", jobs.jobs(jobs.select([file])), file)
+
+    def test_a_run_on_main_does_not_cancel_another(self):
+        text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}", text)
 
 
 if __name__ == "__main__":

@@ -3074,6 +3074,11 @@ made the next pull request wait for runners.
 - A scenario has to work at the first try. The second one stays, to tell a
   busy runner from a plain bug.
 - Every job has a time limit, and a test checks that.
+- A release is rehearsed on pull requests: `release.yml` and `ci.yml` call the
+  same workflows for the builds and the same check of the files. The tag
+  comes after both, so a failed build does not use up a version (0.11.0 did).
+- RPM and Arch packages compile without optimizations on pull requests, except
+  on those of a release.
 - `main` is not checked again when the merged branch had all of it: the
   checks were of the same tree.
 - Checks get faster along with every change to them. The goal is five
