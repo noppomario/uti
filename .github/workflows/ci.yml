@@ -76,7 +76,12 @@ jobs:
         with:
           version: 2026.11.8
           install_args: aqua:casey/just aqua:EmbarkStudios/cargo-deny
+      # GitHub refuses some downloads of the advisories without a login.
       - run: just deny
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ github.token }}@github.com/RustSec/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/RustSec/
       - run: just lint-rust
       - run: just test
 
@@ -326,7 +331,7 @@ jobs:
         if: env.FAST == 'true'
         with:
           workspaces: ". -> target/rpm"
-          shared-key: rpm-fast-${{ matrix.fedora }}
+          shared-key: rpm-fast-${{ matrix.fedora }}-${{ needs.changes.outputs.version }} # as in the path
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # Files in the SRPM are as old as the commit: to Cargo, uti itself would
       # look unchanged since a later run on main.
@@ -385,7 +390,7 @@ jobs:
   # The .deb files installed on Ubuntu, without what only the build needs, and
   # used in its GNOME: the same scenarios.
   ubuntu-desktop:
-    name: Desktop (ubuntu ${{ matrix.part }}/3)
+    name: Desktop (ubuntu ${{ matrix.part }}/${{ strategy.job-total }})
     needs: [changes, deb]
     if: contains(fromJSON(needs.changes.outputs.jobs), 'ubuntu-desktop')
     runs-on: ubuntu-latest
@@ -396,7 +401,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2]
     container:
       image: ${{ fromJSON(needs.changes.outputs.images)['ubuntu-gnome'] }}
       options: --privileged -v /dev/input:/dev/input
@@ -420,7 +425,7 @@ jobs:
           E2E_BIN: /usr/bin/uti
           E2E_DAEMON: /usr/bin/uti-daemon
           E2E_JOBS: 3
-          E2E_SHARD: ${{ matrix.part }}/3
+          E2E_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
           E2E_REPEAT: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 3 || 1 }}
       - name: Upload results and screenshots
         if: always()
@@ -528,7 +533,7 @@ jobs:
 
   # uti from the portable zip, used on the runner's own desktop: the same scenarios.
   windows-desktop:
-    name: Desktop (windows ${{ matrix.part }}/4)
+    name: Desktop (windows ${{ matrix.part }}/${{ strategy.job-total }})
     needs: [changes, windows]
     if: contains(fromJSON(needs.changes.outputs.jobs), 'windows-desktop')
     runs-on: windows-latest
@@ -539,7 +544,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5]
     defaults:
       run:
         shell: pwsh
@@ -554,7 +559,7 @@ jobs:
           gh run download ${{ github.run_id }} -n release-windows -D dist
           Expand-Archive (Get-Item dist\*-portable.zip) dist
       - name: Run the scenarios
-        run: node tools/e2e/run-windows.js --app dist/uti --out dist/e2e --shard ${{ matrix.part }}/4
+        run: node tools/e2e/run-windows.js --app dist/uti --out dist/e2e --shard ${{ matrix.part }}/${{ strategy.job-total }}
         env:
           E2E_REPEAT: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 3 || 1 }}
       - name: Upload results and screenshots

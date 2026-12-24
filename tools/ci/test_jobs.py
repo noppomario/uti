@@ -75,7 +75,7 @@ class Select(unittest.TestCase):
                 "desktop": "gnome",
                 "os": "fedora44",
                 "image": "fedora44-gnome",
-                "shard": "1/2",
+                "shard": "1/1",
                 "part": 1,
             },
         )

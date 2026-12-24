@@ -32,24 +32,24 @@ scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] 
 
 # How long each takes about, one at a time, to share them out evenly.
 [seconds]
-apps-power = 44
+apps-power = 51
 basics = 21
-clipboard = 58
+clipboard = 60
 dnd = 27
-edit = 34
-external = 28
+edit = 30
+external = 30
 hotkey = 7
 launcher = 36
-mouse = 18
-nodes = 54
-open = 56
+mouse = 19
+nodes = 55
+open = 55
 palette = 27
-pin = 13
-resize = 25
+pin = 14
+resize = 24
 scaled = 23
 screens = 14
-settings = 22
-snippet-edit = 16
+settings = 24
+snippet-edit = 18
 tray = 10
 
 [basics]

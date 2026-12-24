@@ -100,9 +100,10 @@ def selected(event, files, tested=False):
 
 
 def matrix(names):
-    """The matrix of the job "desktop": the scenarios are shared by several
-    jobs. Only one Hyprland at a time can have the runner's display device:
-    more jobs."""
+    """The matrix of the job "desktop": only one Hyprland at a time can have
+    the runner's display device, so several jobs share its scenarios. The others
+    run some at once: one job each leaves runners (20 at most) for the jobs that
+    everything waits for."""
     return [
         {
             "name": name,
@@ -113,7 +114,7 @@ def matrix(names):
             "part": part,
         }
         for name in sorted(names & (DESKTOPS | {"rawhide"}))
-        for of in [4 if name == "hyprland" else 2]
+        for of in [5 if name == "hyprland" else 1]
         for part in range(1, of + 1)
     ]
 

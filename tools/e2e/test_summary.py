@@ -69,7 +69,7 @@ class Summary(unittest.TestCase):
         spec = summary.Spec(summary.SPEC)
         for environment in spec.environments:
             scenarios = spec.scenarios(environment)
-            shares = [spec.share(environment, part, 4) for part in range(1, 5)]
+            shares = [spec.share(environment, part, 5) for part in range(1, 6)]
             self.assertEqual(sorted(sum(shares, [])), sorted(scenarios))
             times = [sum(spec.seconds[n] for n in share) for share in shares]
             self.assertLess(max(times) - min(times), 20, times)
