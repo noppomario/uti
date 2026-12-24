@@ -36,8 +36,8 @@ build() {
 package_uti() {
     pkgdesc="GTK4 / libadwaita popup with clipboard history, snippets and an app launcher"
     depends=('gtk4>=4.22' 'libadwaita>=1.9' gtk4-layer-shell)
-    optdepends=('uti-daemon: open the popup on double Ctrl and paste'
-        'gnome-shell-extension-uti: positioning, always-on-top and paste on GNOME (not needed on KDE Plasma, Hyprland or Sway)')
+    optdepends=('uti-daemon: open the popup on double Ctrl'
+        'gnome-shell-extension-uti: positioning and always-on-top on GNOME (not needed on KDE Plasma, Hyprland or Sway)')
     cd "$pkgbase-$pkgver"
     install -Dm755 target/release/uti -t "$pkgdir/usr/bin"
     install -Dm644 app/packaging/io.github.noppomario.uti.desktop -t "$pkgdir/usr/share/applications"
@@ -58,7 +58,7 @@ package_uti-daemon() {
 }
 
 package_gnome-shell-extension-uti() {
-    pkgdesc="uti for GNOME: panel menu, positioning, always-on-top, paste and clipboard watch"
+    pkgdesc="uti for GNOME: panel menu, positioning, always-on-top and clipboard watch"
     arch=(any)
     depends=(uti 'gnome-shell>=50')
     cd "$pkgbase-$pkgver"

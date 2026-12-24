@@ -56,7 +56,7 @@ Requires:       %{name} = %{version}-%{release}
 
 %description -n gnome-shell-extension-uti
 GNOME Shell extension for uti: panel menu, cursor-relative positioning,
-always-on-top, hiding from the dash, paste and clipboard watch.
+always-on-top, hiding from the dash and clipboard watch.
 
 %prep
 %autosetup -p1

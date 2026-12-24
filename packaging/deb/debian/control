@@ -37,4 +37,4 @@ Architecture: all
 Depends: ${misc:Depends}, uti (>= ${source:Version}), gnome-shell (>= 50)
 Description: uti for GNOME (panel menu and window positioning)
  GNOME Shell extension for uti: panel menu, cursor-relative positioning,
- always-on-top, hiding from the dash, paste and clipboard watch.
+ always-on-top, hiding from the dash and clipboard watch.
