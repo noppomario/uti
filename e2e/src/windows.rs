@@ -10,8 +10,9 @@ use std::ptr::{null, null_mut};
 use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
-    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, ReleaseDC,
-    SelectObject, SRCCOPY,
+    BitBlt, ChangeDisplaySettingsW, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC,
+    DeleteObject, EnumDisplaySettingsW, GetDC, ReleaseDC, SelectObject, DEVMODEW,
+    DISP_CHANGE_SUCCESSFUL, DM_PELSHEIGHT, DM_PELSWIDTH, ENUM_CURRENT_SETTINGS, SRCCOPY,
 };
 use windows_sys::Win32::Graphics::GdiPlus::{
     GdipCreateBitmapFromHBITMAP, GdipDisposeImage, GdipSaveImageToFile, GdiplusShutdown,
@@ -26,8 +27,9 @@ use windows_sys::Win32::UI::Shell::{Shell_NotifyIconGetRect, NOTIFYICONIDENTIFIE
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     FindWindowExW, FindWindowW, GetMenuItemCount, GetMenuStringW, GetSystemMetrics, GetWindowRect,
     IsWindowVisible, PostMessageW, SendMessageTimeoutW, SendMessageW, SetCursorPos,
-    SetProcessDPIAware, HWND_BROADCAST, MF_BYPOSITION, MN_GETHMENU, SMTO_ABORTIFHUNG, SM_CXSCREEN,
-    SM_CYSCREEN, WM_APP, WM_COMMAND, WM_LBUTTONUP, WM_RBUTTONUP, WM_SETTINGCHANGE,
+    SetProcessDPIAware, SystemParametersInfoW, HWND_BROADCAST, MF_BYPOSITION, MN_GETHMENU,
+    SMTO_ABORTIFHUNG, SM_CXSCREEN, SM_CYSCREEN, SPI_GETWORKAREA, WM_APP, WM_COMMAND, WM_LBUTTONUP,
+    WM_RBUTTONUP, WM_SETTINGCHANGE,
 };
 
 /// GDI+'s encoder of PNG files.
@@ -60,6 +62,30 @@ pub fn try_action(name: &str, param: &str) -> Option<()> {
 /// Runs uti once more with `args`; its output.
 pub fn run_uti(args: &str) -> String {
     run(&env("E2E_UTI"), &args.split_whitespace().collect::<Vec<_>>())
+}
+
+/// Sets the size of the screen; that of its part without the taskbar.
+pub fn set_screen(width: u32, height: u32) -> String {
+    let mut mode = DEVMODEW {
+        dmSize: size_of::<DEVMODEW>() as u16,
+        ..Default::default()
+    };
+    let mut area = RECT::default();
+    // SAFETY: both outlive the calls, which write what their size tells.
+    unsafe {
+        SetProcessDPIAware();
+        EnumDisplaySettingsW(null(), ENUM_CURRENT_SETTINGS, &mut mode);
+        if (mode.dmPelsWidth, mode.dmPelsHeight) != (width, height) {
+            (mode.dmPelsWidth, mode.dmPelsHeight) = (width, height);
+            mode.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
+            let answer = ChangeDisplaySettingsW(&mode, 0);
+            assert_eq!(answer, DISP_CHANGE_SUCCESSFUL, "no screen of {width}x{height}");
+            // The taskbar follows.
+            sleep(2000);
+        }
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut area).cast(), 0);
+    }
+    format!("{}x{}", area.right - area.left, area.bottom - area.top)
 }
 
 pub fn running(pid: &str) -> bool {

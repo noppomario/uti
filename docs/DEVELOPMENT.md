@@ -209,7 +209,7 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | RPM build | SRPM + RPMs on each COPR Fedora release |
 | Windows lint and test | clippy, tests and PSScriptAnalyzer on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
 | Windows build | the zips of a release (`packaging/windows/bundle.ps1`) with the workflow `release.yml` calls too: `build-windows.yml` |
-| Desktop (windows) | uti from the portable zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
+| Desktop (windows) | uti from the portable zip, used on `windows-latest`'s desktop: `e2e/src/run_windows.rs` |
 | Arch packages | `archlinux:base-devel`: `packaging/obs/publish.sh --check` builds the packages without network |
 | winget package | installs, starts, updates and uninstalls `packaging/winget` with the latest release on Windows |
 | Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files (`build-deb.yml`, as `release.yml`) |

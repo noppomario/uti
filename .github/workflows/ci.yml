@@ -592,7 +592,7 @@ jobs:
           gh run download ${{ github.run_id }} -n e2e-windows -D dist
           "E2E_TEST=$PWD\dist\scenarios.exe" >> $env:GITHUB_ENV
       - name: Run the scenarios
-        run: node tools/e2e/run-windows.js --app dist/uti --out dist/e2e --shard ${{ matrix.part }}/${{ strategy.job-total }}
+        run: dist/uti-e2e.exe dist/uti dist/e2e ${{ matrix.part }}/${{ strategy.job-total }}
         env:
           E2E_REPEAT: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 3 || 1 }}
       - name: Upload results and screenshots
