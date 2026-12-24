@@ -584,6 +584,8 @@ jobs:
     container:
       image: ${{ fromJSON(needs.changes.outputs.images).arch }}
       options: --cap-add SYS_ADMIN # unshare: a build without network
+    env:
+      FAST: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
     steps:
       - name: Install git (checkout keeps the history with it)
         run: command -v git || pacman -Syu --noconfirm --needed git
@@ -592,9 +594,23 @@ jobs:
           persist-credentials: false
       # The settings of [profile.release] take minutes and matter to users only:
       # tried in the pull request of a release and weekly.
+      # A new date would compile SQLite again.
       - name: Compile faster than for a release
-        if: github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/')
-        run: printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 >> "$GITHUB_ENV"
+        if: env.FAST == 'true'
+        run: |
+          printf '%s\n' SOURCE_DATE_EPOCH=0 CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 \
+            CARGO_BUILD_BUILD_DIR="$PWD/target/arch" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: env.FAST == 'true'
+        with:
+          workspaces: ". -> target/arch"
+          shared-key: arch-fast
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Compile uti itself in any case # as for the RPMs
+        if: env.FAST == 'true'
+        run: |
+          mkdir -p target/arch
+          find target/arch -depth \( -name 'uti*' -o -name 'libuti*' \) -exec rm -rf {} +
       - run: packaging/obs/publish.sh HEAD --check dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
