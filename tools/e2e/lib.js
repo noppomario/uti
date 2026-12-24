@@ -220,14 +220,16 @@ export function popupOrigin(pointer) {
     return [left + Math.round((MONITOR[0] - size[0]) / 2), Math.round((MONITOR[1] - size[1]) / 2)];
 }
 
-/** Saves the whole screen to <name>.png, where the desktop can. */
-export function screenshot(name) {
+/**
+ * Saves the whole screen to <name>.png; where the desktop cannot, uti alone:
+ * the popup or, with `settings`, the Settings window.
+ */
+export function screenshot(name, settings = false) {
     try {
         os.screenshot(`${work}/${name}.png`);
     } catch (e) {
-        // uti alone, then.
         os.print(`     no screenshot: ${e.message}`);
-        snapshot(name);
+        snapshot(name, settings);
     }
 }
 

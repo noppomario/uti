@@ -71,7 +71,7 @@ const rowAt = index => centerOf(popupOrigin(POINTER), state().clipboard.rows[ind
 
 feature('order');
 check(waitFor(() => state() !== null, 15000), 'app answers debug-state');
-const other = startTextApp();
+let other = startTextApp();
 check(waitFor(() => other.text() === ''), 'the other app is shown');
 sleep(1000);
 input.moveTo(...OUTSIDE);
@@ -208,12 +208,22 @@ check(waitFor(() => other.text() === 'hunter2'), 'a password manager copies');
 show();
 check(same(history(), before) && same(rows(), before), 'it is not recorded, also not when uti is opened');
 hide();
-// As password managers do after a while; GNOME then offers the text itself.
+// As password managers do after a while.
 other.ask({clear: true});
 sleep(1000);
 show();
 check(same(history(), before) && same(rows(), before), 'nor once the password manager takes it back');
 hide();
+other.ask({secret: 'hunter3'});
+sleep(1000);
+// GNOME then offers the text itself, without the mark of a secret.
+other.stop();
+sleep(1000);
+show();
+check(same(history(), before) && same(rows(), before), 'nor once the password manager quits');
+hide();
+other = startTextApp();
+check(waitFor(() => other.text() === ''), 'the other app is back');
 check(copy('after the secret'), 'the next copy is');
 
 feature('restart');
