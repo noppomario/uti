@@ -25,42 +25,41 @@ pub fn sync_dir(_dir: &Path) -> io::Result<()> {
 /// Does `access`, again for up to a second while another program has the
 /// file open.
 pub fn when_free<T>(access: impl Fn() -> io::Result<T>) -> io::Result<T> {
-    for _ in 0..100 {
+    for tries in 0.. {
         match access() {
-            Err(e) if is_busy(&e) => std::thread::sleep(Duration::from_millis(10)),
+            Err(e) if tries < patience(&e) => std::thread::sleep(Duration::from_millis(10)),
             result => return result,
         }
     }
-    access()
+    unreachable!()
 }
 
-/// Replacing an open file is denied, reading one is a sharing violation.
-fn is_busy(error: &io::Error) -> bool {
-    error.raw_os_error().is_some_and(|code| {
-        [ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION, ERROR_ACCESS_DENIED]
-            .contains(&code.cast_unsigned())
+/// How often to try again after `error`. Replacing an open file is denied like
+/// one without permission, which waiting does not change: fewer times.
+fn patience(error: &io::Error) -> u32 {
+    match error.raw_os_error().map(i32::cast_unsigned) {
+        Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION) => 100,
+        Some(ERROR_ACCESS_DENIED) => 20,
+        _ => 0,
+    }
+}
+
+/// Has `path` open for a while, for itself alone.
+#[cfg(test)]
+pub fn hold(path: &Path) -> std::thread::JoinHandle<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let file = std::fs::OpenOptions::new().read(true).share_mode(0).open(path).unwrap();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        drop(file);
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use std::os::windows::fs::OpenOptionsExt;
-    use std::path::Path;
-    use std::thread::JoinHandle;
-    use std::time::Duration;
-
     use tempfile::TempDir;
 
-    use crate::sys::fs::{read_to_string, write_atomic};
-
-    /// Has `path` open for a while, for itself alone.
-    fn hold(path: &Path) -> JoinHandle<()> {
-        let file = std::fs::OpenOptions::new().read(true).share_mode(0).open(path).unwrap();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(100));
-            drop(file);
-        })
-    }
+    use crate::sys::fs::{hold, read_to_string, write_atomic};
 
     #[test]
     fn waits_for_a_file_that_is_in_use() {

@@ -108,7 +108,7 @@ impl LauncherFile {
             error: None,
             extra: Map::new(),
             // As read now: the edit below must not read it again.
-            on_disk: std::fs::read_to_string(path).ok(),
+            on_disk: crate::sys::fs::read_to_string(path).ok(),
         };
         self.edit(path, |nodes| {
             *nodes = super::default_tree();
@@ -236,6 +236,18 @@ mod tests {
         assert!(matches!(f.edit(&path, push_separator), Err(EditError::Invalid(_))));
         assert!(!f.editable());
         assert!(!f.reload_if_changed(&path), "unchanged since");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reset_waits_for_an_invalid_file_that_is_in_use() {
+        let dir = TempDir::new().unwrap();
+        let path = file(&dir, Some("{ broken"));
+        let mut f = LauncherFile::load(&path);
+        let holder = crate::sys::fs::hold(&path);
+        f.reset(&path).unwrap();
+        holder.join().unwrap();
+        assert!(LauncherFile::load(&path).editable());
     }
 
     #[test]

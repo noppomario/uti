@@ -9,6 +9,8 @@ mod linux;
 use linux::{create_private, sync_dir, when_free};
 #[cfg(windows)]
 mod windows;
+#[cfg(all(test, windows))]
+pub use windows::hold;
 #[cfg(windows)]
 use windows::{create_private, sync_dir, when_free};
 
