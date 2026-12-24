@@ -19,6 +19,7 @@ import {
     screenshot,
     setDark,
     setting,
+    settled,
     sleep,
     state,
     waitFor,
@@ -80,7 +81,9 @@ for (const [label, id, width] of [['Minimal', 'minimal', 300], ['Wide', 'wide', 
     screenshot(`settings-size-${id}`);
     input.key(Keys.Escape);
     waitFor(() => state().snippets.texts.length === 4);
-    const [x, y, w, h] = state().snippets.rows[2];
+    // Without the search entry the rows move up again.
+    waitFor(() => state().searchShown === (id !== 'minimal'));
+    const [x, y, w, h] = settled(() => state().snippets.rows)[2];
     const at = popupOrigin(POINTER);
     input.glide(at[0] + x + w / 2, at[1] + y + h / 2, 60);
     input.click();
