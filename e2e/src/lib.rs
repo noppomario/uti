@@ -54,6 +54,10 @@ pub fn wait_for(done: impl FnMut() -> bool) -> bool {
     poll(PATIENCE, done)
 }
 
+/// What uti must not log. GDK and GIO also warn of the desktop: a frame shown
+/// late, a portal that is not there.
+const COMPLAINTS: [&str; 3] = ["Gtk-WARNING **", "Adwaita-WARNING **", "-CRITICAL **"];
+
 /// Whether `done` gets true in this `time`.
 pub fn poll(time: Duration, mut done: impl FnMut() -> bool) -> bool {
     let end = Instant::now() + time;
@@ -215,9 +219,8 @@ impl Uti {
     /// Ends the scenario, which fails if a check did or GTK complained.
     pub fn finish(self) {
         let log = self.log();
-        let complaints: Vec<&str> = (log.lines())
-            .filter(|l| l.contains("-WARNING **") || l.contains("-CRITICAL **"))
-            .collect();
+        let complaints: Vec<&str> =
+            (log.lines()).filter(|l| COMPLAINTS.iter().any(|c| l.contains(c))).collect();
         assert!(complaints.is_empty(), "{complaints:#?}");
         assert_eq!(self.failed.get(), 0, "checks failed");
     }
@@ -279,10 +282,17 @@ impl Uti {
     /// Waits until the popup is there with the keyboard: what is typed before
     /// goes to the other app. A pinned one leaves that the keyboard.
     pub fn shown(&self) -> bool {
-        let shown = wait_for(|| {
+        let ready = || {
             let state = self.state();
             state.visible && (state.focused || state.pinned)
-        });
+        };
+        // Without another window, Hyprland lets the hidden popup keep the
+        // keyboard: it gets the keys when shown again, and is not told so.
+        let shown = if self.desktop == Desktop::Hyprland {
+            wait_for(|| self.visible()) && (poll(STAYS, ready) || self.visible())
+        } else {
+            wait_for(ready)
+        };
         self.settle();
         shown
     }
@@ -360,6 +370,13 @@ impl Uti {
     /// Moves the pointer to the middle of `rect`.
     pub fn hover(&self, rect: Rect) {
         self.input.glide(self.place(rect, 0.5));
+    }
+
+    /// Points at row `text` of level `level`, and waits until it is selected.
+    pub fn select(&self, level: usize, text: &str) {
+        self.hover(self.entry(level, text));
+        let index = self.texts(level).iter().position(|t| t == text);
+        wait_for(|| self.state().levels[level].selected == index);
     }
 
     /// Clicks in the middle of `rect`.
@@ -467,9 +484,21 @@ impl Uti {
     }
 
     pub fn end_drag(&self) {
-        self.input.button(false);
+        self.release();
+        self.dropped();
+    }
+
+    /// Waits until uti is done with a drop.
+    pub(crate) fn dropped(&self) {
         wait_for(|| !self.state().drag);
         self.settle();
+    }
+
+    /// Lets go of what is dragged. Windows drops it only if uti took it at the
+    /// motion before, and uti answers a motion too late for that very one.
+    pub(crate) fn release(&self) {
+        self.input.nudge();
+        self.input.button(false);
     }
 
     /// Whether the dragged row would go to such a spot now. The pointer moves a

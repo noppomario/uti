@@ -147,9 +147,9 @@ impl DragSource {
         during();
         let ends = || self.log().matches("drag-end").count();
         let ended = ends();
-        uti.input.button(false);
+        uti.release();
         wait_for(|| ends() > ended);
-        uti.end_drag();
+        uti.dropped();
     }
 
     /// What it printed: `drag-begin` and `drag-end delete=<bool>`.

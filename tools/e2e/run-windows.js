@@ -135,6 +135,8 @@ async function runScenario(name, editor, monitor) {
     }
     await sleep(500);
     if (status !== 0) appendFileSync(result, `FAIL ${name} did not pass (${status})\n`);
+    // `cargo test` is content with a name that no test has.
+    if (!readFileSync(result, 'utf8')) writeFileSync(result, `FAIL ${name} checked nothing\n`);
     return !/^FAIL/m.test(readFileSync(result, 'utf8'));
 }
 

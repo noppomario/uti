@@ -113,7 +113,7 @@ fn nodes() {
     // One per kind, beside the popup.
     uti.feature("editors");
     show();
-    uti.hover(uti.entry(0, "example.com"));
+    uti.select(0, "example.com");
     input.key(Key::F2);
     uti.check("F2 edits the link", || editor("edit-url"));
     uti.check("the link is shown", || {
@@ -163,7 +163,7 @@ fn nodes() {
     input.key(Key::Enter);
     uti.check("the folder link is saved", || first("directory", "/tree/Docs"));
     uti.snapshot("nodes-new-directory");
-    uti.hover(uti.entry(0, "Big"));
+    uti.select(0, "Big");
     input.key(Key::F2);
     uti.check("F2 edits the folder", || editor("edit-directory"));
     uti.snapshot("nodes-edit-directory");

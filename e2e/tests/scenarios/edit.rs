@@ -108,7 +108,7 @@ fn edit() {
     uti.check("and its row", || !uti.state().levels[0].has("Office") && !uti.state().dialog);
 
     uti.feature("rename");
-    uti.hover(uti.entry(0, "Files"));
+    uti.select(0, "Files");
     input.key(Key::F2);
     uti.check("F2 opens the command in the editor", || editor("edit-command"));
     let is_text = |name: &str, fits: &dyn Fn(&str) -> bool| {
