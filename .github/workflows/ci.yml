@@ -30,6 +30,7 @@ jobs:
       jobs: ${{ steps.select.outputs.jobs }}
       desktops: ${{ steps.select.outputs.desktops }}
       version: ${{ steps.select.outputs.version }}
+      images: ${{ steps.select.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,9 +39,12 @@ jobs:
       - id: select
         env:
           EVENT: ${{ github.event_name }}
+          # Weekly and for a release, installing the packages is tried too.
+          READY: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
         run: |
           {
             python3 tools/ci/jobs.py select
+            python3 tools/ci/images.py select
             echo "version=$(python3 tools/ci/release.py version)"
           } > "$RUNNER_TEMP/jobs"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/jobs"
@@ -52,22 +56,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     # libadwaita 1.9 (GNOME 50) is not on Ubuntu. Same Fedora as development.
-    container: registry.fedoraproject.org/fedora:44
+    container: ${{ fromJSON(needs.changes.outputs.images)['fedora44-gnome'] }}
     steps:
-      - name: Restore dnf cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /var/cache/libdnf5
-          key: dnf-fedora44-${{ hashFiles('.github/workflows/ci.yml') }}
-      - name: Install system packages
-        run: |
-          dnf install -y --setopt=install_weak_deps=False --setopt=keepcache=True --setopt=minrate=100k --setopt=timeout=10 \
-            git gcc rustup gtk4-devel libadwaita-devel gtk4-layer-shell-devel
-          rustup-init -y --profile minimal --default-toolchain none
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install git (checkout keeps the history with it)
+        run: command -v git || dnf install -y git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install system packages
+        run: |
+          tools/ci/setup.sh fedora44-gnome
+          rustup-init -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: rust
@@ -92,23 +92,19 @@ jobs:
         shard: ${{ fromJSON(github.event_name == 'pull_request' && '["0/1"]' || '["0/3", "1/3", "2/3"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    container: registry.fedoraproject.org/fedora:44
+    container: ${{ fromJSON(needs.changes.outputs.images)['fedora44-gnome'] }}
     steps:
-      - name: Restore dnf cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /var/cache/libdnf5
-          key: dnf-fedora44-${{ hashFiles('.github/workflows/ci.yml') }}
-      - name: Install system packages
-        run: |
-          dnf install -y --setopt=install_weak_deps=False --setopt=keepcache=True --setopt=minrate=100k --setopt=timeout=10 \
-            git gcc rustup gtk4-devel libadwaita-devel gtk4-layer-shell-devel
-          rustup-init -y --profile minimal --default-toolchain none
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install git (checkout keeps the history with it)
+        run: command -v git || dnf install -y git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2 # the change itself
           persist-credentials: false
+      - name: Install system packages
+        run: |
+          tools/ci/setup.sh fedora44-gnome
+          rustup-init -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: rust
@@ -145,26 +141,16 @@ jobs:
     timeout-minutes: 20
     container:
       # Hyprland is not in Fedora; Arch has the version Omarchy uses.
-      image: >-
-        ${{ fromJSON('{"arch": "docker.io/library/archlinux:latest",
-        "fedora44": "registry.fedoraproject.org/fedora:44",
-        "fedora45": "registry.fedoraproject.org/fedora:45",
-        "rawhide": "registry.fedoraproject.org/fedora:rawhide"}')[matrix.os] }}
+      image: ${{ fromJSON(needs.changes.outputs.images)[matrix.image] }}
       # uti-daemon and the keyboard it watches: /dev/uinput and hotplug.
       options: --privileged -v /dev/input:/dev/input -v /lib/modules:/lib/modules:ro
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Restore dnf cache
-        if: matrix.desktop != 'hyprland'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /var/cache/libdnf5
-          key: dnf-${{ matrix.os }}-${{ matrix.desktop }}-${{ hashFiles('tools/e2e/setup.sh') }}
       - name: Install system packages
         run: |
-          tools/e2e/setup.sh ${{ matrix.desktop }}
+          tools/ci/setup.sh ${{ matrix.image }}
           command -v rustup > /dev/null || rustup-init -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -309,25 +295,18 @@ jobs:
         fedora: [44, 45]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    container: registry.fedoraproject.org/fedora:${{ matrix.fedora }}
+    container: ${{ fromJSON(needs.changes.outputs.images)[format('rpm-{0}', matrix.fedora)] }}
     steps:
-      - name: Restore dnf cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /var/cache/libdnf5
-          key: dnf-package-fedora${{ matrix.fedora }}-${{ hashFiles('packaging/uti.spec') }}
-      - name: Install SRPM tools
-        run: |
-          dnf install -y --setopt=install_weak_deps=False --setopt=keepcache=True --setopt=minrate=100k --setopt=timeout=10 \
-            git cargo rpm-build
+      - name: Install git (checkout keeps the history with it)
+        run: command -v git || dnf install -y git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # tags for the version
           persist-credentials: false
+      - name: Install build dependencies
+        run: tools/ci/setup.sh rpm-${{ matrix.fedora }}
       - name: Build SRPM
         run: packaging/make-srpm.sh dist
-      - name: Install build dependencies
-        run: dnf builddep -y --setopt=install_weak_deps=False --setopt=keepcache=True --setopt=minrate=100k --setopt=timeout=10 dist/*.src.rpm
       # The settings of [profile.release] take minutes and matter to users only:
       # tried in the pull request of a release and weekly.
       - name: Compile faster than for a release
@@ -354,6 +333,7 @@ jobs:
     uses: ./.github/workflows/build-deb.yml
     with:
       version: ${{ needs.changes.outputs.version }}
+      image: ${{ fromJSON(needs.changes.outputs.images).deb }}
       fast: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
 
   # The source packages of the PPA. release.yml signs and sends them.
@@ -363,18 +343,14 @@ jobs:
     if: contains(fromJSON(needs.changes.outputs.jobs), 'ppa')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    container: ubuntu:26.04
+    container: ${{ fromJSON(needs.changes.outputs.images).deb }}
     steps:
-      - name: Use the mirror next to the runner
-        run: |
-          printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\n' > /etc/apt/mirrors.txt
-          sed -i 's|^URIs: .*|URIs: mirror+file:/etc/apt/mirrors.txt|' /etc/apt/sources.list.d/ubuntu.sources
       - name: Install git (checkout keeps the history with it)
-        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
+        run: command -v git || { apt-get update && apt-get install -y --no-install-recommends ca-certificates git; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: packaging/deb/install-build-deps.sh
+      - run: tools/ci/setup.sh deb
       - run: packaging/deb/ppa.sh HEAD "$RUNNER_TEMP/ppa"
 
   # The .deb files installed on Ubuntu, without what only the build needs, and
@@ -393,13 +369,9 @@ jobs:
       matrix:
         part: [1, 2, 3]
     container:
-      image: ubuntu:26.04
+      image: ${{ fromJSON(needs.changes.outputs.images)['ubuntu-gnome'] }}
       options: --privileged -v /dev/input:/dev/input
     steps:
-      - name: Use the mirror next to the runner
-        run: |
-          printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\n' > /etc/apt/mirrors.txt
-          sed -i 's|^URIs: .*|URIs: mirror+file:/etc/apt/mirrors.txt|' /etc/apt/sources.list.d/ubuntu.sources
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -408,9 +380,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tools/e2e/setup.sh gnome
-          apt-get install -y --no-install-recommends ca-certificates gh
+          tools/ci/setup.sh ubuntu-gnome
           gh run download ${{ github.run_id }} -n release-deb -D dist
+          apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb
           uti --version
       - name: Run the scenarios
@@ -441,7 +413,7 @@ jobs:
     uses: ./.github/workflows/install.yml
     with:
       system: fedora
-      image: registry.fedoraproject.org/fedora:44
+      image: ${{ fromJSON(needs.changes.outputs.images)['readme-fedora'] }}
       artifact: packages-fedora44
 
   install-ubuntu:
@@ -451,7 +423,7 @@ jobs:
     uses: ./.github/workflows/install.yml
     with:
       system: ubuntu
-      image: ubuntu:26.04
+      image: ${{ fromJSON(needs.changes.outputs.images)['readme-ubuntu'] }}
       artifact: release-deb
 
   install-arch:
@@ -461,7 +433,7 @@ jobs:
     uses: ./.github/workflows/install.yml
     with:
       system: arch
-      image: archlinux:base-devel
+      image: ${{ fromJSON(needs.changes.outputs.images)['readme-arch'] }}
       artifact: packages-arch
 
   windows-test:
@@ -576,11 +548,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     container:
-      image: archlinux:base-devel
+      image: ${{ fromJSON(needs.changes.outputs.images).arch }}
       options: --cap-add SYS_ADMIN # unshare: a build without network
     steps:
       - name: Install git (checkout keeps the history with it)
-        run: pacman -Syu --noconfirm --needed git
+        run: command -v git || pacman -Syu --noconfirm --needed git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

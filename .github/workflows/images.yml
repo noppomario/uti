@@ -1,0 +1,69 @@
+name: Containers
+
+# The ready containers of ci.yml (tools/ci/images.py): when what they install
+# changed, and weekly before the run of everything, for updates of the
+# distributions. Pull requests build them only to try it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/images.yml
+      - tools/ci/images.py
+      - tools/ci/setup.sh
+      - tools/ci/Dockerfile
+      - tools/e2e/setup.sh
+      - tools/readme/Dockerfile
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    name: Select containers
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      names: ${{ steps.names.outputs.names }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: names
+        env:
+          WHICH: ${{ contains(fromJSON('["push", "pull_request"]'), github.event_name) && 'missing' || 'all' }}
+        run: |
+          names=$(python3 tools/ci/images.py "$WHICH")
+          echo "names=$names" | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: Container (${{ matrix.name }})
+    needs: select
+    if: needs.select.outputs.names != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.select.outputs.names) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in
+        if: github.event_name != 'pull_request'
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+      - name: Build
+        if: github.event_name == 'pull_request'
+        run: python3 tools/ci/images.py build ${{ matrix.name }}
+      - name: Build and publish
+        if: github.event_name != 'pull_request'
+        run: python3 tools/ci/images.py build ${{ matrix.name }} --push

@@ -73,10 +73,10 @@ RULES = [
     (r"tools/e2e/(.*\.sh$|.*-(input|device)\.py$|protocols/)", DESKTOPS | UBUNTU),
     (r"tools/e2e/", DESKTOPS | UBUNTU | {"windows", "windows-desktop"}),
 ]
-# Pull requests reuse the caches that main writes: rust-cache, dnf and GTK.
-CACHES = {"rust", "package", "deb", "windows-test", "windows"} | DESKTOPS
+# Pull requests reuse the caches that main writes: rust-cache and GTK.
+CACHES = {"rust", "deb", "windows-test", "windows"} | DESKTOPS
 CACHED = re.compile(
-    r"(.*/)?Cargo\.(toml|lock)$|rust-toolchain\.toml$|\.github/(workflows/(ci|build-\w+)\.yml|actions/)|tools/e2e/setup\.sh$|packaging/uti\.spec$"
+    r"(.*/)?Cargo\.(toml|lock)$|rust-toolchain\.toml$|\.github/(workflows/(ci|build-\w+)\.yml|actions/)"
 )
 
 
@@ -106,6 +106,7 @@ def matrix(names):
             "name": name,
             "desktop": "gnome" if name in FEDORA and name not in ("kwin", "sway") else name,
             "os": FEDORA.get(name, "arch"),
+            "image": f"{FEDORA.get(name, 'arch')}-{'gnome' if name in GNOME | {'rawhide'} else name}",
             "shard": f"{part}/{of}",
             "part": part,
         }

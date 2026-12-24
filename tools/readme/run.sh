@@ -86,11 +86,17 @@ check_installed() {
   ok "$1: packages, group, service, extension, and the daemon runs after the next login"
 }
 
-docker build -q -t "uti-readme-$system" --build-arg "BASE=$image" --build-arg "SYSTEM=$system" \
-  - <"$here/Dockerfile" >/dev/null
+# A ready one (tools/ci/images.py) comes from the Dockerfile, too.
+if [[ $image == ghcr.io/* ]]; then
+  docker pull -q "$image" >/dev/null
+else
+  docker build -q -t "uti-readme-$system" --build-arg "BASE=$image" --build-arg "SYSTEM=$system" \
+    - <"$here/Dockerfile" >/dev/null
+  image="uti-readme-$system"
+fi
 trap 'docker rm -f "$box" >/dev/null' EXIT
 docker run -d --name "$box" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp:exec \
-  -v "$pkgs:/pkgs:ro" -v "$root:/src:ro" "uti-readme-$system" >/dev/null
+  -v "$pkgs:/pkgs:ro" -v "$root:/src:ro" "$image" >/dev/null
 for _ in $(seq 60); do
   state=$(in_box systemctl is-system-running 2>/dev/null || true)
   [[ $state != running && $state != degraded ]] || break

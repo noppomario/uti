@@ -13,6 +13,10 @@ on:
       ref:
         description: Commit to build; default the one of the run
         type: string
+      image:
+        description: Container, with the packages of tools/ci/setup.sh deb or without
+        type: string
+        default: ubuntu:26.04
       fast:
         description: Compile without optimizations and with caches, to try a change
         type: boolean
@@ -29,30 +33,25 @@ jobs:
     name: Packages
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    container: ubuntu:26.04
+    container: ${{ inputs.image }}
     steps:
-      # As on the runner itself: Azure's mirror first. archive.ubuntu.com can be
-      # slow enough (0.4 MB/s) to hold up a run for half an hour.
-      - name: Use the mirror next to the runner
-        run: |
-          printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://archive.ubuntu.com/ubuntu/\tpriority:2\n' > /etc/apt/mirrors.txt
-          sed -i 's|^URIs: .*|URIs: mirror+file:/etc/apt/mirrors.txt|' /etc/apt/sources.list.d/ubuntu.sources
       - name: Install git (checkout keeps the history with it)
-        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
+        run: command -v git || { apt-get update && apt-get install -y --no-install-recommends ca-certificates git; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       - name: Install build packages
-        run: packaging/deb/install-build-deps.sh
+        run: tools/ci/setup.sh deb
       # The settings of [profile.release] take minutes and matter to users only.
+      # A new date (of debian/changelog) would compile SQLite again.
       - name: Compile faster than for a release
         if: inputs.fast
-        run: printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 >> "$GITHUB_ENV"
+        run: printf '%s\n' SOURCE_DATE_EPOCH=0 CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: inputs.fast
         with:
-          shared-key: deb
+          shared-key: deb-fast
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build
         env:

@@ -30,27 +30,27 @@ hotkey = ["windows"]
 screens = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # the runner has one screen,
 scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # at 100%
 
-# How long each takes (about, on Windows), to share them out evenly.
+# How long each takes about, one at a time, to share them out evenly.
 [seconds]
-apps-power = 26
-basics = 29
-clipboard = 54
+apps-power = 44
+basics = 21
+clipboard = 58
 dnd = 27
-edit = 30
+edit = 34
 external = 28
 hotkey = 7
-launcher = 28
+launcher = 36
 mouse = 18
-nodes = 38
-open = 51
-palette = 23
+nodes = 54
+open = 56
+palette = 27
 pin = 13
-resize = 19
-scaled = 20
-screens = 20
+resize = 25
+scaled = 23
+screens = 14
 settings = 22
 snippet-edit = 16
-tray = 11
+tray = 10
 
 [basics]
 start = "starts hidden and answers"

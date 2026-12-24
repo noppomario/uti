@@ -69,7 +69,14 @@ class Select(unittest.TestCase):
     def test_matrix(self):
         self.assertEqual(
             jobs.matrix({"fedora44", "rust"})[0],
-            {"name": "fedora44", "desktop": "gnome", "os": "fedora44", "shard": "1/2", "part": 1},
+            {
+                "name": "fedora44",
+                "desktop": "gnome",
+                "os": "fedora44",
+                "image": "fedora44-gnome",
+                "shard": "1/2",
+                "part": 1,
+            },
         )
         self.assertEqual(
             {(m["desktop"], m["os"]) for m in jobs.matrix({"hyprland", "kwin"})},
