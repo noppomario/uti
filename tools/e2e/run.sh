@@ -35,8 +35,8 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   done
   [[ -n "${E2E_BIN:-}" ]] || cargo build -p uti --locked
   if [[ -z "${E2E_TEST:-}" ]]; then
-    built="$(cargo test -p uti-e2e --test scenarios --no-run --locked 2>&1)" || { echo "$built" >&2; exit 1; }
-    E2E_TEST="$root/$(sed -n 's/.*Executable.*(\(.*\))/\1/p' <<<"$built")"
+    built="$(cd "$root" && cargo test -p uti-e2e --test scenarios --no-run --locked 2>&1)" || { echo "$built" >&2; exit 1; }
+    E2E_TEST="$(cd "$root" && realpath "$(sed -n 's/.*Executable.*(\(.*\))/\1/p' <<<"$built")")"
     export E2E_TEST
   fi
   scenarios=()

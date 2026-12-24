@@ -1,6 +1,6 @@
 //! Windows, input and pictures through Win32.
 
-use crate::{env, press, run, sleep, Backend, Desktop, Key, Point, Uti};
+use crate::{env, press, sleep, try_run, Backend, Desktop, Key, Point, Uti};
 use std::fs;
 use std::mem::size_of;
 use std::path::Path;
@@ -45,8 +45,12 @@ pub fn try_action(name: &str, param: &str) -> Option<()> {
     } else {
         format!("{name}\t{param}")
     };
-    fs::write(format!("{path}.new"), line).ok()?;
-    fs::rename(format!("{path}.new"), path).ok()
+    // The reader of the last one, or a virus scanner, may have it open.
+    let leave = || {
+        fs::write(format!("{path}.new"), &line)?;
+        fs::rename(format!("{path}.new"), &path)
+    };
+    crate::poll(crate::PATIENCE, || leave().is_ok()).then_some(())
 }
 
 pub fn action(name: &str, param: &str) {
@@ -61,7 +65,9 @@ pub fn window_origin(uti: &Uti) -> Option<Point> {
     unsafe {
         loop {
             window = FindWindowExW(null_mut(), window, null(), title.as_ptr());
-            assert!(!window.is_null(), "uti shows no window");
+            if window.is_null() {
+                return None;
+            }
             if IsWindowVisible(window) != 0 {
                 break;
             }
@@ -82,7 +88,7 @@ pub fn stranger_can(_: Desktop) -> Vec<&'static str> {
     vec![]
 }
 
-pub fn screenshot(_: Desktop, path: &Path) {
+pub fn screenshot(_: Desktop, path: &Path) -> Result<(), String> {
     let path = wide(path.to_str().expect("a path in UTF-8"));
     let startup = GdiplusStartupInput {
         GdiplusVersion: 1,
@@ -90,7 +96,7 @@ pub fn screenshot(_: Desktop, path: &Path) {
     };
     // SAFETY: every handle is one that the call before it returned, and is
     // released once.
-    unsafe {
+    let status = unsafe {
         let (width, height) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         let screen = GetDC(null_mut());
         let copy = CreateCompatibleDC(screen);
@@ -108,8 +114,9 @@ pub fn screenshot(_: Desktop, path: &Path) {
         DeleteObject(bitmap);
         DeleteDC(copy);
         ReleaseDC(null_mut(), screen);
-        assert_eq!(status, 0, "a screenshot");
-    }
+        status
+    };
+    (status == 0).then_some(()).ok_or_else(|| format!("GDI+ status {status}"))
 }
 
 /// The command for `<name>.ps1` of tools/e2e.
@@ -121,7 +128,9 @@ pub fn script(name: &str) -> Command {
 }
 
 pub fn stop(child: &mut Child) {
-    run("taskkill", &["/f", "/t", "/pid", &child.id().to_string()]);
+    if let Err(e) = try_run("taskkill", &["/f", "/t", "/pid", &child.id().to_string()]) {
+        eprintln!("{e}");
+    }
     let _ = child.wait();
 }
 

@@ -100,17 +100,16 @@ fn env(name: &str) -> String {
 }
 
 /// Runs a command to its end and returns what it printed.
-fn run(program: &str, args: &[&str]) -> String {
+fn try_run(program: &str, args: &[&str]) -> Result<String, String> {
     let out = Command::new(program)
         .args(args)
         .output()
-        .unwrap_or_else(|e| panic!("{program}: {e}"));
-    assert!(
-        out.status.success(),
-        "{program} {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).into_owned()
+        .map_err(|e| format!("{program}: {e}"))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(format!("{program} {args:?}: {}", String::from_utf8_lossy(&out.stderr)))
+    }
 }
 
 /// A running uti on a desktop, and what was found out about it.
@@ -122,6 +121,7 @@ pub struct Uti {
     /// The feature that the checks are about.
     feature: RefCell<String>,
     failed: Cell<usize>,
+    asked: Cell<usize>,
     work: PathBuf,
 }
 
@@ -142,6 +142,7 @@ impl Uti {
             scenario: scenario.into(),
             feature: RefCell::default(),
             failed: Cell::new(0),
+            asked: Cell::new(0),
             work: env("E2E_WORK").into(),
         }
     }
@@ -216,18 +217,20 @@ impl Uti {
 
     /// What uti answers to `debug-state`.
     fn ask(&self) -> Option<String> {
-        let path = self.work.join("state.json");
-        let _ = fs::remove_file(&path);
+        // A file of its own for each answer: Windows may still hold the last one.
+        self.asked.set(self.asked.get() + 1);
+        let path = self.work.join(format!("state-{}.json", self.asked.get()));
         os::try_action("debug-state", path.to_str()?)?;
         let mut state = String::new();
         // It may be there and not yet written.
-        poll(PATIENCE, || {
+        let answered = poll(PATIENCE, || {
             fs::read_to_string(&path).is_ok_and(|text| {
                 state = text;
                 state.ends_with('}')
             })
-        })
-        .then_some(state)
+        });
+        let _ = fs::remove_file(&path);
+        answered.then_some(state)
     }
 
     /// What uti shows now.
@@ -284,8 +287,13 @@ impl Uti {
     /// Top-left of the shown popup: asked where the desktop tells, else where
     /// uti should have put it for `pointer`. Clicks then tell whether it is there.
     pub fn origin(&self, pointer: Point) -> Point {
-        if let Some(origin) = os::window_origin(self) {
-            return origin;
+        if matches!(self.desktop, Desktop::Gnome | Desktop::Windows) {
+            let mut origin = None;
+            wait_for(|| {
+                origin = os::window_origin(self);
+                origin.is_some()
+            });
+            return origin.expect("the window of uti");
         }
         if self.at_pointer() {
             return pointer;
@@ -306,18 +314,21 @@ impl Uti {
         self.input.click();
     }
 
-    /// Clicks the entry `text` in list `level` of the Launcher; false when it
-    /// is not there.
+    /// Clicks the entry `text` in list `level` of the Launcher, once it is
+    /// there; false when it does not come.
     pub fn click_entry(&self, pointer: Point, level: usize, text: &str) -> bool {
-        let state = self.state();
-        let Some(level) = state.levels.get(level) else {
-            return false;
+        let place = || {
+            let state = self.state();
+            let level = state.levels.get(level)?;
+            let index = level.texts.iter().position(|t| t == text)?;
+            // A rebuilt list first has rows without a place.
+            level.rows.get(index).copied().filter(|row| row[2] > 0.0)
         };
-        let Some(index) = level.texts.iter().position(|t| t == text) else {
+        if !wait_for(|| place().is_some()) {
             return false;
-        };
-        self.click_row(pointer, level.rows[index]);
-        true
+        }
+        self.settle();
+        place().map(|row| self.click_row(pointer, row)).is_some()
     }
 
     /// Texts in list `level` of the Launcher.
@@ -372,7 +383,10 @@ impl Uti {
 
     /// Saves the whole screen to `<name>.png`, where the desktop can.
     pub fn screenshot(&self, name: &str) {
-        os::screenshot(self.desktop, &self.work.join(format!("{name}.png")));
+        let path = self.work.join(format!("{name}.png"));
+        if let Err(e) = os::screenshot(self.desktop, &path) {
+            eprintln!("no screenshot {name}: {e}");
+        }
     }
 
     /// Bares the desktop's background until it is dropped.

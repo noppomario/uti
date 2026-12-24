@@ -1,6 +1,6 @@
 //! D-Bus, input and pictures through the compositor under test.
 
-use crate::{env, press, run, sleep, wait_for, Backend, Desktop, Key, Point, Uti};
+use crate::{env, press, sleep, try_run, wait_for, Backend, Desktop, Key, Point, Uti};
 use evdev::uinput::VirtualDevice;
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode};
 use gio::glib::variant::{ObjectPath, ToVariant, Variant};
@@ -69,6 +69,10 @@ pub fn action(name: &str, param: &str) {
     try_action(name, param).unwrap_or_else(|| panic!("uti takes the action {name}"));
 }
 
+fn run(program: &str, args: &[&str]) {
+    try_run(program, args).unwrap_or_else(|e| panic!("{e}"));
+}
+
 /// Runs `js` in GNOME Shell (`--unsafe-mode`) and returns its result.
 fn shell_eval<T: serde::de::DeserializeOwned>(js: &str) -> T {
     let shell = "org.gnome.Shell";
@@ -80,12 +84,13 @@ fn shell_eval<T: serde::de::DeserializeOwned>(js: &str) -> T {
 }
 
 pub fn window_origin(uti: &Uti) -> Option<Point> {
-    (uti.desktop == Desktop::Gnome).then(|| {
-        shell_eval(
-            "(() => { const r = global.get_window_actors().map(a => a.meta_window)
-            .find(w => w.title === 'uti').get_frame_rect(); return [r.x, r.y]; })()",
-        )
-    })
+    if uti.desktop != Desktop::Gnome {
+        return None;
+    }
+    shell_eval(
+        "(() => { const r = global.get_window_actors().map(a => a.meta_window)
+        .find(w => w.title === 'uti')?.get_frame_rect(); return r ? [r.x, r.y] : null; })()",
+    )
 }
 
 pub fn switcher(desktop: Desktop) -> Option<Vec<String>> {
@@ -115,18 +120,19 @@ pub fn stranger_can(desktop: Desktop) -> Vec<&'static str> {
     calls.into_iter().map(|(_, method)| method).collect()
 }
 
-pub fn screenshot(desktop: Desktop, path: &Path) {
+pub fn screenshot(desktop: Desktop, path: &Path) -> Result<(), String> {
     let path = path.to_str().expect("a path in UTF-8");
     match desktop {
         Desktop::Gnome => {
             let iface = "org.gnome.Shell.Screenshot";
             let args = (true, false, path).to_variant();
             call(iface, "/org/gnome/Shell/Screenshot", iface, "Screenshot", Some(args))
-                .expect("a screenshot");
+                .map(drop)
+                .map_err(|e| e.to_string())
         },
         // Its virtual output draws nothing without a GPU.
-        Desktop::Kwin => (),
-        _ => drop(run("grim", &["-c", path])),
+        Desktop::Kwin => Ok(()),
+        _ => try_run("grim", &["-c", path]).map(drop),
     }
 }
 

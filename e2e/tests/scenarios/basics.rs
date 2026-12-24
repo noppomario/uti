@@ -93,13 +93,13 @@ fn basics() {
     };
     uti.check("Right goes to Launcher", open_launcher);
     let lists = |level, text: &str| uti.entries(level).iter().any(|t| t == text);
-    uti.click_entry(POINTER, 0, "Applications");
+    uti.check("Applications is there", || uti.click_entry(POINTER, 0, "Applications"));
     if uti.desktop == Desktop::Windows {
         // The Start menu has no categories: all apps by name.
         uti.check("Applications has the test app", || lists(1, "E2E Editor"));
     } else {
-        uti.check("Applications has the test app's", || lists(1, "Programming"));
-        uti.click_entry(POINTER, 1, "Programming");
+        let category = || uti.click_entry(POINTER, 1, "Programming");
+        uti.check("Applications has the test app's", category);
         uti.check("and the app in it", || lists(2, "E2E Editor"));
     }
     uti.settle();
