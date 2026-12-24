@@ -137,6 +137,15 @@ class Workflows(unittest.TestCase):
                     self.assertIn(job, jobs.jobs(jobs.select([file])), file)
         self.assertEqual(used, set(images.IMAGES))
 
+    def test_the_jobs_that_write_caches_run_for_them_on_main(self):
+        ci, writers = job_texts("ci.yml"), set()
+        for job, text in ci.items():
+            called = re.search(r"uses: \./\.github/workflows/([\w-]+\.yml)", text)
+            texts = [text, *(job_texts(called[1]).values() if called else ())]
+            if any("save-if: ${{ github.ref == 'refs/heads/main'" in t for t in texts):
+                writers.add(job)
+        self.assertEqual(writers, jobs.jobs(jobs.CACHES) - jobs.ALWAYS - {"results", "release"})
+
     def test_every_job_has_a_time_limit(self):
         for workflow in WORKFLOWS.glob("*.yml"):
             for job, text in job_texts(workflow.name).items():

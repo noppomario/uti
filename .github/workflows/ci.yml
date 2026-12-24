@@ -296,6 +296,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container: ${{ fromJSON(needs.changes.outputs.images)[format('rpm-{0}', matrix.fedora)] }}
+    env:
+      FAST: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
     steps:
       - name: Install git (checkout keeps the history with it)
         run: command -v git || dnf install -y --setopt=install_weak_deps=False --setopt=minrate=100k --setopt=timeout=10 git
@@ -305,16 +307,36 @@ jobs:
           persist-credentials: false
       - name: Install build dependencies
         run: tools/ci/setup.sh rpm-${{ matrix.fedora }}
-      - name: Build SRPM
-        run: packaging/make-srpm.sh dist
       # The settings of [profile.release] take minutes and matter to users only:
       # tried in the pull request of a release and weekly.
       - name: Compile faster than for a release
-        if: github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/')
+        if: env.FAST == 'true'
+        env:
+          VERSION: ${{ needs.changes.outputs.version }}
         run: |
-          printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 >> "$GITHUB_ENV"
+          printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 \
+            CARGO_BUILD_BUILD_DIR="$PWD/target/rpm" >> "$GITHUB_ENV"
           # Fedora's flags would win over these.
           printf '%s\n' '%build_rustflags %{nil}' '%debug_package %{nil}' >> ~/.rpmmacros
+          # The path of the sources has the version: with another one for each
+          # commit, Cargo would compile all dependencies again.
+          git config --global --add safe.directory "$PWD"
+          git tag -f "v$VERSION" HEAD
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: env.FAST == 'true'
+        with:
+          workspaces: ". -> target/rpm"
+          shared-key: rpm-fast-${{ matrix.fedora }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Files in the SRPM are as old as the commit: to Cargo, uti itself would
+      # look unchanged since a later run on main.
+      - name: Compile uti itself in any case
+        if: env.FAST == 'true'
+        run: |
+          mkdir -p target/rpm
+          find target/rpm -depth \( -name 'uti*' -o -name 'libuti*' \) -exec rm -rf {} +
+      - name: Build SRPM
+        run: packaging/make-srpm.sh dist
       - name: Build RPMs
         run: rpmbuild --rebuild dist/*.src.rpm --define "_rpmdir $PWD/dist"
       - run: ls -l dist/*/

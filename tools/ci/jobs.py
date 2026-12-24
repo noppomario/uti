@@ -76,7 +76,7 @@ RULES = [
     (r"tools/e2e/", DESKTOPS | UBUNTU | {"windows", "windows-desktop"}),
 ]
 # Pull requests reuse the caches that main writes: rust-cache and GTK.
-CACHES = {"rust", "deb", "windows-test", "windows"} | DESKTOPS
+CACHES = {"rust", "deb", "package", "windows-test", "windows"} | DESKTOPS
 CACHED = re.compile(
     r"(.*/)?Cargo\.(toml|lock)$|rust-toolchain\.toml$|\.github/(workflows/(ci|build-\w+)\.yml|actions/)"
 )
