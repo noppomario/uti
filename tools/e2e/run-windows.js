@@ -100,7 +100,12 @@ async function runScenario(name, editor, monitor) {
     keep(['--minimized']);
 
     const output = openSync(result, 'w');
-    const scenario = spawn(process.execPath, [join(here, `${name}.js`)], {
+    // The scenarios of e2e/ (Rust) write their checks themselves.
+    const rust = process.env.E2E_TEST && existsSync(join(here, `../../e2e/tests/scenarios/${name}.rs`));
+    const command = rust
+        ? [process.env.E2E_TEST, '--ignored', '--exact', `${name}::${name}`, '--nocapture']
+        : [process.execPath, join(here, `${name}.js`)];
+    const scenario = spawn(command[0], command.slice(1), {
         env: {
             ...env,
             E2E_DESKTOP: 'windows',
@@ -114,8 +119,10 @@ async function runScenario(name, editor, monitor) {
             E2E_LOG: log,
             E2E_UTI: exe,
             E2E_COMMANDS: commands,
+            E2E_RESULTS: result,
+            E2E_SCRIPTS: here,
         },
-        stdio: ['ignore', output, openSync(join(work, 'stderr.log'), 'w')],
+        stdio: ['ignore', rust ? 'ignore' : output, openSync(join(work, 'stderr.log'), 'w')],
     });
     const status = await Promise.race([
         new Promise(done => {

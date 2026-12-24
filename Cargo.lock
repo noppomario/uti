@@ -1599,6 +1599,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "uti-e2e"
+version = "0.11.1"
+dependencies = [
+ "evdev",
+ "gio",
+ "serde",
+ "serde_json",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols-wlr",
+ "wayland-scanner",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "uuid"
 version = "1.29.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

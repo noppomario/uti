@@ -33,7 +33,12 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   for tool in gjs python3 "${needs[@]}"; do
     command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 1; }
   done
-  [[ -n "${E2E_BIN:-}" ]] || cargo build -p uti --locked
+  if [[ -z "${E2E_BIN:-}" ]]; then
+    cargo build -p uti --locked
+    built="$(cargo test -p uti-e2e --test scenarios --no-run --locked 2>&1)" || { echo "$built" >&2; exit 1; }
+    E2E_TEST="$root/$(sed -n 's/.*Executable.*(\(.*\))/\1/p' <<<"$built")"
+    export E2E_TEST
+  fi
   scenarios=("$@")
   if [[ ${#scenarios[@]} -eq 0 ]]; then
     names="$(python3 "$here/summary.py" --scenarios "$desktop" "${E2E_SHARD:-1/1}")"
@@ -305,7 +310,14 @@ uti_env=(XDG_CURRENT_DESKTOP="$current" GDK_BACKEND=wayland GTK_A11Y=none ADW_DI
 uti=("${E2E_BIN:-$root/target/debug/uti}")
 keep uti env "${uti_env[@]}" "${uti[@]}" &
 app=$!
+run=(gjs -m "$scenario")
+# The scenarios of e2e/ (Rust) write their checks themselves.
+if [[ -n "${E2E_TEST:-}" && -f "$root/e2e/tests/scenarios/$name.rs" ]]; then
+  # shellcheck disable=SC2016  # expanded by the inner shell
+  run=(sh -c 'exec "$0" "$@" >&2' "$E2E_TEST" --ignored --exact "$name::$name" --nocapture)
+  export E2E_RESULTS="$work.txt" E2E_SCRIPTS="$here"
+fi
 E2E_DESKTOP=$desktop E2E_MONITOR="$monitor" E2E_SCREEN="$((${monitor%x*} * outputs))x${monitor#*x}" E2E_SCENARIO=$name E2E_WORK="$work" \
   E2E_CONFIG="$work/config/uti" E2E_HISTORY="$work/data/uti/clipboard.json" E2E_EDITOR=uti-e2e-editor.desktop \
   E2E_DISPLAY=$display E2E_LOG="$work/uti.log" \
-  E2E_UTI="env $(printf '%q ' "${uti_env[@]}" "${uti[@]}")" gjs -m "$scenario"
+  E2E_UTI="env $(printf '%q ' "${uti_env[@]}" "${uti[@]}")" "${run[@]}"

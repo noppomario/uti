@@ -1,0 +1,426 @@
+//! D-Bus, input and pictures through the compositor under test.
+
+use crate::{env, press, run, sleep, Backend, Desktop, Key, Point, Uti};
+use evdev::uinput::VirtualDevice;
+use evdev::{AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode};
+use gio::glib::variant::{ObjectPath, ToVariant, Variant};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::{Child, Command};
+use std::sync::OnceLock;
+use std::time::Instant;
+use wayland_client::globals::{registry_queue_init, GlobalListContents};
+use wayland_client::protocol::wl_pointer::ButtonState;
+use wayland_client::protocol::wl_registry::{self, WlRegistry};
+use wayland_client::{delegate_noop, Connection, Dispatch, EventQueue, QueueHandle};
+use wayland_protocols_wlr::virtual_pointer::v1::client::zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1;
+use wayland_protocols_wlr::virtual_pointer::v1::client::zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1;
+
+const APP: &str = "io.github.noppomario.uti";
+const DAEMON: &str = "io.github.noppomario.uti.Daemon";
+const REMOTE: &str = "org.gnome.Mutter.RemoteDesktop";
+
+/// The one connection: a session of Mutter and the name of the daemon end with it.
+fn bus() -> &'static gio::DBusConnection {
+    static BUS: OnceLock<gio::DBusConnection> = OnceLock::new();
+    BUS.get_or_init(|| {
+        gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).expect("a session bus")
+    })
+}
+
+fn call(
+    name: &str,
+    path: &str,
+    iface: &str,
+    method: &str,
+    params: Option<Variant>,
+) -> Result<Variant, gio::glib::Error> {
+    let flags = gio::DBusCallFlags::NONE;
+    bus().call_sync(
+        Some(name),
+        path,
+        iface,
+        method,
+        params.as_ref(),
+        None,
+        flags,
+        -1,
+        gio::Cancellable::NONE,
+    )
+}
+
+pub fn try_action(name: &str, param: &str) -> Option<()> {
+    let params: Vec<Variant> = if param.is_empty() {
+        vec![]
+    } else {
+        vec![param.to_variant()]
+    };
+    let args = (name, params, HashMap::<String, Variant>::new()).to_variant();
+    let path = format!("/{}", APP.replace('.', "/"));
+    call(APP, &path, "org.freedesktop.Application", "ActivateAction", Some(args))
+        .ok()
+        .map(drop)
+}
+
+pub fn action(name: &str, param: &str) {
+    try_action(name, param).unwrap_or_else(|| panic!("uti takes the action {name}"));
+}
+
+/// Runs `js` in GNOME Shell (`--unsafe-mode`) and returns its result.
+fn shell_eval<T: serde::de::DeserializeOwned>(js: &str) -> T {
+    let shell = "org.gnome.Shell";
+    let answer =
+        call(shell, "/org/gnome/Shell", shell, "Eval", Some((js,).to_variant())).expect("Eval");
+    let (ok, result) = answer.get::<(bool, String)>().expect("(bs)");
+    assert!(ok, "Eval: {result}");
+    serde_json::from_str(&result).expect("JSON")
+}
+
+pub fn window_origin(uti: &Uti) -> Option<Point> {
+    (uti.desktop == Desktop::Gnome).then(|| {
+        shell_eval(
+            "(() => { const r = global.get_window_actors().map(a => a.meta_window)
+            .find(w => w.title === 'uti').get_frame_rect(); return [r.x, r.y]; })()",
+        )
+    })
+}
+
+pub fn switcher(desktop: Desktop) -> Option<Vec<String>> {
+    (desktop == Desktop::Gnome).then(|| {
+        shell_eval(
+            "global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(w => !w.skip_taskbar).map(w => w.title)",
+        )
+    })
+}
+
+pub fn stranger_can(desktop: Desktop) -> Vec<&'static str> {
+    let mut calls = vec![];
+    if std::env::var_os("E2E_DAEMON").is_some() {
+        calls.push((DAEMON, "SetMouseGrab"));
+    }
+    if desktop == Desktop::Gnome {
+        calls.push(("io.github.noppomario.uti.Shell", "SetAbove"));
+    }
+    calls.retain(|(name, method)| {
+        let path = format!("/{}", name.replace('.', "/"));
+        match call(name, &path, &format!("{name}1"), method, Some((false,).to_variant())) {
+            Ok(_) => true,
+            Err(e) if e.message().contains("AccessDenied") => false,
+            Err(e) => panic!("{method}: {e}"),
+        }
+    });
+    calls.into_iter().map(|(_, method)| method).collect()
+}
+
+pub fn screenshot(desktop: Desktop, path: &Path) {
+    let path = path.to_str().expect("a path in UTF-8");
+    match desktop {
+        Desktop::Gnome => {
+            let iface = "org.gnome.Shell.Screenshot";
+            let args = (true, false, path).to_variant();
+            call(iface, "/org/gnome/Shell/Screenshot", iface, "Screenshot", Some(args))
+                .expect("a screenshot");
+        },
+        // Its virtual output draws nothing without a GPU.
+        Desktop::Kwin => (),
+        _ => drop(run("grim", &["-c", path])),
+    }
+}
+
+/// The command for `<name>.js` of tools/e2e.
+pub fn script(name: &str) -> Command {
+    let mut command = Command::new("gjs");
+    command.args(["-m", &format!("{}/{name}.js", env("E2E_SCRIPTS"))]).envs([
+        ("WAYLAND_DISPLAY", env("E2E_DISPLAY").as_str()),
+        ("GDK_BACKEND", "wayland"),
+        ("GTK_A11Y", "none"),
+    ]);
+    if name == "desktop-app" {
+        command.env("LD_PRELOAD", "libgtk4-layer-shell.so.0");
+    }
+    command
+}
+
+pub fn stop(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// The desktop without windows on it. Plasma draws it itself; KWin alone has none.
+pub struct Background(Option<Child>);
+
+impl Background {
+    pub fn show(uti: &Uti) -> Self {
+        Self((uti.desktop == Desktop::Kwin).then(|| uti.spawn("desktop-app", &[])))
+    }
+}
+
+impl Drop for Background {
+    fn drop(&mut self) {
+        self.0.iter_mut().for_each(stop);
+    }
+}
+
+/// A keyboard and a mouse that uti-daemon watches, or its signals.
+pub struct Devices(Option<RefCell<[VirtualDevice; 2]>>);
+
+impl Devices {
+    pub fn new() -> Self {
+        if std::env::var_os("E2E_DAEMON").is_none() {
+            let args = (DAEMON, 0u32).to_variant();
+            let dbus = "org.freedesktop.DBus";
+            call(dbus, "/org/freedesktop/DBus", dbus, "RequestName", Some(args))
+                .expect("the daemon's name");
+            sleep(300);
+            return Self(None);
+        }
+        // The daemon takes devices with an A key for keyboards.
+        let keyboard = Self::create(
+            "uti e2e keyboard",
+            &[KeyCode::KEY_A, KeyCode::KEY_LEFTCTRL, KeyCode::KEY_RIGHTCTRL],
+            &[],
+        );
+        let axes = [RelativeAxisCode::REL_X, RelativeAxisCode::REL_Y];
+        let mouse = Self::create("uti e2e mouse", &[KeyCode::BTN_LEFT, KeyCode::BTN_RIGHT], &axes);
+        // The daemon opens new devices as they appear.
+        sleep(1500);
+        Self(Some(RefCell::new([keyboard, mouse])))
+    }
+
+    /// A device whose node is in the daemon's /dev/input ($E2E_INPUT).
+    fn create(name: &str, keys: &[KeyCode], axes: &[RelativeAxisCode]) -> VirtualDevice {
+        let build = || {
+            VirtualDevice::builder()?
+                .name(name)
+                .with_keys(&AttributeSet::from_iter(keys))?
+                .with_relative_axes(&AttributeSet::from_iter(axes))?
+                .build()
+        };
+        let mut device = build().expect("/dev/uinput");
+        let nodes = device.enumerate_dev_nodes_blocking().expect("its nodes");
+        for node in nodes.flatten() {
+            let event = node.file_name().expect("a name").to_str().expect("a name in UTF-8");
+            let numbers = std::fs::read_to_string(format!("/sys/class/input/{event}/dev"))
+                .expect("its numbers");
+            let (major, minor) = numbers.trim().split_once(':').expect("major:minor");
+            run(
+                "mknod",
+                &["-m", "600", &format!("{}/{event}", env("E2E_INPUT")), "c", major, minor],
+            );
+        }
+        device
+    }
+
+    /// Sends the daemon's signal `name`; false when the devices are there.
+    pub fn signal(&self, name: &str) -> bool {
+        if self.0.is_none() {
+            let path = "/io/github/noppomario/uti/Daemon";
+            bus()
+                .emit_signal(None, path, &format!("{DAEMON}1"), name, None)
+                .expect("a signal");
+            bus().flush_sync(gio::Cancellable::NONE).expect("a signal");
+        }
+        self.0.is_none()
+    }
+
+    pub fn emit(&self, code: u16, down: bool) {
+        if let Some(devices) = &self.0 {
+            let mouse = usize::from(code >= KeyCode::BTN_LEFT.0);
+            let event = InputEvent::new(EventType::KEY.0, code, down.into());
+            devices.borrow_mut()[mouse].emit(&[event]).expect("an event");
+        }
+    }
+}
+
+pub fn backend(desktop: Desktop, screen: Point) -> Box<dyn Backend> {
+    match desktop {
+        Desktop::Gnome => Box::new(Mutter::new()),
+        _ => Box::new(Wayland::new(screen)),
+    }
+}
+
+/// Input through Mutter's RemoteDesktop API.
+struct Mutter {
+    session: String,
+}
+
+impl Mutter {
+    fn new() -> Self {
+        let answer = call(REMOTE, "/org/gnome/Mutter/RemoteDesktop", REMOTE, "CreateSession", None)
+            .expect("a session");
+        let (session,) = answer.get::<(ObjectPath,)>().expect("(o)");
+        let mutter = Self {
+            session: session.as_str().into(),
+        };
+        mutter.send("Start", None);
+        // The Shell has no keyboard until the first key, which is then lost: Shift.
+        mutter.key(crate::keys::SHIFT, true);
+        mutter.key(crate::keys::SHIFT, false);
+        sleep(300);
+        // Only relative motion works without a screencast: into the bottom right
+        // corner (top left is GNOME's hot corner). Motion that would leave the
+        // monitor is dropped, so the step halves down to one pixel, one axis at
+        // a time.
+        for step in (0..=10).rev().map(|n| f64::from(1 << n)) {
+            for motion in [[step, 0.0], [0.0, step], [step, 0.0], [0.0, step]] {
+                mutter.motion([0.0, 0.0], motion);
+            }
+        }
+        mutter
+    }
+
+    fn send(&self, method: &str, params: Option<Variant>) {
+        call(REMOTE, &self.session, &format!("{REMOTE}.Session"), method, params)
+            .unwrap_or_else(|e| panic!("{method}: {e}"));
+    }
+
+    fn key(&self, code: u16, down: bool) {
+        self.send("NotifyKeyboardKeycode", Some((u32::from(code), down).to_variant()));
+    }
+}
+
+impl Backend for Mutter {
+    fn motion(&self, from: Point, to: Point) {
+        self.send(
+            "NotifyPointerMotionRelative",
+            Some((to[0] - from[0], to[1] - from[1]).to_variant()),
+        );
+    }
+
+    fn button(&self, code: u16, down: bool) {
+        self.send("NotifyPointerButton", Some((i32::from(code), down).to_variant()));
+    }
+
+    fn chord(&self, ctrl: bool, key: Key) {
+        press(ctrl, key, |code, down| self.key(code, down));
+    }
+}
+
+mod fake_input {
+    pub mod interfaces {
+        wayland_scanner::generate_interfaces!("protocols/fake-input.xml");
+    }
+    use interfaces::*;
+    #[allow(clippy::single_component_path_imports)] // The code below wants it here.
+    use wayland_client;
+    wayland_scanner::generate_client_code!("protocols/fake-input.xml");
+}
+use fake_input::org_kde_kwin_fake_input::OrgKdeKwinFakeInput;
+
+struct Nothing;
+impl Dispatch<WlRegistry, GlobalListContents> for Nothing {
+    fn event(
+        _: &mut Self,
+        _: &WlRegistry,
+        _: wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+delegate_noop!(Nothing: OrgKdeKwinFakeInput);
+delegate_noop!(Nothing: ZwlrVirtualPointerManagerV1);
+delegate_noop!(Nothing: ZwlrVirtualPointerV1);
+
+/// KWin's fake input, or the virtual pointer of wlroots and Hyprland, whose
+/// keyboard is wtype.
+enum Device {
+    KWin(OrgKdeKwinFakeInput),
+    Wlroots(ZwlrVirtualPointerV1),
+}
+
+struct Wayland {
+    device: Device,
+    queue: RefCell<EventQueue<Nothing>>,
+    screen: [u32; 2],
+    started: Instant,
+}
+
+impl Wayland {
+    fn new(screen: Point) -> Self {
+        let connection = Connection::connect_to_env().expect("a compositor");
+        let (globals, queue) = registry_queue_init::<Nothing>(&connection).expect("its globals");
+        let handle = queue.handle();
+        let device = if let Ok(fake) = globals.bind::<OrgKdeKwinFakeInput, _, _>(&handle, 4..=4, ())
+        {
+            fake.authenticate("uti e2e".into(), "tests".into());
+            Device::KWin(fake)
+        } else {
+            let manager: ZwlrVirtualPointerManagerV1 =
+                globals.bind(&handle, 1..=1, ()).expect("a virtual pointer");
+            Device::Wlroots(manager.create_virtual_pointer(None, &handle, ()))
+        };
+        Self {
+            device,
+            queue: queue.into(),
+            screen: screen.map(|n| n as u32),
+            started: Instant::now(),
+        }
+    }
+
+    fn sent(&self) {
+        self.queue.borrow_mut().roundtrip(&mut Nothing).expect("the compositor answers");
+    }
+
+    fn now(&self) -> u32 {
+        self.started.elapsed().as_millis() as u32
+    }
+}
+
+impl Backend for Wayland {
+    fn motion(&self, _: Point, [x, y]: Point) {
+        match &self.device {
+            Device::KWin(fake) => fake.pointer_motion_absolute(x, y),
+            Device::Wlroots(pointer) => {
+                pointer.motion_absolute(
+                    self.now(),
+                    x.round() as u32,
+                    y.round() as u32,
+                    self.screen[0],
+                    self.screen[1],
+                );
+                pointer.frame();
+            },
+        }
+        self.sent();
+    }
+
+    fn button(&self, code: u16, down: bool) {
+        match &self.device {
+            Device::KWin(fake) => fake.button(code.into(), down.into()),
+            Device::Wlroots(pointer) => {
+                let state = if down {
+                    ButtonState::Pressed
+                } else {
+                    ButtonState::Released
+                };
+                pointer.button(self.now(), code.into(), state);
+                pointer.frame();
+            },
+        }
+        self.sent();
+    }
+
+    fn chord(&self, ctrl: bool, key: Key) {
+        if let Device::KWin(fake) = &self.device {
+            return press(ctrl, key, |code, down| {
+                fake.keyboard_key(code.into(), down.into());
+                self.sent();
+            });
+        }
+        // wtype's named keys ignore case: characters go as text.
+        let name = match key {
+            Key::Enter => "Return".into(),
+            Key::Char(' ') => "space".into(),
+            Key::Char(ch) => ch.to_string(),
+            named => format!("{named:?}"),
+        };
+        match key {
+            _ if ctrl => run("wtype", &["-M", "ctrl", "-k", &name, "-m", "ctrl"]),
+            Key::Char(ch) if ch != ' ' => run("wtype", &[&name]),
+            _ => run("wtype", &["-k", &name]),
+        };
+    }
+}

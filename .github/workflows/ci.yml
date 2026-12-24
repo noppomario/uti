@@ -584,6 +584,8 @@ jobs:
         run: |
           gh run download ${{ github.run_id }} -n release-windows -D dist
           Expand-Archive (Get-Item dist\*-portable.zip) dist
+          gh run download ${{ github.run_id }} -n e2e-windows -D dist
+          "E2E_TEST=$PWD\dist\scenarios.exe" >> $env:GITHUB_ENV
       - name: Run the scenarios
         run: node tools/e2e/run-windows.js --app dist/uti --out dist/e2e --shard ${{ matrix.part }}/${{ strategy.job-total }}
         env:
