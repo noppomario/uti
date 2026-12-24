@@ -29,7 +29,7 @@ jobs:
     name: Packages
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    container: public.ecr.aws/docker/library/ubuntu:26.04
+    container: ubuntu:26.04
     steps:
       # As on the runner itself: Azure's mirror first. archive.ubuntu.com can be
       # slow enough (0.4 MB/s) to hold up a run for half an hour.
