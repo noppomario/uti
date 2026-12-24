@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Does what README.md says, as a new user: installs uti with the script,
 # removes it, installs it by hand. The commands come from README.md as they
-# stand (blocks.toml); the hosts they use are replaced by standin.py, with the
-# packages in PKG_DIR.
+# stand (blocks.toml); the hosts they use are replaced by Caddy, with the
+# packages in PKG_DIR (repository.sh).
 # Usage: tools/readme/run.sh fedora|ubuntu|arch IMAGE PKG_DIR (needs docker)
 set -euo pipefail
 
@@ -22,7 +22,7 @@ desktop=GNOME
 fail() {
   echo "FAIL $*" >&2
   as_user 'systemctl --user status uti-daemon.service; journalctl --user -n 30' >&2 || true
-  docker exec "$box" cat /tmp/standin.log >&2 || true
+  docker exec "$box" cat /tmp/caddy.log >&2 || true
   exit 1
 }
 in_box() { docker exec "$box" "$@"; }
@@ -98,18 +98,13 @@ else
 fi
 trap 'docker rm -f "$box" >/dev/null' EXIT
 docker run -d --name "$box" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp:exec \
-  -v "$pkgs:/pkgs:ro" -v "$root:/src:ro" "uti-readme-$system" >/dev/null
+  -v "$(mise which caddy):/usr/local/bin/caddy:ro" -v "$pkgs:/pkgs:ro" -v "$root:/src:ro" "uti-readme-$system" >/dev/null
 for _ in $(seq 60); do
   state=$(in_box systemctl is-system-running 2>/dev/null || true)
   [[ $state != running && $state != degraded ]] || break
   sleep 0.5
 done
-docker exec -d "$box" bash -c "/src/tools/readme/repository.sh $system >/tmp/standin.log 2>&1"
-for _ in $(seq 60); do
-  ! in_box grep -q '^serving' /tmp/standin.log 2>/dev/null || break
-  sleep 0.5
-done
-in_box grep '^serving' /tmp/standin.log || fail "the stand-in does not start"
+in_box /src/tools/readme/repository.sh "$system" || fail "the stand-in does not start"
 login
 
 script=$("${tools[@]}" readme show "$system" script)
