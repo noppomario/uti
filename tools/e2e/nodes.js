@@ -15,8 +15,8 @@ import {
     log,
     menuActions,
     pick as pickAt,
-    rowCenter,
     showLauncher,
+    shownRowCenter,
     sleep,
     snapshot,
     state,
@@ -30,7 +30,7 @@ const items = () => config('launcher.json').items;
 const texts = (depth = 0) => state().levels[depth]?.texts ?? [];
 
 function hover(depth, index) {
-    input.glide(...rowCenter(state(), ORIGIN, depth, index), 60);
+    input.glide(...shownRowCenter(ORIGIN, depth, index), 60);
 }
 
 /** Opens row `index` of level `depth` with a click. */

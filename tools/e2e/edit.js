@@ -17,8 +17,8 @@ import {
     menuActions,
     pick as pickAt,
     readFile,
-    rowCenter,
     showLauncher,
+    shownRowCenter,
     sleep,
     snapshot,
     state,
@@ -40,7 +40,7 @@ const pick = action => pickAt(input, ORIGIN, action);
 
 /** Right-clicks row `index` of level `depth`; the menu's actions. */
 function menuAt(depth, index) {
-    input.glide(...rowCenter(state(), ORIGIN, depth, index), 60);
+    input.glide(...shownRowCenter(ORIGIN, depth, index), 60);
     input.rightClick();
     waitFor(() => state().menu);
     return menuActions();
@@ -90,7 +90,7 @@ check(items().length === 13 && texts()[5] === '', 'Delete removes the separator'
 
 feature('in-folder');
 // Inside a level: the level stays open after the edit.
-input.glide(...rowCenter(state(), ORIGIN, 0, 1), 60);
+input.glide(...shownRowCenter(ORIGIN, 0, 1), 60);
 input.click();
 sleep(300);
 menuAt(1, 0);
@@ -103,13 +103,13 @@ check(s.levels.length === 2 && s.levels[1].texts[1] === 'Terminal', 'Dev stays o
 feature('add-app');
 // Add to Launcher from a generated row: before the node that generated it.
 input.key(Keys.Escape);
-input.glide(...rowCenter(state(), ORIGIN, 0, 6), 60);
+input.glide(...shownRowCenter(ORIGIN, 0, 6), 60);
 input.click();
 sleep(300);
 // The Start menu has no categories.
 const depth = WINDOWS ? 1 : 2;
 if (!WINDOWS) {
-    input.glide(...rowCenter(state(), ORIGIN, 1, texts(1).indexOf('Programming')), 60);
+    input.glide(...shownRowCenter(ORIGIN, 1, texts(1).indexOf('Programming')), 60);
     input.click();
     sleep(300);
 }
@@ -135,7 +135,7 @@ check(!items().some(i => i.name === 'Office') && !texts().includes('Office'), 'c
 
 feature('rename');
 // F2 opens the editor beside the popup; Enter saves.
-input.glide(...rowCenter(state(), ORIGIN, 0, 0), 60);
+input.glide(...shownRowCenter(ORIGIN, 0, 0), 60);
 input.key(Keys.F2);
 check(waitFor(() => editor()?.name === 'edit-command'), 'F2 opens the command in the editor');
 const e = editor();

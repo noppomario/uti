@@ -299,6 +299,16 @@ export function rowCenter(s, origin, depth, index) {
     return [origin[0] + x + w / 2, origin[1] + y + h / 2];
 }
 
+/** `rowCenter` now, once the row has a place: a rebuilt list first has none. */
+export function shownRowCenter(origin, depth, index) {
+    let s = null;
+    waitFor(() => {
+        s = state();
+        return s.levels[depth].rows[index][2] > 0;
+    });
+    return rowCenter(s, origin, depth, index);
+}
+
 /** Lines the app printed so far, with / in paths. */
 export function log() {
     const text = readFile(os.env('E2E_LOG'));
@@ -411,6 +421,8 @@ export function pick(input, origin, action) {
     const [x, y, w, h] = item.rect;
     input.glide(origin[0] + x + w / 2, origin[1] + y + h / 2, 60);
     input.click();
+    // The click closes the menu and acts at once, but can arrive late.
+    waitFor(() => !state().menu);
     sleep(400);
     return true;
 }

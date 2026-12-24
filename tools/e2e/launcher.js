@@ -3,7 +3,7 @@
 // (then apps and power, see apps-power.js); Dev: 0 Terminal, 1 ---, 2 Tools/
 // (Calculator).
 
-import {check, feature, finish, Input, Keys, log, rowCenter, showLauncher, sleep, snapshot, state, waitFor} from './lib.js';
+import {check, feature, finish, Input, Keys, log, rowCenter, showLauncher, shownRowCenter, sleep, snapshot, state, waitFor} from './lib.js';
 
 const ORIGIN = [200, 150]; // the window opens with its top-left at the pointer
 const input = new Input();
@@ -102,9 +102,9 @@ for (const pinned of [false, true]) {
         input.key(Keys.Left);
         check(state().pinned, 'Enter on the pin pins the popup');
     }
-    input.glide(...rowCenter(state(), ORIGIN, 0, 1), 60);
+    input.glide(...shownRowCenter(ORIGIN, 0, 1), 60);
     waitFor(() => levels() === 2);
-    input.glide(...rowCenter(state(), ORIGIN, 1, 2), 60);
+    input.glide(...shownRowCenter(ORIGIN, 1, 2), 60);
     input.click();
     sleep(400);
     s = state();

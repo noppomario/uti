@@ -12,9 +12,9 @@ import {
     Keys,
     onTab,
     popupOrigin,
-    rowCenter,
     screenshot,
     showLauncher,
+    shownRowCenter,
     sleep,
     state,
     Triggers,
@@ -50,10 +50,10 @@ check(waitFor(() => !state().visible), 'and a click picks it');
 feature('levels');
 origin = [...POINTER];
 showLauncher(input, origin);
-input.glide(...rowCenter(state(), origin, 0, 1), 60);
+input.glide(...shownRowCenter(origin, 0, 1), 60);
 sleep(500);
 check(state().levels.length === 2, 'a folder opens');
-input.glide(...rowCenter(state(), origin, 1, 2), 100);
+input.glide(...shownRowCenter(origin, 1, 2), 100);
 check(waitFor(() => state().levels.length === 3), 'and the folder in it');
 screenshot('scaled-levels');
 action('hide');
@@ -67,9 +67,9 @@ input.key(Keys.Right);
 input.key(Keys.Enter);
 input.key(Keys.Left);
 check(state().pinned, 'pinned');
-const [x0, y0] = rowCenter(state(), origin, 0, 4);
+const [x0, y0] = shownRowCenter(origin, 0, 4);
 const [, , , h] = state().levels[0].rows[0];
-const [x1, y1] = rowCenter(state(), origin, 0, 0);
+const [x1, y1] = shownRowCenter(origin, 0, 0);
 input.glide(x0, y0, 60);
 sleep(100);
 input.drag(x1, y1 - h * 0.3);
