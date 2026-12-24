@@ -30,6 +30,28 @@ hotkey = ["windows"]
 screens = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # the runner has one screen,
 scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # at 100%
 
+# How long each takes (about, on Windows), to share them out evenly.
+[seconds]
+apps-power = 26
+basics = 29
+clipboard = 54
+dnd = 27
+edit = 30
+external = 28
+hotkey = 7
+launcher = 28
+mouse = 18
+nodes = 38
+open = 51
+palette = 23
+pin = 13
+resize = 19
+scaled = 20
+screens = 20
+settings = 22
+snippet-edit = 16
+tray = 11
+
 [basics]
 start = "starts hidden and answers"
 record = "copies in another app are recorded while it is hidden"

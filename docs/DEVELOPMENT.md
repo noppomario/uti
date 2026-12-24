@@ -186,34 +186,33 @@ Subsequent builds are much faster (<30 seconds for small changes).
 - `Select jobs` picks the jobs by changed files from the rules in `tools/ci/jobs.py`; docs-only PRs run lint only. A file without a rule gets every job. The gate compares the jobs that were needed with those that passed, so a job skipped by mistake closes it.
 - A scenario that fails counts as failed even if it passes when it runs again alone. Find the cause; `Re-run failed jobs` is for trouble outside uti, such as a mirror.
 - Every job has a time limit, two to three times what it usually takes. `just test-tools` checks this and the rules.
-- A push to `main` checks nothing again if the merged branch had all of `main`, unless it changes what the caches depend on. Otherwise it runs everything.
+- A push to `main` checks nothing again if the merged branch had all of `main`, except to write the caches when what they depend on changed. Otherwise it runs everything.
 - When a push to `main` or the weekly run fails, it opens the issue "CI fails on main".
 
-The weekly run does everything, so an update of a desktop that breaks uti shows up without a change here. It and manual ones add GNOME on Fedora Rawhide, which tells early what the next GNOME breaks and never holds up a merge.
+The weekly run does everything, so an update of a desktop that breaks uti shows up without a change here. It and manual ones run each scenario three times, to find those that fail now and then, and add GNOME on Fedora Rawhide, which tells early what the next GNOME breaks and never holds up a merge.
 
 | Job | Runs |
 | --- | --- |
-| Rust lint and test | `fedora:44`, `just lint-rust test` |
+| Rust lint and test | `fedora:44`, `just deny lint-rust test` |
 | Tests notice changes | `just mutants` ([cargo-mutants](https://mutants.rs/): `cargo install --locked cargo-mutants`) breaks `core/` and `app/src/state/` in one place after the other; a test has to fail each time. Pull requests: the changed lines; weekly: everything |
 | Published versions | weekly: the stores that the README installs from have the latest release (`tools/stores/stores.py`, with a list of those that have no uti yet) |
 | Desktop (gnome, fedora44, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:45`, GNOME also in `fedora:44`, Hyprland in Arch (each split over jobs) |
 | Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works at the first try in each environment; table in the run summary and one PR comment |
-| Dependency audit | `just deny` (cargo-deny) |
-| Docs and tools lint | `just lint-md lint-gha lint-sh lint-tools lint-notes test-tools`: also that the docs name files, recipes, jobs and options that exist |
-| Extension lint | `just lint-ext` |
+| Docs and tools lint | `just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes test-tools`: also that the docs name files, recipes, jobs and options that exist |
 | RPM build | SRPM + RPMs on each COPR Fedora release |
 | Windows lint and test | clippy, tests and PSScriptAnalyzer on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
 | Windows build | the zips of a release (`packaging/windows/bundle.ps1`) with the workflow `release.yml` calls too: `build-windows.yml` |
 | Desktop (windows) | uti from the portable zip, used on `windows-latest`'s desktop: `tools/e2e/run-windows.js` |
 | Arch packages | `archlinux:base-devel`: `packaging/obs/publish.sh --check` builds the packages without network |
 | winget package | installs, starts, updates and uninstalls `packaging/winget` with the latest release on Windows |
-| Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files, `packaging/deb/ppa.sh` the unsigned source packages of the PPA (`build-deb.yml`, as `release.yml`) |
+| Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files (`build-deb.yml`, as `release.yml`) |
+| PPA source packages | `packaging/deb/ppa.sh` assembles them, unsigned |
 | Release rehearsal | the files of the two builds and the notes are what a release needs: `tools/ci/release.py`, as `release.yml` before it publishes |
 | Installation (Fedora, Ubuntu, Arch) | the command blocks of `README.md` as they stand there, for a new user with systemd: the script, up to a running daemon after the next login, the removal, the installation by hand (`tools/readme/run.sh`). The hosts are replaced by a local server with signed repositories of this run's packages. `tools/readme/blocks.toml` lists every block; one without an entry fails |
 | Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` |
 | Merge gate | the only required check: every job that `Select jobs` picked passed |
 
-`codeql.yml` (Code scanning / CodeQL) runs on pushes to `main` and weekly. Actions are pinned by commit SHA; Dependabot (cargo, github-actions) opens grouped PRs monthly after a 7-day cooldown and they are merged by hand.
+`codeql.yml` (Code scanning / CodeQL, all languages) runs on pushes to `main` and weekly. Actions are pinned by commit SHA; Dependabot (cargo, github-actions) opens grouped PRs monthly after a 7-day cooldown and they are merged by hand.
 
 ## Release Process
 

@@ -63,7 +63,7 @@ class Select(unittest.TestCase):
     def test_main_is_not_checked_twice(self):
         self.assertEqual(jobs.selected("push", ["app/src/ui.rs"], tested=True), set())
         self.assertEqual(jobs.selected("push", ["app/src/ui.rs"], tested=False), jobs.EVERYTHING - {"mutants"})
-        self.assertEqual(jobs.selected("push", ["Cargo.lock"], tested=True), jobs.EVERYTHING - {"mutants"})
+        self.assertEqual(jobs.selected("push", ["Cargo.lock"], tested=True), jobs.CACHES)
         self.assertLessEqual({"rawhide", "stores", "mutants"}, jobs.selected("schedule", []))
 
     def test_matrix(self):

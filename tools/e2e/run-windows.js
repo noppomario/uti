@@ -4,6 +4,7 @@
 // run fails either way.
 // Usage: node tools/e2e/run-windows.js --app dist/uti --out DIR [--shard I/N]
 //   [scenario..] (default: those spec.toml has for Windows)
+// Env: E2E_REPEAT (how often each has to pass, default 1)
 
 import {execFileSync, spawn} from 'node:child_process';
 import {appendFileSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
@@ -153,10 +154,8 @@ function report(name) {
 
 let scenarios = positionals.map(p => basename(p, '.js'));
 if (!scenarios.length) {
-    scenarios = execFileSync('python', [join(here, 'summary.py'), '--scenarios', 'windows'], {encoding: 'utf8'}).trim().split(/\s+/);
+    scenarios = execFileSync('python', [join(here, 'summary.py'), '--scenarios', 'windows', values.shard], {encoding: 'utf8'}).trim().split(/\s+/);
 }
-const [shard, shards] = values.shard.split('/').map(Number);
-scenarios = scenarios.filter((_, i) => i % shards === shard - 1);
 mkdirSync(out, {recursive: true});
 const monitor = powershell('-File', join(here, 'windows-input.ps1'), '-Size', '1600x900');
 const editor = addEditor();
@@ -165,7 +164,8 @@ let status = 0;
 for (const name of scenarios) {
     const started = Date.now();
     const result = join(out, `${name}.txt`);
-    let ok = await runScenario(name, editor, monitor);
+    let ok = true;
+    for (let i = 0; ok && i < (process.env.E2E_REPEAT ?? 1); i++) ok = await runScenario(name, editor, monitor);
     if (!ok) {
         status = 1;
         const first = readFileSync(result, 'utf8');

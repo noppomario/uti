@@ -3,8 +3,8 @@
 status 1 unless every feature was checked and works in each environment, at
 the first try.
 
-Usage: summary.py --scenarios ENVIRONMENT
-  prints the scenarios to run there
+Usage: summary.py --scenarios ENVIRONMENT [I/N]
+  prints the scenarios to run there, or the Ith of N parts that take as long
 Usage: summary.py DIR [ENVIRONMENT..]
   DIR/<environment>/<scenario>.txt, as written by run.sh; the ENVIRONMENTs
   given must be there too
@@ -27,6 +27,7 @@ class Spec:
         self.environments = raw.pop("environments")
         self.where = raw.pop("where", {})
         self.unchecked = raw.pop("unchecked", {})
+        self.seconds = raw.pop("seconds", {})
         self.features = {f"{s}.{k}": text for s, keys in raw.items() for k, text in keys.items()}
         for environment, reasons in self.unchecked.items():
             unknown = [f for f in reasons if f not in self.features]
@@ -37,6 +38,14 @@ class Spec:
         """Names of the scenarios that run in `environment`."""
         names = dict.fromkeys(f.split(".")[0] for f in self.features)
         return [n for n in names if environment in self.where.get(n, [environment])]
+
+    def share(self, environment, part, parts):
+        """The scenarios of one runner, if `parts` of them share the work:
+        the longest first, each to the runner with the least so far."""
+        runners = [[] for _ in range(parts)]
+        for name in sorted(self.scenarios(environment), key=lambda n: -self.seconds[n]):
+            min(runners, key=lambda names: sum(self.seconds[n] for n in names)).append(name)
+        return runners[part - 1]
 
     def required(self, environment):
         """Ids of the features that have to work in `environment`."""
@@ -72,7 +81,8 @@ def problems(spec, environment, passed, failed, retried):
 def main():
     spec = Spec(SPEC)
     if sys.argv[1] == "--scenarios":
-        print("\n".join(spec.scenarios(sys.argv[2])))
+        part, parts = map(int, sys.argv[3].split("/")) if len(sys.argv) > 3 else (1, 1)
+        print("\n".join(spec.share(sys.argv[2], part, parts)))
         return 0
     root = Path(sys.argv[1])
     found = {d.name for d in root.iterdir() if d.is_dir()} if root.is_dir() else set()

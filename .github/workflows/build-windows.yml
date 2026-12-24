@@ -13,8 +13,8 @@ on:
       ref:
         description: Commit to build; default the one of the run
         type: string
-      release:
-        description: Build without caches
+      fast:
+        description: Compile without optimizations and with caches, to try a change
         type: boolean
         default: false
 
@@ -42,10 +42,15 @@ jobs:
         uses: ./.github/actions/windows-gtk
         with:
           token: ${{ github.token }}
+      # The settings of [profile.release] take minutes and matter to users only.
+      - name: Compile faster than for a release
+        if: inputs.fast
+        shell: bash
+        run: printf '%s\n' CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: ${{ !inputs.release }}
+        if: inputs.fast
         with:
-          shared-key: windows-release
+          shared-key: windows-zip
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build
         env:

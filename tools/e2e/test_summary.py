@@ -65,6 +65,16 @@ class Summary(unittest.TestCase):
     def test_the_real_list_is_valid(self):
         self.assertTrue(summary.Spec(summary.SPEC).required("gnome"))
 
+    def test_runners_share_all_scenarios_evenly(self):
+        spec = summary.Spec(summary.SPEC)
+        for environment in spec.environments:
+            scenarios = spec.scenarios(environment)
+            shares = [spec.share(environment, part, 4) for part in range(1, 5)]
+            self.assertEqual(sorted(sum(shares, [])), sorted(scenarios))
+            times = [sum(spec.seconds[n] for n in share) for share in shares]
+            self.assertLess(max(times) - min(times), 20, times)
+        self.assertEqual(set(spec.seconds), {f.split(".")[0] for f in spec.features})
+
 
 if __name__ == "__main__":
     unittest.main()
