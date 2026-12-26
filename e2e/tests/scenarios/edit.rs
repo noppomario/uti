@@ -76,6 +76,9 @@ fn edit() {
     uti.expect("Dev stays open, showing the move", Some("Terminal".into()), || {
         uti.texts(1).into_iter().nth(1)
     });
+    uti.check("still beside its row", || {
+        (uti.row(1, 0)[1] - uti.entry(0, "Dev")[1]).abs() <= 1.0
+    });
 
     uti.feature("add-app");
     input.key(Key::Escape);

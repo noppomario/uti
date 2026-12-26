@@ -11,10 +11,13 @@ use std::sync::OnceLock;
 use std::time::Instant;
 
 use uti_core::click::DoubleClickDetector;
-use uti_core::detector::DoubleTapDetector;
+use uti_core::detector::{DoubleTapDetector, KeyEvent};
 use uti_core::vk::TapFilter;
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, SetWindowsHookExW, UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT,
     LLKHF_INJECTED, LLMHF_INJECTED, MSLLHOOKSTRUCT, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN,
@@ -109,6 +112,19 @@ fn counts(injected: bool) -> bool {
     !injected || *CHECKS.get_or_init(|| std::env::var_os("UTI_DEBUG_KEYS").is_some())
 }
 
+/// Whether a mouse button was pressed since the last key: Ctrl + click twice
+/// is no double Ctrl. Asked instead of watched: a mouse hook would see every
+/// movement of the mouse.
+fn clicked() -> bool {
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+        .into_iter()
+        // SAFETY: a plain query. The lowest bit means pressed since the last one.
+        .filter(|&button| unsafe { GetAsyncKeyState(i32::from(button)) } & 1 != 0)
+        // Not `any`: each has to be asked, or it counts for the next key.
+        .count()
+        > 0
+}
+
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
         // SAFETY: for WH_KEYBOARD_LL with HC_ACTION, lparam points to a KBDLLHOOKSTRUCT.
@@ -120,6 +136,9 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
         };
         if let Some(down) = down.filter(|_| counts(info.flags & LLKHF_INJECTED != 0)) {
             let fired = KEYS.with_borrow_mut(|(filter, detector)| {
+                if clicked() {
+                    detector.feed(KeyEvent::OtherDown, Instant::now());
+                }
                 filter
                     .classify(info.vkCode, down)
                     .is_some_and(|e| detector.feed(e, Instant::now()))

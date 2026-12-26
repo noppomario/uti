@@ -66,10 +66,11 @@ fn apps_power() {
         || uti.texts(1),
     );
     click(1, "Restart");
-    let restart = if windows {
-        "power: Restart"
-    } else {
-        "power: Reboot via org.gnome.SessionManager"
+    let restart = match uti.desktop {
+        Desktop::Windows => "power: Restart",
+        Desktop::Gnome => "power: Reboot via org.gnome.SessionManager",
+        Desktop::Kwin => "power: promptReboot via org.kde.LogoutPrompt",
+        Desktop::Sway | Desktop::Hyprland => "power: Reboot via org.freedesktop.login1",
     };
     uti.check("Restart restarts", || uti.logged(restart));
 
@@ -89,18 +90,44 @@ fn apps_power() {
         uti.show_launcher(POINTER);
         input.type_text("just inst");
         uti.expect("a new app is found", ["Just Installed"], || uti.texts(0));
+        uti.show_launcher(POINTER);
+        click(0, "Power");
+        uti.check("a level is open", || uti.state().levels.len() == 2);
+        let before = uti.log().matches("msg=AppsChanged").count();
+        std::fs::remove_file(format!("{}/applications/uti-e2e-new.desktop", uti.data))
+            .expect("removed");
+        uti.check("the app is removed", || uti.log().matches("msg=AppsChanged").count() > before);
+        click(1, "Restart");
+        uti.check("a click on the open level still counts", || !uti.visible());
+        uti.show_launcher(POINTER);
+        input.type_text("just inst");
+        uti.expect("and then it is gone from the rows", [""; 0], || uti.texts(0));
     }
 
     // Windows' own calls have no names worth checking.
     uti.feature("power");
-    for (label, line, on_windows) in [
-        ("Lock", "power: Lock via org.gnome.ScreenSaver", "power: Lock"),
-        ("Suspend", "power: Suspend via org.freedesktop.login1", "power: Suspend"),
-        ("Shut Down", "power: Shutdown via org.gnome.SessionManager", "power: PowerOff"),
-    ] {
+    let suspend = "power: Suspend via org.freedesktop.login1";
+    let lines = match uti.desktop {
+        Desktop::Windows => ["power: Lock", "power: Suspend", "power: PowerOff"],
+        Desktop::Gnome => [
+            "power: Lock via org.gnome.ScreenSaver",
+            suspend,
+            "power: Shutdown via org.gnome.SessionManager",
+        ],
+        Desktop::Kwin => [
+            "power: Lock via org.freedesktop.login1",
+            suspend,
+            "power: promptShutDown via org.kde.LogoutPrompt",
+        ],
+        Desktop::Sway | Desktop::Hyprland => [
+            "power: Lock via org.freedesktop.login1",
+            suspend,
+            "power: PowerOff via org.freedesktop.login1",
+        ],
+    };
+    for (label, line) in ["Lock", "Suspend", "Shut Down"].into_iter().zip(lines) {
         uti.show_launcher(POINTER);
         click(0, label);
-        let line = if windows { on_windows } else { line };
         uti.check(&format!("{label}: {line}"), || uti.logged(line));
         hidden("and hides the popup");
     }

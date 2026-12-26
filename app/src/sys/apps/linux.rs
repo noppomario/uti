@@ -2,8 +2,9 @@
 
 use gtk::{gio, prelude::*};
 
-/// Installed apps that should appear in launchers.
-pub fn load() -> Vec<gio::AppInfo> {
+/// Installed apps that should appear in launchers. Their icons need no
+/// loading, so there is nothing to tell of later.
+pub fn load(_icons_loaded: impl FnOnce() + 'static) -> Vec<gio::AppInfo> {
     gio::AppInfo::all().into_iter().filter(|a| a.should_show()).collect()
 }
 

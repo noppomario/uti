@@ -42,7 +42,15 @@ a pull request, a commit, an issue or this file. Tell the user, who decides how 
 
 Not findings. What the threat model accepts is in [SECURITY](SECURITY.md).
 
-- Nothing yet.
+Each is rare, and a fix would be complicated:
+
+- A menu of a folder on a server that does not answer blocks uti until the system gives up.
+- A virtual mouse with its own DPI, a monitor plugged in while the popup is open, a slow clipboard
+  read that a newer copy overtakes, and a clipboard watch that the desktop ends while uti runs.
+- On Sway, the palette opened from Settings gets no keys until Settings is closed (see `README.md`).
+- On Windows, recent files keep a deleted file of a network folder: asking the server could block uti.
+
+`uti --setup` turns the GNOME extension on again on purpose.
 
 ## Tests
 

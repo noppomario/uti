@@ -150,7 +150,8 @@ impl ListState {
             Key::Delete if traits.can_delete && has_items => Some(Action::Delete(self.selected)),
             Key::Rename if traits.can_edit && has_items => Some(Action::Edit(self.selected)),
             Key::Menu if traits.has_menu => Some(Action::OpenMenu(self.selected)),
-            Key::AddSnippet | Key::Delete | Key::Rename | Key::Menu | Key::Escape => None,
+            Key::Escape => Some(Action::ClearQuery),
+            Key::AddSnippet | Key::Delete | Key::Rename | Key::Menu => None,
         }
     }
 
@@ -158,7 +159,8 @@ impl ListState {
     pub fn on_search_key(&mut self, key: Key) -> Option<Action> {
         match key {
             Key::Down => Some(Action::FocusList),
-            Key::Enter => (self.len > 0).then_some(Action::Activate(0)),
+            // The highlighted row: the first one once something is typed.
+            Key::Enter => (self.len > 0).then_some(Action::Activate(self.selected)),
             Key::Escape => Some(Action::ClearQuery),
             Key::Left => Some(Action::PrevTab),
             Key::Right => Some(Action::NextTab),
@@ -292,7 +294,10 @@ mod tests {
         let mut l = list(2);
         assert_eq!(l.on_search_key(Key::Down), Some(FocusList));
         assert_eq!(l.on_search_key(Key::Enter), Some(Activate(0)));
+        l.on_list_key(Key::Down, PLAIN);
+        assert_eq!(l.on_search_key(Key::Enter), Some(Activate(1)), "the highlighted row");
         assert_eq!(l.on_search_key(Key::Escape), Some(ClearQuery));
+        assert_eq!(l.on_list_key(Key::Escape, PLAIN), Some(ClearQuery), "also from the results");
         assert_eq!(l.on_search_key(Key::Left), Some(PrevTab));
         assert_eq!(l.on_search_key(Key::Right), Some(NextTab));
         assert_eq!(list(0).on_search_key(Key::Enter), None);

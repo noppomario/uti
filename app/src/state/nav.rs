@@ -284,18 +284,25 @@ impl Nav {
                     Key::Up => Action::FocusSearch,
                     Key::Left => Action::PrevTab,
                     Key::Right => Action::NextTab,
+                    Key::Escape => Action::ClearQuery,
                     _ => return None,
                 },
                 Some(action) => return Some(action.into()),
                 None => return Some(Effect::TreeChanged),
             },
+            // As on the list: a folder opens.
+            Focus::Search if tab == Tab::Launcher && key == Key::Enter => {
+                self.tree.close_all();
+                let action = self.tree.on_key(key)?;
+                if matches!(action, TreeAction::Open { .. }) {
+                    self.focus = Focus::List;
+                }
+                return Some(action.into());
+            },
             Focus::Search => self.lists.get_mut(&tab)?.on_search_key(key)?,
             Focus::List => self.lists.get_mut(&tab)?.on_list_key(key, Self::traits(tab))?,
         };
         match action {
-            Action::Activate(index) if tab == Tab::Launcher => {
-                Some(Effect::TreeActivate { depth: 0, index })
-            },
             Action::Select(i) => Some(Effect::SelectRow(i)),
             Action::Activate(i) => Some(Effect::Activate(i)),
             Action::AddSnippet(i) => Some(Effect::AddSnippet(i)),
@@ -494,6 +501,36 @@ mod tests {
         assert_eq!(n.on_key(Key::Up), None);
         assert_eq!(n.focus(), Focus::Search);
         assert_eq!(n.on_key(Key::Enter), Some(TreeActivate { depth: 0, index: 0 }));
+    }
+
+    #[test]
+    fn enter_in_the_search_takes_the_highlighted_launcher_row() {
+        let mut n = launcher(&[Row::SEPARATOR, Row::LEAF, Row::FOLDER]);
+        n.focus_search();
+        assert_eq!(n.on_key(Key::Enter), Some(TreeActivate { depth: 0, index: 1 }));
+        n.tree_mut().select_root(2);
+        assert_eq!(
+            n.on_key(Key::Enter),
+            Some(TreeOpen {
+                depth: 0,
+                index: 2,
+                enter: true
+            })
+        );
+        assert_eq!(n.focus(), Focus::List);
+    }
+
+    #[test]
+    fn escape_on_the_launcher_clears_the_search() {
+        let mut n = launcher(&[Row::LEAF]);
+        assert_eq!(n.on_key(Key::Escape), Some(ClearQuery));
+    }
+
+    #[test]
+    fn enter_does_nothing_without_rows() {
+        let mut n = launcher(&[]);
+        n.focus_search();
+        assert_eq!(n.on_key(Key::Enter), None);
     }
 
     #[test]

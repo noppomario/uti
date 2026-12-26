@@ -1,3 +1,4 @@
 # uti uinput access
-# Allows members of the input group to create virtual input devices
-KERNEL=="uinput", GROUP="input", MODE="0660"
+# Allows members of the input group to create virtual input devices.
+# static_node: also before the kernel module is loaded, which the first use does.
+KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"

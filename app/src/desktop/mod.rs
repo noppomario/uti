@@ -84,6 +84,9 @@ pub const SECRET_HINT: &str = "x-kde-passwordManagerHint";
 pub enum DesktopEvent {
     /// Double Ctrl (or the configured shortcut), or a panel / tray click.
     Toggle,
+    /// The tray icon was clicked; the mouse button went down at that time.
+    #[cfg(windows)]
+    TrayClicked(std::time::Instant),
     /// uti was started again, or Show was chosen in the tray menu.
     Show,
     /// Settings was chosen in the tray menu.
@@ -141,6 +144,9 @@ pub trait Desktop {
 
     /// Keeps `window` above other windows, or stops doing so.
     fn set_above(&self, window: &gtk::Window, above: bool);
+
+    /// The language of the main window changed.
+    fn language_changed(&self) {}
 
     /// Turns the mouse triggers on or off.
     fn set_mouse_triggers(&self, desktop_double_click: bool, left_right_click: bool);

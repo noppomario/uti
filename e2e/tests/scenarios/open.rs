@@ -147,7 +147,7 @@ fn open() {
         .map(|_| {
             let start = Instant::now();
             toggle();
-            wait_for(|| uti.visible());
+            assert!(wait_for(|| uti.visible()), "opens each time");
             let time = start.elapsed().as_millis();
             uti.hide();
             time

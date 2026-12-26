@@ -44,6 +44,7 @@ fn script() -> String {
         const w = stack[i];
         if (w.deleted || w.minimized || w.hidden) continue;
         if (!w.onAllDesktops && w.desktops.indexOf(workspace.currentDesktop) < 0) continue;
+        if (w.activities?.length && w.activities.indexOf(workspace.currentActivity) < 0) continue;
         const g = w.frameGeometry;
         if (p.x < g.x || p.y < g.y || p.x >= g.x + g.width || p.y >= g.y + g.height) continue;
         desktop = w.desktopWindow;

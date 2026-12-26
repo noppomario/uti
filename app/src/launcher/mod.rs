@@ -13,11 +13,12 @@ pub mod power;
 pub mod recent_files;
 mod store;
 
-pub use store::{get_launcher_config_path, LauncherFile};
+pub use store::{default_file, get_launcher_config_path, LauncherFile};
 
 use apps::Category;
 use power::PowerAction;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// History source for retrieving recent files
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -84,6 +85,8 @@ pub struct LauncherNode {
     /// with the next edit.
     pub id: String,
     pub kind: NodeKind,
+    /// Keys this version does not know, kept when saving.
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl LauncherNode {
@@ -92,6 +95,7 @@ impl LauncherNode {
         Self {
             id: uuid::Uuid::new_v4().to_string(),
             kind,
+            extra: serde_json::Map::new(),
         }
     }
 }
@@ -101,13 +105,30 @@ struct KnownNode<'a> {
     id: &'a str,
     #[serde(flatten)]
     kind: &'a NodeKind,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// The keys of `extra` that `kind` does not write itself; `null` is a key left out.
+fn unknown_keys(
+    mut extra: serde_json::Map<String, serde_json::Value>,
+    kind: &NodeKind,
+) -> Result<serde_json::Map<String, serde_json::Value>, serde_json::Error> {
+    let known = serde_json::to_value(kind)?;
+    extra.retain(|key, value| key != "id" && !value.is_null() && known.get(key).is_none());
+    Ok(extra)
 }
 
 impl Serialize for LauncherNode {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match &self.kind {
             NodeKind::Raw(value) => value.serialize(serializer),
-            kind => KnownNode { id: &self.id, kind }.serialize(serializer),
+            kind => KnownNode {
+                id: &self.id,
+                kind,
+                extra: unknown_keys(self.extra.clone(), kind).map_err(serde::ser::Error::custom)?,
+            }
+            .serialize(serializer),
         }
     }
 }
@@ -118,11 +139,20 @@ impl<'de> Deserialize<'de> for LauncherNode {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = serde_json::Value::deserialize(deserializer)?;
         let id = value.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
-        let kind = NodeKind::deserialize(&value).unwrap_or_else(|e| {
-            eprintln!("launcher.json: keeping an item it cannot show ({e})");
-            NodeKind::Raw(value)
-        });
-        Ok(Self { id, kind })
+        let mut extra = serde_json::Map::new();
+        let kind = match NodeKind::deserialize(&value) {
+            Ok(kind) => {
+                if let serde_json::Value::Object(keys) = value {
+                    extra = unknown_keys(keys, &kind).map_err(serde::de::Error::custom)?;
+                }
+                kind
+            },
+            Err(e) => {
+                eprintln!("launcher.json: keeping an item it cannot show ({e})");
+                NodeKind::Raw(value)
+            },
+        };
+        Ok(Self { id, kind, extra })
     }
 }
 
@@ -209,6 +239,8 @@ pub struct LegacyCommand {
     pub id: String,
     #[serde(flatten)]
     pub item: CommandItem,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Launcher configuration file structure
@@ -226,7 +258,7 @@ pub struct LauncherConfig {
 
 impl LauncherConfig {
     /// The tree to show: `items`, or else the old `commands`, or else
-    /// [`default_tree`]. Missing ids are generated.
+    /// [`default_tree`]. Missing ids, and those of copied items, are generated.
     pub fn into_tree(self) -> Vec<LauncherNode> {
         let mut nodes = match self.items {
             None if self.commands.is_empty() => default_tree(),
@@ -242,10 +274,11 @@ impl LauncherConfig {
                 .map(|c| LauncherNode {
                     id: c.id,
                     kind: NodeKind::Command(c.item),
+                    extra: c.extra,
                 })
                 .collect(),
         };
-        normalize(&mut nodes);
+        normalize(&mut nodes, &mut HashSet::new());
         nodes
     }
 }
@@ -267,17 +300,18 @@ pub fn default_tree() -> Vec<LauncherNode> {
         .map(|kind| LauncherNode {
             id: String::new(),
             kind,
+            extra: serde_json::Map::new(),
         })
         .collect()
 }
 
-fn normalize(nodes: &mut [LauncherNode]) {
+fn normalize(nodes: &mut [LauncherNode], seen: &mut HashSet<String>) {
     for node in nodes {
-        if node.id.is_empty() {
+        if node.id.is_empty() || !seen.insert(node.id.clone()) {
             node.id = uuid::Uuid::new_v4().to_string();
         }
         if let NodeKind::Folder { children, .. } = &mut node.kind {
-            normalize(children);
+            normalize(children, seen);
         }
     }
 }
@@ -320,6 +354,19 @@ mod tests {
             command(&nodes[2]).history_source,
             Some(HistorySource::RecentlyUsed { app_name: Some(ref a), path: None }) if a == "org.gnome.Nautilus"
         ));
+    }
+
+    #[test]
+    fn a_copied_item_gets_an_id_of_its_own() {
+        let nodes = tree(
+            r#"{"items": [{"type": "separator", "id": "a"}, {"type": "folder", "id": "b", "name": "B",
+                "children": [{"type": "separator", "id": "a"}]}]}"#,
+        );
+        let NodeKind::Folder { children, .. } = &nodes[1].kind else {
+            panic!("expected a folder");
+        };
+        assert_eq!(nodes[0].id, "a");
+        assert!(!children[0].id.is_empty() && children[0].id != "a");
     }
 
     #[test]
@@ -488,6 +535,7 @@ mod tests {
                 history_source: None,
                 icon: None,
             }),
+            extra: serde_json::Map::new(),
         };
         let json = serde_json::to_value(&node).unwrap();
         assert_eq!(

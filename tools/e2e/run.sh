@@ -19,7 +19,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 here="$root/tools/e2e"
-work="${E2E_OUT:-$root/target/e2e}"
+work="$(realpath -m "${E2E_OUT:-$root/target/e2e}")"
 desktop="${E2E_DESKTOP:-gnome}"
 case "$desktop" in
   gnome) needs=(gnome-shell) current=GNOME ;;
@@ -45,8 +45,14 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     names="$(cargo run -q -p uti-tools --locked -- scenarios "$desktop")"
     mapfile -t scenarios <<<"$names"
   fi
+  # Emptied each time: only what is one of its folders.
+  if [[ $work/ != "$root/target/"* && ! -e $work/.uti-e2e && -n "$(ls -A "$work" 2>/dev/null)" ]]; then
+    echo "E2E_OUT=$work has files that are not from here" >&2
+    exit 1
+  fi
   rm -rf "$work"
   mkdir -p "$work"
+  touch "$work/.uti-e2e"
   # One scenario in a desktop of its own; its checks go to <scenario>.txt.
   run_one() {
     local name=$1 out started=$SECONDS
@@ -74,7 +80,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
       echo "-- $1: $log.log"
       grep -vE "msg=DebugState|^> |xkbcomp|xdg-desktop-portal|dbus-daemon|^$" "$work/$1/$log.log" | grep -vE "^\[[ 0-9.]+\]" | tail -150 || true
     done
-    grep -E "wl_keyboard|xdg_popup|keyboard_interactivity|wl_pointer.*(enter|leave)|^DEBUG" "$work/$1/uti.log" | grep -v "msg=DebugState" | tail -300 || true
+    grep -E "wl_keyboard|xdg_popup|keyboard_interactivity|wl_pointer.*(enter|leave|button)|^DEBUG" "$work/$1/uti.log" | grep -v "msg=DebugState" | tail -1500 || true
   }
   status=0
   for scenario in "${scenarios[@]}"; do
@@ -271,7 +277,9 @@ keep() {
     "$@" "${more[@]}" >>"$work/$name.log" 2>&1 &
     child=$!
     echo "$child" >"$work/$name.pid"
-    wait "$child" || true
+    ended=0
+    wait "$child" || ended=$?
+    echo "$ended" >"$work/$name.status"
     [[ -e "$work/restart-$name" ]] || break
     read -ra more <"$work/restart-$name" || true
     rm "$work/restart-$name"

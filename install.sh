@@ -6,6 +6,7 @@
 set -euo pipefail
 
 REPO="https://github.com/noppomario/uti"
+EXTENSION="uti@noppomario.github.io"
 PPA="ppa:noppomario/uti"
 # The Open Build Service names the pacman repository after its project.
 PACMAN_NAME="home_noppomario_uti_Arch"
@@ -38,7 +39,7 @@ install_debian() {
         pkgs+=(gnome-shell-extension-uti)
     echo "Reading the package lists (sudo)."
     sudo apt-get update
-    adwaita=$(apt-cache show --no-all-versions libadwaita-1-0 2> /dev/null | sed -n 's/^Version: //p')
+    adwaita=$(apt-cache show --no-all-versions libadwaita-1-0 2> /dev/null | sed -n 's/^Version: //p') || true
     dpkg --compare-versions "${adwaita:-0}" ge 1.9~ ||
         die "uti needs libadwaita 1.9: Ubuntu 26.04 or later"
 
@@ -69,7 +70,8 @@ install_arch() {
     echo "Adding the repository $PACMAN_NAME to /etc/pacman.conf (sudo)."
     # Every time: the key gets a new expiry date now and then.
     curl -fsSL -o "$work/uti.key" "$PACMAN_URL/$PACMAN_NAME.key"
-    key=$(gpg --homedir "$work" --batch --show-keys --with-colons "$work/uti.key" | awk -F: '$1 == "fpr" { print $10; exit }')
+    key=$(gpg --homedir "$work" --batch --show-keys --with-colons "$work/uti.key" |
+        awk -F: '$1 == "fpr" && !n++ { print $10 }') || true
     [ -n "$key" ] || die "no key in $PACMAN_URL/$PACMAN_NAME.key"
     sudo pacman-key --add "$work/uti.key"
     sudo pacman-key --lsign-key "$key"
@@ -109,6 +111,13 @@ main() {
         install_arch
     else
         die "there are no uti packages for this Linux distribution: $REPO#-quick-start"
+    fi
+    # The one that this script put there before there were packages: GNOME
+    # prefers it, so it would stay in use without updates.
+    local old=~/.local/share/gnome-shell/extensions/$EXTENSION
+    if [ -d "/usr/share/gnome-shell/extensions/$EXTENSION" ] && [ -d "$old" ] && [ ! -L "$old" ]; then
+        echo "Removing the old copy of uti for GNOME in $old."
+        rm -r "$old"
     fi
     echo
     uti --setup

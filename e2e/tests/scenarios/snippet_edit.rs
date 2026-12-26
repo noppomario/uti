@@ -86,6 +86,49 @@ fn snippet_edit() {
     });
     uti.check("the editor closes", no_editor);
     uti.check("the popup stays", || uti.visible());
+    let shown = ["Alpha", "Beta", "One", "Greek", "Delta"];
+    uti.expect("rows show the label, or the first line", shown, || uti.state().snippets.shown);
+
+    uti.feature("menu");
+    let choose = |index, action| {
+        uti.menu(row(index));
+        uti.pick(action);
+    };
+    choose(4, "move-up");
+    uti.expect("Move Up", ["Alpha", "Beta", "One\nTwo", "Delta", "Gamma"], values);
+    choose(3, "move-down");
+    uti.expect("Move Down", saved, values);
+    choose(0, "delete");
+    uti.expect("Delete", saved[1..].to_vec(), values);
+    uti.expect("the rows as well", saved[1..].to_vec(), || uti.state().snippets.texts);
+    // Written by hand while uti runs: an edit keeps it.
+    let mut by_hand = uti.config("snippets.json");
+    by_hand["items"]
+        .as_array_mut()
+        .expect("items")
+        .insert(0, serde_json::json!({"id": "by-hand", "value": "Alpha"}));
+    uti.write_config("snippets.json", &by_hand.to_string());
+    choose(2, "move-down");
+    uti.expect("an edit after one by hand keeps both", saved.len(), || values().len());
+    let mut again = uti.config("snippets.json");
+    again["items"] = saved
+        .iter()
+        .enumerate()
+        .map(|(i, value)| {
+            let label = if *value == "Gamma" { "Greek" } else { "" };
+            serde_json::json!({"id": format!("s{i}"), "value": value, "label": label})
+        })
+        .collect();
+    uti.write_config("snippets.json", &again.to_string());
+    uti.hide();
+    uti.check("reloaded", || uti.set_once("Reload Configuration", ""));
+    uti.expect("as before", saved, || uti.state().snippets.texts);
+    show();
+    input.type_text("a");
+    uti.expect("no moves among the hits of a search", ["edit", "new", "delete"], || {
+        uti.menu(row(0))
+    });
+    input.key(Key::Escape);
 
     // Also while a field has the focus.
     uti.feature("outside");

@@ -17,8 +17,9 @@ fn is_app(name: &str, parsing: &str) -> bool {
         ["url", "txt", "chm", "htm", "html", "pdf", "rtf", "ini", "log", "md", "website"];
     let extension = parsing.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
     let document = extension.is_some_and(|e| DOCUMENTS.contains(&e.as_str()));
-    let lower = name.to_lowercase();
-    !document && !lower.contains("uninstall") && !name.contains("アンインストール")
+    // As a word: "Revo Uninstaller" is an app.
+    let uninstalls = name.split_whitespace().any(|w| w.eq_ignore_ascii_case("uninstall"));
+    !document && !uninstalls && !name.contains("アンインストール")
 }
 
 #[cfg(test)]
@@ -32,6 +33,7 @@ mod tests {
             "Notepad++",
             "{6D809377-6AF0-444B-8957-A3773F02200E}\\Notepad++\\notepad++.exe"
         ));
+        assert!(is_app("Revo Uninstaller", "{GUID}\\VS Revo Group\\RevoUnin.exe"));
         assert!(is_app("Word", "Microsoft.Office.WINWORD.EXE.15"));
     }
 

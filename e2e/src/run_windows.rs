@@ -173,7 +173,12 @@ impl Runner {
             if started.elapsed() > LIMIT {
                 break Err("takes too long".into());
             }
-            if uti.try_wait().expect("uti's state").is_some() && restart.exists() {
+            let ended = uti.try_wait().expect("uti's state");
+            if let Some(status) = ended {
+                let code = status.code().unwrap_or(-1).to_string();
+                fs::write(work.join("uti.status"), code).expect("its status");
+            }
+            if ended.is_some() && restart.exists() {
                 let mut args = String::new();
                 retry(|| fs::read_to_string(&restart).map(|text| args = text));
                 retry(|| fs::remove_file(&restart));

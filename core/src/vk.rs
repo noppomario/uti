@@ -20,26 +20,24 @@ pub const MOD_WIN: u32 = 0x8;
 /// auto-repeat (which the hook reports as more key-downs).
 #[derive(Debug, Default)]
 pub struct TapFilter {
-    ctrl_down: bool,
+    /// Left and right are separate: one released while the other is held is
+    /// no tap.
+    held: [bool; 2],
 }
 
 impl TapFilter {
     /// Classifies one key-down or key-up of virtual-key `vk`; `None` for
     /// events the detector ignores.
     pub fn classify(&mut self, vk: u32, down: bool) -> Option<KeyEvent> {
-        let is_ctrl = matches!(vk, VK_CONTROL | VK_LCONTROL | VK_RCONTROL);
-        match (is_ctrl, down) {
-            (true, true) if self.ctrl_down => None,
-            (true, true) => {
-                self.ctrl_down = true;
-                Some(KeyEvent::CtrlDown)
-            },
-            (true, false) => {
-                self.ctrl_down = false;
-                Some(KeyEvent::CtrlUp)
-            },
-            (false, true) => Some(KeyEvent::OtherDown),
-            (false, false) => None,
+        let side = match vk {
+            VK_CONTROL | VK_LCONTROL => 0,
+            VK_RCONTROL => 1,
+            _ => return down.then_some(KeyEvent::OtherDown),
+        };
+        match (std::mem::replace(&mut self.held[side], down), down) {
+            (true, true) => None,
+            (false, true) => Some(KeyEvent::CtrlDown),
+            (_, false) => Some(KeyEvent::CtrlUp),
         }
     }
 }
@@ -147,6 +145,16 @@ mod tests {
         assert_eq!(f.classify(VK_LCONTROL, true), None);
         assert_eq!(f.classify(VK_LCONTROL, false), Some(CtrlUp));
         assert_eq!(f.classify(VK_LCONTROL, true), Some(CtrlDown));
+    }
+
+    #[test]
+    fn the_second_ctrl_is_a_press_of_its_own() {
+        let mut f = TapFilter::default();
+        assert_eq!(f.classify(VK_LCONTROL, true), Some(CtrlDown));
+        assert_eq!(f.classify(VK_RCONTROL, true), Some(CtrlDown));
+        assert_eq!(f.classify(VK_LCONTROL, true), None);
+        assert_eq!(f.classify(VK_RCONTROL, false), Some(CtrlUp));
+        assert_eq!(f.classify(VK_LCONTROL, true), None);
     }
 
     #[test]

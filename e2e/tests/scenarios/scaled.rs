@@ -17,6 +17,7 @@ fn scaled() {
     uti.check(&format!("at {at:?}, not further than 1 from {expected:?}"), || {
         (0..2).all(|i| (at[i] - expected[i]).abs() <= 1.0)
     });
+    uti.check("really there", || uti.is_there());
     uti.expect("in its size", [320.0, 600.0], || uti.state().size);
     uti.screenshot("scaled");
 
@@ -25,6 +26,7 @@ fn scaled() {
     uti.check("a click on the Snippets tab arrives", || uti.on_tab("snippets"));
     uti.click(uti.state().snippets.rows[2]);
     uti.check("a click picks a row", || !uti.visible());
+    uti.expect("the one under the pointer", "Gamma", || uti.copied(POINTER));
 
     uti.feature("levels");
     uti.show_launcher(POINTER);

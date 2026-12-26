@@ -1,7 +1,9 @@
 //! Tray icon: left click toggles the window, the right-click menu shows it,
 //! opens Settings or quits (the GNOME extension's panel menu)
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
+use std::sync::Mutex;
+use std::time::Instant;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT};
 use windows_sys::Win32::UI::Shell::{
@@ -11,7 +13,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, DestroyMenu, GetCursorPos,
     GetSystemMetrics, LoadIconW, PostMessageW, RegisterWindowMessageW, SetForegroundWindow,
     TrackPopupMenu, HICON, IDI_APPLICATION, LR_DEFAULTCOLOR, MF_SEPARATOR, MF_STRING, SM_CXSMICON,
-    TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CONTEXTMENU, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP,
+    TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CONTEXTMENU, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL,
+    WM_RBUTTONUP,
 };
 
 use super::{emit, WM_APP_TRAY};
@@ -29,6 +32,7 @@ const CMD_SETTINGS: usize = 2;
 const CMD_QUIT: usize = 3;
 
 /// Menu texts in the main window's language, read on the main thread.
+#[derive(Clone)]
 pub struct Labels {
     show: String,
     settings: String,
@@ -46,14 +50,24 @@ impl Labels {
     }
 }
 
+/// Texts for the next menu.
+static LABELS: Mutex<Option<Labels>> = Mutex::new(None);
+
+/// Sets the menu's texts to the current language (main thread).
+pub fn update_labels() {
+    if let Ok(mut labels) = LABELS.lock() {
+        *labels = Some(Labels::current());
+    }
+}
+
 thread_local! {
-    static LABELS: RefCell<Option<Labels>> = const { RefCell::new(None) };
+    /// When the left button went down on the icon.
+    static PRESSED: Cell<Option<Instant>> = const { Cell::new(None) };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
 }
 
-/// Adds the icon and keeps `labels` for the menu (desktop thread).
-pub fn init(hwnd: HWND, labels: Labels) {
-    LABELS.set(Some(labels));
+/// Adds the icon (desktop thread).
+pub fn init(hwnd: HWND) {
     let name = wide("TaskbarCreated");
     // SAFETY: NUL-terminated string.
     TASKBAR_CREATED.set(unsafe { RegisterWindowMessageW(name.as_ptr()) });
@@ -91,7 +105,11 @@ pub fn remove(hwnd: HWND) {
 /// Handles a tray notification (`lparam` holds the mouse message).
 pub fn notified(hwnd: HWND, lparam: LPARAM) {
     match lparam as u32 & 0xFFFF {
-        WM_LBUTTONUP => emit(DesktopEvent::Toggle),
+        WM_LBUTTONDOWN => PRESSED.set(Some(Instant::now())),
+        WM_LBUTTONUP => {
+            let pressed = PRESSED.take().unwrap_or_else(Instant::now);
+            emit(DesktopEvent::TrayClicked(pressed));
+        },
         WM_RBUTTONUP | WM_CONTEXTMENU => menu(hwnd),
         _ => {},
     }
@@ -130,8 +148,8 @@ fn icon() -> HICON {
 
 /// Shows the right-click menu at the pointer and acts on the choice.
 fn menu(hwnd: HWND) {
-    let command = LABELS.with_borrow(|labels| {
-        let labels = labels.as_ref()?;
+    let labels = LABELS.lock().ok().and_then(|labels| labels.clone());
+    let command = labels.map(|labels| {
         let items = [
             (CMD_SHOW, wide(&labels.show)),
             (CMD_SETTINGS, wide(&labels.settings)),
@@ -161,7 +179,7 @@ fn menu(hwnd: HWND) {
             );
             PostMessageW(hwnd, WM_NULL, 0, 0);
             DestroyMenu(menu);
-            Some(chosen as usize)
+            chosen as usize
         }
     });
     match command {

@@ -129,7 +129,7 @@ pub struct Wayland {
     sway: Option<Rc<sway::Sway>>,
     /// Reports clicks outside the unpinned popup (not on KWin).
     catcher: Option<catcher::Catcher>,
-    _tray: Option<tray::Tray>,
+    tray: Option<tray::Tray>,
     _theme: Option<omarchy::Theme>,
 }
 
@@ -169,7 +169,7 @@ impl Wayland {
                 let events = events.clone();
                 catcher::Catcher::new(move || events(DesktopEvent::ShellPressed))
             }),
-            _tray: conn.as_ref().and_then(|c| tray::Tray::start(c, events)),
+            tray: conn.as_ref().and_then(|c| tray::Tray::start(c, events)),
             locator,
             pointer: Rc::default(),
             compositor,
@@ -260,7 +260,7 @@ fn watch_keyboard(window: &gtk::Window) {
 /// Hyprland moves the keyboard to a popover under the pointer and leaves it
 /// there once closed, so keys go nowhere until the pointer is on uti again.
 /// A layer surface that turns exclusive gets the keyboard: it stays so until
-/// the keyboard is there, however slow Hyprland is.
+/// the keyboard is there, or for `KEYBOARD_TIMEOUT` if it never comes.
 pub fn return_keyboard(popover: &gtk::Popover) {
     if Compositor::of(&current_desktop()) != Compositor::Hyprland {
         return;
@@ -429,6 +429,12 @@ impl Desktop for Wayland {
         // Once Sway has seen the popup go.
         if let Some(sway) = self.sway.clone() {
             glib::timeout_add_local_once(Duration::from_millis(30), move || sway.restore());
+        }
+    }
+
+    fn language_changed(&self) {
+        if let Some(tray) = &self.tray {
+            tray.language_changed();
         }
     }
 

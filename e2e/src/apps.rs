@@ -1,6 +1,6 @@
 //! Other apps to use uti with.
 
-use crate::{os, poll, read, sleep, wait_for, write, Point, Uti};
+use crate::{os, poll, read, sleep, wait_for, write, Point, Uti, PATIENCE};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
@@ -21,7 +21,9 @@ impl TextApp {
         let _ = fs::remove_file(&out);
         let app = uti.spawn("text-app", &[out.to_str().expect("a path in UTF-8")]);
         let app = Self { app, out };
-        assert!(wait_for(|| app.active()), "the text app has the keyboard");
+        // As long as uti may take: the first PowerShell of a machine is slow.
+        let ready = poll(3 * PATIENCE, || app.active());
+        assert!(ready, "the text app has the keyboard: {}", app.state());
         // Until GNOME has let it grow to its size.
         sleep(300);
         app
@@ -138,11 +140,12 @@ impl DragSource {
         let begun = || self.log().matches("drag-begin").count();
         let before = begun();
         uti.begin_drag(self.row(row));
-        wait_for(|| {
+        let begins = wait_for(|| {
             // Some desktops begin it only with the next motion.
             uti.input.nudge();
             begun() > before
         });
+        assert!(begins, "the drag begins");
         uti.input.glide(to);
         during();
         let ends = || self.log().matches("drag-end").count();

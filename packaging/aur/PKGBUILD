@@ -5,7 +5,7 @@
 pkgbase=uti
 pkgname=(uti uti-daemon gnome-shell-extension-uti)
 pkgver=0.0.0
-pkgrel=1
+pkgrel=1 # raise it to publish the same version again; `just bump` resets it
 pkgdesc="Clipboard history, snippets and launcher popup, opened by double Ctrl"
 arch=(x86_64 aarch64)
 url="https://github.com/noppomario/uti"

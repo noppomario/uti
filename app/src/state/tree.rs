@@ -335,6 +335,10 @@ impl Tree {
         }
         self.active = depth;
         self.levels[depth].selected = Some(index);
+        // The pointer may have crossed other rows on its way into this level.
+        for d in 1..=depth {
+            self.levels[d - 1].selected = Some(self.levels[d].owner);
+        }
         // Every way out of here replaces what waits on another level, so
         // reaching an open child in time keeps it.
         if self.child_open(depth, index) {
@@ -424,6 +428,17 @@ mod tests {
         assert_eq!((t.active(), t.selected(1)), (1, Some(1)));
         t.select(1, 7);
         assert_eq!(t.selected(1), Some(1), "past the end keeps the selection");
+    }
+
+    #[test]
+    fn a_level_reached_across_other_rows_keeps_its_owner_selected() {
+        let mut t = Tree::new();
+        t.set_root(vec![Row::FOLDER, Row::LEAF]);
+        t.push(0, 0, vec![Row::LEAF, Row::LEAF], false);
+        t.hover(0, 1);
+        assert_eq!(t.selected(0), Some(1));
+        t.hover(1, 1);
+        assert_eq!((t.active(), t.selected(0), t.selected(1)), (1, Some(0), Some(1)));
     }
 
     #[test]

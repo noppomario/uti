@@ -4,6 +4,7 @@
 //! KDE Plasma and Waybar show these. Left click toggles the window; the menu
 //! shows it, opens Settings or quits, like the Windows tray icon.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use gtk::{gio, glib, prelude::*};
@@ -151,6 +152,11 @@ fn interface(xml: &str, name: &str) -> Option<gio::DBusInterfaceInfo> {
     gio::DBusNodeInfo::for_xml(xml).ok()?.lookup_interface(name)
 }
 
+thread_local! {
+    /// Bumped when the menu changes.
+    static REVISION: Cell<u32> = const { Cell::new(1) };
+}
+
 /// The served objects; unregistered on drop.
 pub struct Tray {
     conn: gio::DBusConnection,
@@ -220,6 +226,21 @@ impl Tray {
     }
 }
 
+impl Tray {
+    /// Has the tray host read the menu again: its texts changed.
+    pub fn language_changed(&self) {
+        REVISION.set(REVISION.get() + 1);
+        let params = (REVISION.get(), 0i32).to_variant();
+        let interface = "com.canonical.dbusmenu";
+        if let Err(e) =
+            self.conn
+                .emit_signal(None, MENU_PATH, interface, "LayoutUpdated", Some(&params))
+        {
+            eprintln!("Tray menu not updated: {e}");
+        }
+    }
+}
+
 /// Answers dbusmenu method `method`; a click reports its entry's event.
 fn menu_call(
     method: &str,
@@ -228,7 +249,9 @@ fn menu_call(
 ) -> Option<glib::Variant> {
     let entries = entries();
     match method {
-        "GetLayout" => Some(glib::Variant::tuple_from_iter([1u32.to_variant(), layout(&entries)])),
+        "GetLayout" => {
+            Some(glib::Variant::tuple_from_iter([REVISION.get().to_variant(), layout(&entries)]))
+        },
         "GetGroupProperties" => {
             let ids = params.child_value(0).get::<Vec<i32>>().unwrap_or_default();
             let props: Vec<(i32, HashMap<String, glib::Variant>)> = entries

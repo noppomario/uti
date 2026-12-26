@@ -39,6 +39,7 @@ answers=y
 step() {
   local commands
   commands=$("${tools[@]}" readme show "$system" "$1")
+  [[ -n $commands ]] || fail "$1: no commands in README.md"
   echo "-- $1" >&2
   echo "$commands" >&2
   as_user "yes $(printf '%q' "$answers") 2>/dev/null | timeout 180 bash -ec $(printf '%q' "$commands")" 2>&1 |
@@ -105,6 +106,9 @@ for _ in $(seq 60); do
   sleep 0.5
 done
 in_box /src/tools/readme/repository.sh "$system" || fail "the stand-in does not start"
+# Without a login, systemd ends the user's services some seconds after a
+# package has restarted the daemon.
+in_box systemd-run -q --unit=tester-login -p User=tester -p PAMName=login sleep infinity || fail "no login"
 login
 
 script=$("${tools[@]}" readme show "$system" script)
@@ -125,8 +129,27 @@ if [[ $desktop == GNOME ]]; then
   as_user 'uti --setup' >/dev/null
 fi
 check_installed script
+
+# What the packages do not see: a copy that the script put there long ago.
+old=/home/tester/.local/share/gnome-shell/extensions/uti@noppomario.github.io
+as_user "mkdir -p $old"
+daemon() { as_user 'systemctl --user show -p MainPID --value uti-daemon.service'; }
+before=$(daemon)
+case "$system" in
+  fedora) in_box dnf -y reinstall uti-daemon ;;
+  ubuntu) in_box apt-get install -y --reinstall uti-daemon ;;
+  arch) in_box pacman -S --noconfirm uti-daemon ;;
+esac >/dev/null 2>&1 || fail "reinstalling uti-daemon"
+for _ in $(seq 20); do
+  [[ "$(daemon)" == "$before" || "$(daemon)" == 0 ]] || break
+  sleep 0.5
+done
+[[ "$(daemon)" != "$before" && "$(daemon)" != 0 ]] || fail "an update does not restart the daemon"
+ok "an update restarts the daemon"
+
 out=$(step script) || fail "script again: $out"
 [[ $out == *"Start uti and press Ctrl twice"* && $out != *"Adding tester"* ]] || fail "script again: $out"
+[[ $desktop != GNOME ]] || ! in_box test -e "$old" || fail "the old copy of the extension is still there: $out"
 ok "the script again changes nothing"
 
 for name in $("${tools[@]}" readme list "$system"); do
@@ -183,7 +206,9 @@ if [[ $system == ubuntu ]]; then
 else
   in_box bash -c 'rm -rf /var/cache/pacman/pkg/uti-* /var/cache/libdnf5/*'
   in_box find /standin \( -name 'uti-[0-9]*.rpm' -o -name 'uti-[0-9]*.pkg.tar.*' ! -name '*.sig' \) -exec truncate -s +1 {} +
-  if (step script) >/dev/null 2>&1 || installed uti; then fail "a changed package is installed"; fi
+  if out=$(step script 2>&1) || installed uti; then fail "a changed package is installed"; fi
+  # For that reason, not because something else went wrong.
+  grep -Eqi 'checksum|signature|corrupted|invalid|size' <<<"$out" || fail "a changed package: $out"
   ok "a changed package is refused"
 fi
 

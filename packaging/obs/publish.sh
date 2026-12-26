@@ -39,7 +39,7 @@ mkdir "$files" "$work/source"
 mv "$work/source/uti-$version.tar.xz" "$files/"
 cp "$root/packaging/aur/PKGBUILD" "$root/packaging/aur/uti-daemon.install" "$files/"
 sum=$(sha256sum "$files/uti-$version.tar.xz" | cut -d' ' -f1)
-sed -i "s/^pkgver=.*/pkgver=$version/; s/^pkgrel=.*/pkgrel=1/
+sed -i "s/^pkgver=.*/pkgver=$version/
     s/^source=.*/source=(\"uti-$version.tar.xz\")/; s/^sha256sums=.*/sha256sums=('$sum')/" "$files/PKGBUILD"
 
 if [ "$project" = --check ]; then

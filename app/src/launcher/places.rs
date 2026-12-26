@@ -85,9 +85,8 @@ pub fn bookmarks(text: &str) -> Vec<Bookmark> {
         .filter_map(|line| {
             let (uri, label) = line.split_once(' ').unwrap_or((line, ""));
             let path = uri.strip_prefix("file://")?;
-            let path = percent_encoding::percent_decode_str(path).decode_utf8().ok()?;
             Some(Bookmark {
-                path: path.into_owned(),
+                path: super::external::decode_local(path)?,
                 label: crate::launcher::form::optional(label),
             })
         })

@@ -97,8 +97,9 @@ fn moves(index: usize, len: usize) -> Vec<MenuItem> {
 }
 
 /// Sections for row `index` of `len` visible rows of the Clipboard or
-/// Snippets tab. Empty when the tab has no menu.
-pub fn row_menu(tab: Tab, index: usize, len: usize) -> Sections {
+/// Snippets tab. Empty when the tab has no menu. No moves while `searching`:
+/// they would pass rows that are not shown.
+pub fn row_menu(tab: Tab, index: usize, len: usize, searching: bool) -> Sections {
     use MenuItem::*;
     let has_row = index < len;
     match tab {
@@ -106,7 +107,7 @@ pub fn row_menu(tab: Tab, index: usize, len: usize) -> Sections {
         Tab::Snippets if has_row => {
             let moves = moves(index, len);
             let mut sections = vec![vec![Edit, NewSnippet]];
-            if !moves.is_empty() {
+            if !moves.is_empty() && !searching {
                 sections.push(moves);
             }
             sections.push(vec![Delete]);
@@ -214,23 +215,28 @@ mod tests {
 
     #[test]
     fn clipboard_rows() {
-        assert_eq!(row_menu(Tab::Clipboard, 0, 2), [vec![AddToSnippets], vec![DeleteFromHistory]]);
-        assert!(row_menu(Tab::Clipboard, 0, 0).is_empty());
+        assert_eq!(
+            row_menu(Tab::Clipboard, 0, 2, false),
+            [vec![AddToSnippets], vec![DeleteFromHistory]]
+        );
+        assert!(row_menu(Tab::Clipboard, 0, 0, false).is_empty());
     }
 
     #[test]
     fn snippet_moves_depend_on_position() {
-        let menu = |i, len| row_menu(Tab::Snippets, i, len);
+        let menu = |i, len| row_menu(Tab::Snippets, i, len, false);
         assert_eq!(menu(0, 3), [vec![Edit, NewSnippet], vec![MoveDown], vec![Delete]]);
         assert_eq!(menu(1, 3), [vec![Edit, NewSnippet], vec![MoveUp, MoveDown], vec![Delete]]);
         assert_eq!(menu(2, 3), [vec![Edit, NewSnippet], vec![MoveUp], vec![Delete]]);
         assert_eq!(menu(0, 1), [vec![Edit, NewSnippet], vec![Delete]]);
+        let found = row_menu(Tab::Snippets, 1, 3, true);
+        assert_eq!(found, [vec![Edit, NewSnippet], vec![Delete]], "no moves past hidden rows");
     }
 
     #[test]
     fn empty_snippets_only_add_and_launcher_has_no_row_menu() {
-        assert_eq!(row_menu(Tab::Snippets, 0, 0), [vec![NewSnippet]]);
-        assert!(row_menu(Tab::Launcher, 0, 3).is_empty());
+        assert_eq!(row_menu(Tab::Snippets, 0, 0, false), [vec![NewSnippet]]);
+        assert!(row_menu(Tab::Launcher, 0, 3, false).is_empty());
     }
 
     #[test]

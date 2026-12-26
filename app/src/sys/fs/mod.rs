@@ -1,7 +1,7 @@
 //! Crash-safe file writes, and reads that do not mistake a busy file for none
 
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
 mod linux;
@@ -14,14 +14,53 @@ pub use windows::hold;
 #[cfg(windows)]
 use windows::{create_private, sync_dir, when_free};
 
-/// Reads the text of `path`, on Windows also if another program (a virus
-/// scanner, a backup) has it open for a moment.
+/// Reads the text of `path` without a byte order mark, on Windows also if
+/// another program (a virus scanner, a backup) has it open for a moment.
 ///
 /// # Errors
 ///
 /// Returns an error if the file does not exist or cannot be read.
 pub fn read_to_string(path: &Path) -> io::Result<String> {
-    when_free(|| std::fs::read_to_string(path))
+    let mut text = when_free(|| std::fs::read_to_string(path))?;
+    if text.starts_with('\u{feff}') {
+        text.remove(0);
+    }
+    Ok(text)
+}
+
+/// As [`read_to_string`], `None` if there is no file.
+///
+/// # Errors
+///
+/// Returns an error if there is one that cannot be read.
+pub fn read_if_there(path: &Path) -> io::Result<Option<String>> {
+    match read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The text of a file of the user, `None` if there is none. One that cannot
+/// be read (another encoding) is kept as [`keep_broken`] does.
+pub fn read_or_keep(path: &Path) -> Option<String> {
+    read_if_there(path).unwrap_or_else(|e| {
+        eprintln!("Failed to read {}: {e}", path.display());
+        keep_broken(path);
+        None
+    })
+}
+
+/// The file that the symbolic link `path` leads to, also if it is not there.
+fn link_target(path: &Path) -> io::Result<PathBuf> {
+    match std::fs::canonicalize(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound && path.is_symlink() => {
+            let next = std::fs::read_link(path)?;
+            link_target(&path.parent().unwrap_or(Path::new("")).join(next))
+        },
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(path.to_owned()),
+        target => target,
+    }
 }
 
 /// Writes `contents` to `path` atomically, readable by the user only
@@ -29,13 +68,20 @@ pub fn read_to_string(path: &Path) -> io::Result<String> {
 ///
 /// Writes to a temporary file in the same directory, syncs it, then renames
 /// it over `path`, so readers see either the old or the new file, never a
-/// partial one. Parent directories are created as needed.
+/// partial one. Parent directories are created as needed. A symbolic link
+/// stays one: the file it leads to is replaced.
 ///
 /// # Errors
 ///
 /// Returns an error if the directory cannot be created or any write, sync or
 /// rename fails. On error the existing file at `path` is left untouched.
 pub fn write_atomic(path: &Path, contents: &[u8]) -> io::Result<()> {
+    let target = if path.is_symlink() {
+        link_target(path)?
+    } else {
+        path.to_owned()
+    };
+    let path = target.as_path();
     let dir = match path.parent() {
         Some(d) if !d.as_os_str().is_empty() => d,
         _ => Path::new("."),
@@ -90,6 +136,46 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ oops");
         let kept = dir.path().join("snippets.json.broken");
         assert_eq!(std::fs::read_to_string(kept).unwrap(), "{ oops");
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_not_part_of_the_text() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("snippets.json");
+        std::fs::write(&path, "\u{feff}{}").unwrap();
+        assert_eq!(read_or_keep(&path).as_deref(), Some("{}"));
+    }
+
+    #[test]
+    fn a_file_in_another_encoding_is_kept() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("snippets.json");
+        let kept = dir.path().join("snippets.json.broken");
+        assert_eq!(read_or_keep(&path), None);
+        assert!(!kept.exists(), "no file is not a broken one");
+        std::fs::write(&path, b"{\0}\0\xff").unwrap();
+        assert_eq!(read_or_keep(&path), None);
+        assert_eq!(std::fs::read(kept).unwrap(), b"{\0}\0\xff");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_the_file_stays_one() {
+        let dir = TempDir::new().unwrap();
+        let (real, link) = (dir.path().join("dotfiles.json"), dir.path().join("config.json"));
+        std::fs::write(&real, "old").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        write_atomic(&link, b"new").unwrap();
+        assert!(link.is_symlink());
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
+        // Nor does a missing file, or folder, at its end lose what is saved.
+        let gone = dir.path().join("gone/dotfiles.json");
+        let (first, second) = (dir.path().join("first.json"), dir.path().join("second.json"));
+        std::os::unix::fs::symlink("gone/dotfiles.json", &second).unwrap();
+        std::os::unix::fs::symlink(&second, &first).unwrap();
+        write_atomic(&first, b"new").unwrap();
+        assert!(first.is_symlink() && second.is_symlink());
+        assert_eq!(std::fs::read_to_string(&gone).unwrap(), "new");
     }
 
     #[test]

@@ -130,6 +130,7 @@
         "vscode": "state.vscdb path"
       },
       "save": "Save",
+      "notSaved": "Not saved: the file cannot be written, or the item is gone from it",
       "delete": "Delete",
       "cancel": "Cancel",
       "deleteFolder": "Delete “{name}”?",
@@ -161,7 +162,7 @@
       "description": "Open project repository in browser"
     },
     "updateCommand": {
-      "label": "Update Only uti (Terminal)",
+      "label": "Update uti (Terminal)",
       "copy": "Copy command"
     }
   },

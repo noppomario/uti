@@ -1,5 +1,5 @@
-//! Power actions over D-Bus: GNOME's session manager and screen saver,
-//! logind for suspend
+//! Power actions over D-Bus: GNOME's session manager and screen saver or
+//! Plasma's log out screen, logind for suspend and on every other desktop
 
 use gtk::{gio, glib, prelude::*};
 
@@ -31,9 +31,33 @@ const SESSION_MANAGER: (&str, &str, &str) = (
     "org.gnome.SessionManager",
 );
 
+/// Who ends and locks the session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Session {
+    Gnome,
+    Plasma,
+    /// Sway, Hyprland and others have no service of their own.
+    Logind,
+}
+
+impl Session {
+    /// From `XDG_CURRENT_DESKTOP`; unset means GNOME, as elsewhere in uti.
+    fn of(current_desktop: &str) -> Self {
+        let is = |name: &str| current_desktop.split(':').any(|d| d.eq_ignore_ascii_case(name));
+        if current_desktop.is_empty() || is("GNOME") {
+            Self::Gnome
+        } else if is("KDE") {
+            Self::Plasma
+        } else {
+            Self::Logind
+        }
+    }
+}
+
 /// Calls the D-Bus method behind `action`; with `dry_run` only logs it.
 pub fn run(action: PowerAction, dry_run: bool) {
-    let call = call(action);
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let call = call(action, Session::of(&desktop));
     eprintln!("power: {} via {}", call.method, call.dest);
     if dry_run {
         return;
@@ -71,9 +95,58 @@ pub fn run(action: PowerAction, dry_run: bool) {
     });
 }
 
-/// The call that performs `action`. Log out, restart and power off go
-/// through GNOME's session manager, which asks for confirmation.
-fn call(action: PowerAction) -> DBusCall {
+/// The call that performs `action`. GNOME and Plasma ask before they log out,
+/// restart or power off; logind does not.
+fn call(action: PowerAction, session: Session) -> DBusCall {
+    match session {
+        _ if action == PowerAction::Suspend => logind(action),
+        Session::Gnome => gnome(action),
+        Session::Plasma => plasma(action),
+        Session::Logind => logind(action),
+    }
+}
+
+fn plasma(action: PowerAction) -> DBusCall {
+    let method = match action {
+        PowerAction::LogOut => "promptLogout",
+        PowerAction::Restart => "promptReboot",
+        PowerAction::PowerOff => "promptShutDown",
+        PowerAction::Lock | PowerAction::Suspend => return logind(action),
+    };
+    DBusCall {
+        system: false,
+        dest: "org.kde.LogoutPrompt",
+        path: "/LogoutPrompt",
+        interface: "org.kde.LogoutPrompt",
+        method,
+        args: CallArgs::None,
+    }
+}
+
+fn logind(action: PowerAction) -> DBusCall {
+    // interactive: polkit may ask
+    let manager = |method| ("/org/freedesktop/login1", "org.freedesktop.login1.Manager", method);
+    // The caller's session, also when systemd started uti.
+    let own =
+        |method| ("/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", method);
+    let ((path, interface, method), args) = match action {
+        PowerAction::Lock => (own("Lock"), CallArgs::None),
+        PowerAction::LogOut => (own("Terminate"), CallArgs::None),
+        PowerAction::Suspend => (manager("Suspend"), CallArgs::Bool(true)),
+        PowerAction::Restart => (manager("Reboot"), CallArgs::Bool(true)),
+        PowerAction::PowerOff => (manager("PowerOff"), CallArgs::Bool(true)),
+    };
+    DBusCall {
+        system: true,
+        dest: "org.freedesktop.login1",
+        path,
+        interface,
+        method,
+        args,
+    }
+}
+
+fn gnome(action: PowerAction) -> DBusCall {
     let session = |method, args| DBusCall {
         system: false,
         dest: SESSION_MANAGER.0,
@@ -91,15 +164,7 @@ fn call(action: PowerAction) -> DBusCall {
             method: "Lock",
             args: CallArgs::None,
         },
-        PowerAction::Suspend => DBusCall {
-            system: true,
-            dest: "org.freedesktop.login1",
-            path: "/org/freedesktop/login1",
-            interface: "org.freedesktop.login1.Manager",
-            method: "Suspend",
-            // interactive: polkit may ask
-            args: CallArgs::Bool(true),
-        },
+        PowerAction::Suspend => logind(action),
         // mode 0: normal, with the confirmation dialog
         PowerAction::LogOut => session("Logout", CallArgs::U32(0)),
         PowerAction::Restart => session("Reboot", CallArgs::None),
@@ -116,7 +181,7 @@ mod tests {
         let calls: Vec<(&str, &str, CallArgs)> =
             [PowerAction::LogOut, PowerAction::Restart, PowerAction::PowerOff]
                 .iter()
-                .map(|a| call(*a))
+                .map(|a| call(*a, Session::Gnome))
                 .map(|c| (c.dest, c.method, c.args))
                 .collect();
         assert_eq!(
@@ -130,13 +195,29 @@ mod tests {
     }
 
     #[test]
+    fn other_desktops_do_not_ask_gnome() {
+        assert_eq!(Session::of("ubuntu:GNOME"), Session::Gnome);
+        assert_eq!(Session::of("KDE"), Session::Plasma);
+        assert_eq!(Session::of("Hyprland"), Session::Logind);
+        assert_eq!(Session::of("sway:wlroots"), Session::Logind);
+        assert_eq!(call(PowerAction::PowerOff, Session::Plasma).method, "promptShutDown");
+        for session in [Session::Plasma, Session::Logind] {
+            let lock = call(PowerAction::Lock, session);
+            assert_eq!((lock.system, lock.method), (true, "Lock"));
+        }
+        for action in [PowerAction::LogOut, PowerAction::Restart, PowerAction::PowerOff] {
+            assert_eq!(call(action, Session::Logind).dest, "org.freedesktop.login1");
+        }
+    }
+
+    #[test]
     fn lock_and_suspend() {
-        let lock = call(PowerAction::Lock);
+        let lock = call(PowerAction::Lock, Session::Gnome);
         assert_eq!(
             (lock.system, lock.interface, lock.method),
             (false, "org.gnome.ScreenSaver", "Lock")
         );
-        let suspend = call(PowerAction::Suspend);
+        let suspend = call(PowerAction::Suspend, Session::Gnome);
         assert_eq!(
             (suspend.system, suspend.interface, suspend.method, suspend.args),
             (true, "org.freedesktop.login1.Manager", "Suspend", CallArgs::Bool(true))

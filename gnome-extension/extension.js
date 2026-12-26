@@ -32,6 +32,8 @@ const SHELL_OBJECT_PATH = '/io/github/noppomario/uti/Shell';
 
 const GITHUB_URL = 'https://github.com/noppomario/uti';
 const PASSWORD_HINT_MIME = 'x-kde-passwordManagerHint';
+/** Longer texts are not announced: the app would not keep them. */
+const MAX_TEXT_LENGTH = 4 * 1024 * 1024;
 
 /**
  * How long a PositionAtPointer request waits for the main window's first
@@ -92,7 +94,8 @@ function isMainWindow(win) {
  */
 function findMainWindow() {
     for (const actor of global.get_window_actors()) {
-        const win = actor.get_meta_window();
+        // A closed window stays in the list while it fades out.
+        const win = actor.is_destroyed() ? null : actor.get_meta_window();
         if (win && isMainWindow(win)) return win;
     }
     return null;
@@ -163,7 +166,8 @@ function isPointerOnDesktop() {
  */
 function moveWindowToCursor(window, x, y) {
     const rect = window.get_frame_rect();
-    const workArea = Main.layoutManager.getWorkAreaForMonitor(window.get_monitor());
+    // The monitor of the pointer: Mutter may have put the window on another.
+    const workArea = Main.layoutManager.getWorkAreaForMonitor(global.display.get_current_monitor());
 
     const spaceRight = workArea.x + workArea.width - x;
     const spaceLeft = x - workArea.x;
@@ -229,6 +233,7 @@ class ShellService {
         this._watchedActors = new Set();
         this._clipboardText = null;
         this._clipboardChange = 0;
+        this._above = false;
         this._pressFilterId = 0;
         this._blockBackgroundPress = false;
         this._appWatchId = 0;
@@ -251,24 +256,32 @@ class ShellService {
             (_display, win) => this._watchFirstFrame(win),
             this
         );
-        global.display
-            .get_selection()
-            .connectObject(
-                'owner-changed',
-                (selection, type, source) => this._onSelectionOwnerChanged(selection, type, source),
-                this
-            );
+        const clipboard = global.display.get_selection();
+        // What is there already is no new copy, also when its owner goes away.
+        this._readClipboard(clipboard, text => {
+            this._clipboardText = text;
+        });
+        clipboard.connectObject(
+            'owner-changed',
+            (selection, type, source) => this._onSelectionOwnerChanged(selection, type, source),
+            this
+        );
 
         // Presses handled by the Shell itself (desktop background, panel).
         // Presses on app windows usually never reach this filter, but those on
         // a popup menu of an app (e.g. uti's row menu) do while its grab is on.
         this._pressFilterId = Clutter.Event.add_filter(global.stage, (event, actor) => {
-            if (event.type() !== Clutter.EventType.BUTTON_PRESS) return Clutter.EVENT_PROPAGATE;
-            if (!isOwnUi(actor) && !isClientWindow(actor) && findMainWindow())
+            const touch = event.type() === Clutter.EventType.TOUCH_BEGIN;
+            if (!touch && event.type() !== Clutter.EventType.BUTTON_PRESS)
+                return Clutter.EVENT_PROPAGATE;
+            // Keys of the on-screen keyboard are for the app.
+            const typing = actor && Main.layoutManager.keyboardBox.contains(actor);
+            if (!typing && !isOwnUi(actor) && !isClientWindow(actor) && findMainWindow())
                 this._impl?.emit_signal('ShellPressed', new GLib.Variant('()', []));
             // Holding left on the background opens GNOME's long-press menu,
             // which steals focus from a left-held + right click.
             if (
+                !touch &&
                 this._blockBackgroundPress &&
                 event.get_button() === Clutter.BUTTON_PRIMARY &&
                 !Main.overview.visible &&
@@ -277,7 +290,7 @@ class ShellService {
                 return Clutter.EVENT_STOP;
             return Clutter.EVENT_PROPAGATE;
         });
-        // The app turns blocking on; it must not outlive the app.
+        // The app turns these on; they must not outlive the app.
         this._appWatchId = Gio.bus_watch_name(
             Gio.BusType.SESSION,
             APP_ID,
@@ -285,6 +298,7 @@ class ShellService {
             null,
             () => {
                 this._blockBackgroundPress = false;
+                this._above = false;
             }
         );
     }
@@ -308,6 +322,7 @@ class ShellService {
         this._impl?.unexport();
         this._impl = null;
         this._clipboardText = null;
+        this._above = false;
     }
 
     // --- D-Bus methods ---
@@ -329,6 +344,7 @@ class ShellService {
 
     SetAboveAsync([above], invocation) {
         this._checkCaller(invocation, () => {
+            this._above = above;
             const win = findMainWindow();
             if (win) {
                 if (above) win.make_above();
@@ -440,6 +456,8 @@ class ShellService {
 
     _onFirstFrame(win) {
         if (!isMainWindow(win)) return;
+        // Asked for before the window was there.
+        if (this._above) win.make_above();
         if (this._pending) {
             const { activate } = this._pending;
             this._clearPending();
@@ -465,18 +483,29 @@ class ShellService {
      */
     _onSelectionOwnerChanged(selection, type, source) {
         if (type !== Meta.SelectionType.SELECTION_CLIPBOARD) return;
-        const change = ++this._clipboardChange;
-        const mimes = selection.get_mimetypes(type);
-        if (mimes.length === 0) return;
-
+        const mimes = selection.get_mimetypes(Meta.SelectionType.SELECTION_CLIPBOARD);
         const secret = mimes.includes(PASSWORD_HINT_MIME);
         const fromMemory = source instanceof Meta.SelectionSourceMemory;
-        St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_clipboard, text) => {
-            if (!this._impl || !text || change !== this._clipboardChange) return;
+        this._readClipboard(selection, text => {
             const again = fromMemory && text === this._clipboardText;
             this._clipboardText = text;
-            if (!secret && !again)
+            if (!secret && !again && text.length <= MAX_TEXT_LENGTH)
                 this._impl.emit_signal('ClipboardChanged', new GLib.Variant('(s)', [text]));
+        });
+    }
+
+    /**
+     * Read the clipboard's text, if it has one.
+     *
+     * @param {Meta.Selection} selection
+     * @param {(text: string) => void} onText - Not called once disabled or
+     *     after another change
+     */
+    _readClipboard(selection, onText) {
+        const change = ++this._clipboardChange;
+        if (selection.get_mimetypes(Meta.SelectionType.SELECTION_CLIPBOARD).length === 0) return;
+        St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_clipboard, text) => {
+            if (this._impl && text && change === this._clipboardChange) onText(text);
         });
     }
 }

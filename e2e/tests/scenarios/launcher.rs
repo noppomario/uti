@@ -23,9 +23,11 @@ fn launcher() {
     uti.expect("hover selects Dev", Some(1), || selected(0));
     uti.expect("without opening yet", 1, levels);
     uti.expect("Dev opens after the delay", 2, levels);
-    let (dev, first) = (uti.row(0, 1), uti.row(1, 0));
     uti.expect("it is the one", Some(1), || uti.state().levels[1].owner);
-    uti.check("its first row lines up with it", || (first[1] - dev[1]).abs() <= 1.0);
+    // Read again: on Windows the icons of the apps arrive about now.
+    uti.check("its first row lines up with it", || {
+        (uti.row(1, 0)[1] - uti.row(0, 1)[1]).abs() <= 1.0
+    });
     uti.snapshot("dev-open");
 
     // Into Dev's level, crossing Office.

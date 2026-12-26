@@ -66,5 +66,6 @@ fn tray() {
     uti.stays("Settings stays in front", || uti.state().settings.is_some_and(|s| s.active));
     tray.choose("Quit");
     uti.check("Quit ends uti", || !uti.running());
+    uti.check("without an error", || uti.ended_well());
     uti.finish();
 }

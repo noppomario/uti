@@ -9,6 +9,9 @@ pub use store::ClipboardStore;
 
 use serde::{Deserialize, Serialize};
 
+/// Longer texts stay out of the history: every copy writes all of it.
+pub const MAX_BYTES: usize = 4 * 1024 * 1024;
+
 /// Clipboard item data structure
 ///
 /// Represents a single clipboard history entry with its text content

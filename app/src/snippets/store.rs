@@ -4,14 +4,16 @@
 
 use super::SnippetItem;
 use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Snippets configuration file structure
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SnippetsStore {
     #[serde(default)]
     pub items: Vec<SnippetItem>,
+    /// The file as last read or written; `None` when it did not exist.
+    #[serde(skip)]
+    on_disk: Option<String>,
 }
 
 impl SnippetsStore {
@@ -82,39 +84,55 @@ impl SnippetsStore {
     }
 }
 
-/// Load snippets from file
-///
-/// Returns empty store if file doesn't exist or is invalid.
-pub fn load_snippets() -> SnippetsStore {
-    let path = SnippetsStore::get_storage_path();
-
-    match fs::read_to_string(&path) {
-        Ok(contents) => match serde_json::from_str::<SnippetsStore>(&contents) {
-            Ok(store) => {
-                println!("Loaded {} snippets from: {:?}", store.items.len(), path);
-                store
+impl SnippetsStore {
+    /// Reads `path`; empty if there is no file or it is invalid.
+    pub fn load(path: &Path) -> Self {
+        let on_disk = crate::sys::fs::read_or_keep(path);
+        let items = on_disk.as_deref().map(serde_json::from_str::<Self>);
+        let items = match items {
+            None => Vec::new(),
+            Some(Ok(store)) => store.items,
+            Some(Err(e)) => {
+                eprintln!("Failed to parse snippets: {e}");
+                crate::sys::fs::keep_broken(path);
+                Vec::new()
             },
-            Err(e) => {
-                eprintln!("Failed to parse snippets: {}", e);
-                crate::sys::fs::keep_broken(&path);
-                SnippetsStore::default()
-            },
-        },
-        Err(_) => {
-            println!("Snippets file not found at {:?}", path);
-            SnippetsStore::default()
-        },
+        };
+        println!("Loaded {} snippets from: {path:?}", items.len());
+        Self { items, on_disk }
     }
-}
 
-/// Save snippets to file
-pub fn save_snippets(store: &SnippetsStore) -> Result<(), std::io::Error> {
-    let path = SnippetsStore::get_storage_path();
+    /// Reads `path` again if it changed since it was read or written (by
+    /// hand); `true` when these are other snippets now. A file that is invalid
+    /// is kept beside the next one saved, which has the snippets as they were.
+    pub fn reload_if_changed(&mut self, path: &Path) -> bool {
+        let now = crate::sys::fs::read_or_keep(path);
+        if now == self.on_disk {
+            return false;
+        }
+        let read = now.as_deref().map(serde_json::from_str::<Self>);
+        self.on_disk = now;
+        match read {
+            Some(Ok(store)) => self.items = store.items,
+            Some(Err(e)) => {
+                eprintln!("Failed to parse snippets: {e}");
+                crate::sys::fs::keep_broken(path);
+                return false;
+            },
+            None if path.exists() => return false,
+            None => self.items.clear(),
+        }
+        true
+    }
 
-    let json = serde_json::to_string_pretty(store)?;
-    crate::sys::fs::write_atomic(&path, json.as_bytes())?;
-    println!("Saved {} snippets to: {:?}", store.items.len(), path);
-    Ok(())
+    /// Writes the snippets to `path`.
+    pub fn save(&mut self, path: &Path) -> Result<(), std::io::Error> {
+        let json = serde_json::to_string_pretty(self)?;
+        crate::sys::fs::write_atomic(path, json.as_bytes())?;
+        println!("Saved {} snippets to: {path:?}", self.items.len());
+        self.on_disk = Some(json);
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -127,6 +145,37 @@ mod tests {
         let path = SnippetsStore::get_storage_path();
         assert!(path.ends_with("snippets.json"));
         assert!(path.to_string_lossy().contains("uti"));
+    }
+
+    #[test]
+    fn a_file_edited_by_hand_is_read_again() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("snippets.json");
+        let mut s = store(&["a"]);
+        s.save(&path).unwrap();
+        assert!(!s.reload_if_changed(&path));
+        store(&["a", "by hand"]).save(&path).unwrap();
+        assert!(s.reload_if_changed(&path));
+        assert_eq!(values(&s), ["a", "by hand"]);
+    }
+
+    #[test]
+    fn a_mistake_in_the_file_loses_no_snippets() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("snippets.json");
+        let mut s = store(&["a", "b"]);
+        s.save(&path).unwrap();
+        for broken in [&b"{\"items\": [],}"[..], b"{\0}\0\xff"] {
+            std::fs::write(&path, broken).unwrap();
+            assert!(!s.reload_if_changed(&path));
+            assert_eq!(values(&s), ["a", "b"]);
+            assert_eq!(std::fs::read(dir.path().join("snippets.json.broken")).unwrap(), broken);
+        }
+        std::fs::remove_file(&path).unwrap();
+        s.save(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(s.reload_if_changed(&path));
+        assert!(s.items.is_empty());
     }
 
     #[test]

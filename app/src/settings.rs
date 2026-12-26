@@ -12,7 +12,7 @@ use gtk::{gio, glib};
 
 use crate::config::AppConfig;
 use crate::i18n::{tr, LANGUAGES};
-use crate::launcher::{get_launcher_config_path, LauncherFile};
+use crate::launcher::{default_file, get_launcher_config_path, LauncherFile};
 use crate::snippets::SnippetsStore;
 use crate::state::scrollbar::Scrollbar;
 use crate::state::settings::SettingsPage;
@@ -174,6 +174,8 @@ impl SettingsUi {
                 r.set_selected(index);
             } else if let Some(r) = row.downcast_ref::<adw::SpinRow>() {
                 r.set_value(value.parse().ok()?);
+            } else if let Some(button) = button_in(row.upcast_ref()) {
+                button.is_sensitive().then(|| button.emit_clicked())?;
             } else {
                 row.downcast_ref::<adw::ActionRow>()?.emit_by_name::<()>("activated", &[]);
             }
@@ -181,6 +183,18 @@ impl SettingsUi {
         })
         .is_some()
     }
+}
+
+/// The button at the end of a row, if it has one.
+fn button_in(widget: &gtk::Widget) -> Option<gtk::Button> {
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        if let Some(button) = c.downcast_ref::<gtk::Button>().cloned().or_else(|| button_in(&c)) {
+            return Some(button);
+        }
+        child = c.next_sibling();
+    }
+    None
 }
 
 /// A header bar over a preferences page.
@@ -308,10 +322,12 @@ pub fn populate(
     // Clipboard
     let clipboard = group(&t("sections.clipboard"));
     let (min, max, step) = HISTORY_LIMIT;
-    let limit = adw::SpinRow::with_range(min, max, step);
+    // A value set by hand may lie outside: it is shown, not cut.
+    let current = config.clipboard_history_limit as f64;
+    let limit = adw::SpinRow::with_range(min.min(current), max.max(current), step);
     limit.set_title(&t("clipboard.historyLimit.label"));
     limit.set_subtitle(&t("clipboard.historyLimit.description"));
-    limit.set_value(config.clipboard_history_limit as f64);
+    limit.set_value(current);
     let e = on_event.clone();
     limit.connect_value_notify(move |row| e(Event::HistoryLimit(row.value() as usize)));
     clipboard.add(&limit);
@@ -322,7 +338,9 @@ pub fn populate(
         &t("snippets.openConfig.label"),
         Some(&t("snippets.openConfig.description")),
         "document-edit-symbolic",
-        open_json(window, SnippetsStore::get_storage_path(), "{\n  \"items\": []\n}\n"),
+        open_json(window, SnippetsStore::get_storage_path(), || {
+            "{\n  \"items\": []\n}\n".to_owned()
+        }),
     ));
     add_page(SettingsPage::Snippets, &[snippets_group]);
 
@@ -347,7 +365,7 @@ pub fn populate(
         &t("launcher.openConfig.label"),
         Some(&t("launcher.openConfig.description")),
         "document-edit-symbolic",
-        open_json(window, get_launcher_config_path(), "{\n  \"items\": []\n}\n"),
+        open_json(window, get_launcher_config_path(), default_file),
     ));
     let (e, w, l) = (on_event.clone(), window.clone(), lang.to_owned());
     launcher_group.add(&link_row(
@@ -543,7 +561,7 @@ fn command_row(title: &str, command: &'static str, copy_label: &str) -> adw::Act
 fn open_json(
     window: &adw::ApplicationWindow,
     path: PathBuf,
-    default: &'static str,
+    default: fn() -> String,
 ) -> impl Fn() + 'static {
     let window = window.clone();
     move || {
@@ -551,7 +569,7 @@ fn open_json(
             let created = path
                 .parent()
                 .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| crate::sys::fs::write_atomic(&path, default.as_bytes()));
+                .and_then(|()| crate::sys::fs::write_atomic(&path, default().as_bytes()));
             if let Err(e) = created {
                 eprintln!("Failed to create {}: {e}", path.display());
                 return;

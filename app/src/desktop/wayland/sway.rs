@@ -53,6 +53,19 @@ fn focused_window(tree: &Value) -> Option<i64> {
         .find_map(focused_window)
 }
 
+/// Whether window `id` is on a workspace that is shown in `tree`: focusing
+/// another one would leave the workspace the user has gone to.
+fn is_shown(tree: &Value, id: i64) -> bool {
+    if tree.get("id").and_then(Value::as_i64) == Some(id) {
+        return tree.get("visible").and_then(Value::as_bool) != Some(false);
+    }
+    ["nodes", "floating_nodes"]
+        .into_iter()
+        .filter_map(|key| tree.get(key)?.as_array())
+        .flatten()
+        .any(|node| is_shown(node, id))
+}
+
 /// The window to focus after the popup.
 pub struct Sway {
     socket: PathBuf,
@@ -69,21 +82,23 @@ impl Sway {
         })
     }
 
-    fn focused(&self) -> Option<i64> {
-        let tree = request(&self.socket, GET_TREE, "").ok()?;
-        focused_window(&serde_json::from_str(&tree).ok()?)
+    fn tree(&self) -> Option<Value> {
+        serde_json::from_str(&request(&self.socket, GET_TREE, "").ok()?).ok()
     }
 
     /// Remembers the focused window: call before showing the popup.
     pub fn remember(&self) {
-        self.before.set(self.focused());
+        self.before.set(self.tree().as_ref().and_then(focused_window));
     }
 
-    /// Focuses that window again if none has the focus now.
+    /// Focuses that window again if none has the focus now and it is shown.
     pub fn restore(&self) {
-        let Some(id) = self.before.take().filter(|_| self.focused().is_none()) else {
+        let Some(id) = self.before.take() else {
             return;
         };
+        if !self.tree().is_some_and(|t| focused_window(&t).is_none() && is_shown(&t, id)) {
+            return;
+        }
         if let Err(e) = request(&self.socket, RUN_COMMAND, &format!("[con_id={id}] focus")) {
             eprintln!("Sway focus failed: {e}");
         }
@@ -108,6 +123,17 @@ mod tests {
     fn finds_the_focused_window() {
         assert_eq!(focused_window(&tree(false, true, false)), Some(4));
         assert_eq!(focused_window(&tree(false, false, true)), Some(5));
+    }
+
+    #[test]
+    fn a_window_of_a_hidden_workspace_is_not_shown() {
+        let tree = serde_json::json!({"id": 1, "nodes": [
+            {"id": 2, "nodes": [{"id": 4, "visible": false}]},
+            {"id": 3, "nodes": [], "floating_nodes": [{"id": 5, "visible": true}]}
+        ]});
+        assert!(is_shown(&tree, 5));
+        assert!(!is_shown(&tree, 4));
+        assert!(!is_shown(&tree, 6), "closed meanwhile");
     }
 
     #[test]

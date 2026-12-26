@@ -270,6 +270,7 @@ mod tests {
         LauncherNode {
             id: id.to_owned(),
             kind: NodeKind::Separator,
+            extra: serde_json::Map::new(),
         }
     }
 

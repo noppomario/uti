@@ -37,14 +37,17 @@ pub struct WindowState {
     grabbing_popovers: usize,
 }
 
+/// How long before a press on the tray icon is reported it may already have
+/// hidden the window.
+const TRAY_PRESS: Duration = Duration::from_millis(300);
+
 impl WindowState {
     /// Creates the state for a window that starts hidden.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Whether the window is currently shown.
-    #[cfg(test)]
+    /// Whether the window is shown, or will be once it has its place.
     pub fn is_visible(&self) -> bool {
         self.visible
     }
@@ -58,6 +61,21 @@ impl WindowState {
         } else {
             self.hide()
         }
+    }
+
+    /// The tray icon was clicked on Windows, where the press of the click
+    /// already hides the window (at `hidden`): it stays so then.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn tray_clicked(
+        &mut self,
+        pressed: Instant,
+        hidden: Option<Instant>,
+        now: Instant,
+    ) -> Option<WindowCommand> {
+        if !self.visible && hidden.is_some_and(|h| h + TRAY_PRESS >= pressed) {
+            return None;
+        }
+        self.toggle(now)
     }
 
     /// Explicit `show` action.
@@ -193,6 +211,19 @@ mod tests {
     }
 
     #[test]
+    fn a_click_on_the_tray_icon_hides_the_shown_window() {
+        let mut w = WindowState::new();
+        assert_eq!(w.tray_clicked(at(0), None, at(80)), Some(PositionAndPresent(Tab::Clipboard)));
+        // The press took the focus, on either side of its report.
+        for hidden in [990, 1010] {
+            w.show(at(500));
+            w.hide();
+            assert_eq!(w.tray_clicked(at(1000), Some(at(hidden)), at(1080)), None);
+        }
+        assert!(w.tray_clicked(at(3000), Some(at(1010)), at(3080)).is_some());
+    }
+
+    #[test]
     fn toggle_is_ignored_while_pinned() {
         let mut s = WindowState::new();
         s.toggle(at(0));
@@ -233,6 +264,19 @@ mod tests {
         assert_eq!(s.focus_lost(), None);
         assert_eq!(s.popover_closed(true), None);
         assert!(s.is_visible());
+        assert_eq!(s.focus_lost(), Some(Hide));
+    }
+
+    #[test]
+    fn a_menu_opened_right_after_another_leaves_nothing_counted() {
+        let mut s = WindowState::new();
+        s.toggle(at(0));
+        s.popover_opened();
+        s.popover_opened();
+        // The first one settles while the second is open.
+        assert_eq!(s.popover_closed(true), None);
+        assert_eq!(s.focus_lost(), None);
+        assert_eq!(s.popover_closed(true), None);
         assert_eq!(s.focus_lost(), Some(Hide));
     }
 

@@ -18,7 +18,7 @@ pub enum KeyEvent {
     CtrlDown,
     /// Left or right Ctrl released.
     CtrlUp,
-    /// Any other key pressed.
+    /// Any other key or mouse button pressed, or the wheel turned.
     OtherDown,
 }
 

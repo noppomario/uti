@@ -4,7 +4,7 @@
 //! GDK created.
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicPtr, Ordering};
 
 use gtk::glib::translate::ToGlibPtr;
 use gtk::prelude::*;
@@ -18,13 +18,13 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MO
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, CallWindowProcW, GetAncestor, GetClassNameW, GetCursorPos,
     GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
-    IsWindow, SendMessageW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, WindowFromPoint,
-    EVENT_SYSTEM_FOREGROUND, GA_ROOT, GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, GW_ENABLEDPOPUP,
-    GW_OWNER, HWND_NOTOPMOST, HWND_TOPMOST, MA_NOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINEVENT_OUTOFCONTEXT, WM_IME_COMPOSITION,
-    WM_IME_ENDCOMPOSITION, WM_IME_NOTIFY, WM_IME_STARTCOMPOSITION, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WNDPROC, WS_EX_APPWINDOW,
-    WS_EX_TOOLWINDOW,
+    IsWindow, IsWindowVisible, SendMessageTimeoutW, SendMessageW, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowPos, WindowFromPoint, EVENT_SYSTEM_FOREGROUND, GA_ROOT,
+    GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, GW_ENABLEDPOPUP, GW_OWNER, HWND_NOTOPMOST,
+    HWND_TOPMOST, MA_NOACTIVATE, SMTO_ABORTIFHUNG, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, WINEVENT_OUTOFCONTEXT, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION,
+    WM_IME_NOTIFY, WM_IME_STARTCOMPOSITION, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
+    WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WNDPROC, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
 use super::emit;
@@ -54,10 +54,54 @@ pub fn pointer() -> Option<POINT> {
     (unsafe { GetCursorPos(&mut at) } != 0).then_some(at)
 }
 
-/// The window that has the keyboard focus.
-pub fn foreground() -> HWND {
+/// The last window of another app that had the focus.
+static LAST_APP: AtomicPtr<std::ffi::c_void> = AtomicPtr::new(std::ptr::null_mut());
+
+/// The window that has the keyboard focus, or had it before the user went to
+/// the taskbar to click uti's icon.
+pub fn focused_app() -> HWND {
     // SAFETY: no arguments.
-    unsafe { GetForegroundWindow() }
+    let focused = unsafe { GetForegroundWindow() };
+    if focused.is_null() || is_taskbar(focused) {
+        LAST_APP.load(Ordering::Acquire)
+    } else {
+        focused
+    }
+}
+
+/// Class name of `hwnd`.
+fn class_name(hwnd: HWND) -> String {
+    let mut name = [0u16; 64];
+    // SAFETY: `name` is large enough for the given length.
+    let len = unsafe { GetClassNameW(hwnd, name.as_mut_ptr(), name.len() as i32) };
+    String::from_utf16_lossy(&name[..len.max(0) as usize])
+}
+
+/// Whether `hwnd` is the taskbar or the panel of its hidden icons.
+fn is_taskbar(hwnd: HWND) -> bool {
+    matches!(
+        class_name(hwnd).as_str(),
+        "Shell_TrayWnd"
+            | "Shell_SecondaryTrayWnd"
+            | "NotifyIconOverflowWindow"
+            | "TopLevelWindowForOverflowXamlIsland"
+    )
+}
+
+/// Whether a window of uti other than `popup` and its popovers has the focus.
+pub fn is_other_own_window_focused(popup: HWND) -> bool {
+    // SAFETY: plain queries.
+    unsafe {
+        let focused = GetForegroundWindow();
+        let mut pid = 0;
+        if !focused.is_null() {
+            GetWindowThreadProcessId(focused, &mut pid);
+        }
+        pid == std::process::id()
+            && focused != popup
+            && GetWindow(focused, GW_OWNER) != popup
+            && IsWindowVisible(focused) != 0
+    }
 }
 
 /// Moves `hwnd` so the visible part of `window` (without the shadow GTK
@@ -384,18 +428,30 @@ pub fn restore_focus(previous: HWND) {
     }
 }
 
+/// How many items of a list view are selected (`commctrl.h`).
+const LVM_GETSELECTEDCOUNT: u32 = 0x1032;
+
+/// How long Explorer may take to answer, in milliseconds.
+const EXPLORER_TIMEOUT: u32 = 200;
+
 /// Whether the pointer is over the desktop background (Explorer's
-/// `Progman` / `WorkerW` windows).
+/// `Progman` / `WorkerW` windows) and the click there was on no icon: one on an
+/// icon selects it, one next to them clears the selection.
 pub fn pointer_on_desktop() -> bool {
     let Some(at) = pointer() else { return false };
-    let mut name = [0u16; 32];
-    // SAFETY: `name` is large enough for the given length.
-    let len = unsafe {
-        let root = GetAncestor(WindowFromPoint(at), GA_ROOT);
-        GetClassNameW(root, name.as_mut_ptr(), name.len() as i32)
-    };
-    let class = String::from_utf16_lossy(&name[..len.max(0) as usize]);
-    matches!(class.as_str(), "Progman" | "WorkerW")
+    // SAFETY: queries; the message has no pointers and a time limit.
+    unsafe {
+        let under = WindowFromPoint(at);
+        if !matches!(class_name(GetAncestor(under, GA_ROOT)).as_str(), "Progman" | "WorkerW") {
+            return false;
+        }
+        let mut selected = 0;
+        if class_name(under) == "SysListView32" {
+            let (flags, limit) = (SMTO_ABORTIFHUNG, EXPLORER_TIMEOUT);
+            SendMessageTimeoutW(under, LVM_GETSELECTEDCOUNT, 0, 0, flags, limit, &mut selected);
+        }
+        selected == 0
+    }
 }
 
 /// Reports windows of other processes taking the foreground as clicks
@@ -433,6 +489,9 @@ unsafe extern "system" fn foreground_changed(
     // SAFETY: writes the owner of `hwnd` to `pid`.
     unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
     if pid != 0 && pid != std::process::id() {
+        if !is_taskbar(hwnd) {
+            LAST_APP.store(hwnd, Ordering::Release);
+        }
         emit(DesktopEvent::ShellPressed);
     }
 }

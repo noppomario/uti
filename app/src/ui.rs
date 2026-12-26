@@ -95,10 +95,10 @@ pub fn map_key(key: gdk::Key, state: gdk::ModifierType) -> Option<Key> {
         return state.contains(gdk::ModifierType::SHIFT_MASK).then_some(Key::Menu);
     }
     Some(match key {
-        gdk::Key::Up => Key::Up,
-        gdk::Key::Down => Key::Down,
-        gdk::Key::Left => Key::Left,
-        gdk::Key::Right => Key::Right,
+        gdk::Key::Up | gdk::Key::KP_Up => Key::Up,
+        gdk::Key::Down | gdk::Key::KP_Down => Key::Down,
+        gdk::Key::Left | gdk::Key::KP_Left => Key::Left,
+        gdk::Key::Right | gdk::Key::KP_Right => Key::Right,
         gdk::Key::Return | gdk::Key::KP_Enter => Key::Enter,
         gdk::Key::Escape => Key::Escape,
         gdk::Key::s | gdk::Key::S => Key::AddSnippet,
@@ -113,6 +113,29 @@ pub fn map_key(key: gdk::Key, state: gdk::ModifierType) -> Option<Key> {
             Key::Digit(digit as u8)
         },
     })
+}
+
+/// Keys with which GTK's list would select a row that [`map_key`] does not
+/// tell of.
+pub fn moves_selection(key: gdk::Key) -> bool {
+    use gdk::Key as K;
+    [
+        K::Page_Up,
+        K::Page_Down,
+        K::Home,
+        K::End,
+        K::KP_Page_Up,
+        K::KP_Page_Down,
+        K::KP_Home,
+        K::KP_End,
+    ]
+    .contains(&key)
+}
+
+/// The start of `text`, enough to show: GTK lays out all it is given, also
+/// what does not fit.
+fn start_of(text: &str, chars: usize) -> &str {
+    text.char_indices().nth(chars).map_or(text, |(end, _)| &text[..end])
 }
 
 /// What opens beside a row.
@@ -167,7 +190,7 @@ pub fn build_row(
         .css_classes(["dim-label", "numeric", "uti-index"])
         .build();
     let title = gtk::Label::builder()
-        .label(first_line.unwrap_or_default().trim())
+        .label(start_of(first_line.unwrap_or_default().trim(), 300))
         .xalign(0.0)
         .hexpand(true)
         .valign(gtk::Align::Center)
@@ -235,7 +258,7 @@ pub fn build_row(
 
     gtk::ListBoxRow::builder()
         .child(&content)
-        .tooltip_text(glib::markup_escape_text(spec.tooltip))
+        .tooltip_text(start_of(spec.tooltip, 2000))
         .css_classes(["uti-row"])
         .build()
 }
@@ -397,6 +420,24 @@ pub const CASCADE_OVERLAP: i32 = -2;
 /// Padding above a level's first row (`popover.uti-cascade > contents`), so
 /// the row lines up with the row it opened from.
 const CASCADE_PADDING: i32 = 4;
+
+/// The text that `row` shows, for checks: of its label, not of its data.
+pub fn shown_text(row: &gtk::ListBoxRow) -> Option<String> {
+    fn find(widget: &gtk::Widget) -> Option<String> {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            return (!label.has_css_class("uti-index")).then(|| label.text().to_string());
+        }
+        let mut child = widget.first_child();
+        while let Some(c) = child {
+            if let Some(text) = find(&c) {
+                return Some(text);
+            }
+            child = c.next_sibling();
+        }
+        None
+    }
+    find(row.upcast_ref())
+}
 
 /// A dim row saying a level has nothing to show (a list placeholder is not
 /// shown in a list that never had rows).

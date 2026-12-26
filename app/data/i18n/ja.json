@@ -130,6 +130,7 @@
         "vscode": "state.vscdb のパス"
       },
       "save": "保存",
+      "notSaved": "保存できませんでした。ファイルに書き込めないか、項目がファイルからなくなっています",
       "delete": "削除",
       "cancel": "キャンセル",
       "deleteFolder": "「{name}」を削除しますか？",
@@ -161,7 +162,7 @@
       "description": "プロジェクトリポジトリをブラウザで開く"
     },
     "updateCommand": {
-      "label": "uti だけを更新（ターミナル）",
+      "label": "uti を更新（ターミナル）",
       "copy": "コマンドをコピー"
     }
   },
