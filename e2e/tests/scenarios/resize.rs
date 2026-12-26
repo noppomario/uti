@@ -79,6 +79,8 @@ fn resize() {
     uti.feature("shrink");
     click_pin();
     uti.check("pinned", || uti.state().pinned);
+    // Its edges can be dragged a moment later, once the desktop knows of them.
+    uti.stays("and as large as before", || size() == larger);
     drag_corner([-200.0, -250.0]);
     uti.check("shrinks", || size()[0] < larger[0] && size()[1] < larger[1]);
     uti.snapshot("resize-smaller");

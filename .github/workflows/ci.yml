@@ -249,7 +249,6 @@ jobs:
           uti-tools results results $EXPECTED > table.md || status=$?
           mkdir -p main
           [[ $GITHUB_EVENT_NAME != pull_request ]] || uti-tools look compare results main look.html > look.md
-          if [ -f look.html ]; then echo LOOK-BEGIN; gzip -c look.html | base64 -w 4000; echo LOOK-END; fi
           echo "status=$status" >> "$GITHUB_OUTPUT"
           {
             echo "<!-- desktop-results -->"

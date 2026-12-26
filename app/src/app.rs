@@ -3232,7 +3232,13 @@ impl App {
             "clipboard": self.debug_clipboard(),
             "snippets": self.debug_snippets(),
             "query": self.ui.search.text().to_string(),
-            "searchShown": self.ui.search_bar.is_search_mode(),
+            // Until it is gone: the rows below it still move.
+            "searchShown": self
+                .ui
+                .search_bar
+                .first_child()
+                .and_downcast::<gtk::Revealer>()
+                .map(|revealer| revealer.is_child_revealed()),
             "dialog": root.visible_dialog().is_some(),
             // What the page says instead of rows.
             "message": self.ui.lists.get(&self.nav.tab()).and_then(|list| {

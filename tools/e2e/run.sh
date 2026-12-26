@@ -80,7 +80,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
       echo "-- $1: $log.log"
       grep -vE "msg=DebugState|^> |xkbcomp|xdg-desktop-portal|dbus-daemon|^$" "$work/$1/$log.log" | grep -vE "^\[[ 0-9.]+\]" | tail -150 || true
     done
-    grep -E "wl_keyboard|xdg_popup|keyboard_interactivity|wl_pointer.*(enter|leave)|^DEBUG" "$work/$1/uti.log" | grep -v "msg=DebugState" | tail -300 || true
+    grep -E "wl_keyboard|xdg_popup|keyboard_interactivity|wl_pointer.*(enter|leave|button)|^DEBUG" "$work/$1/uti.log" | grep -v "msg=DebugState" | tail -1500 || true
   }
   status=0
   for scenario in "${scenarios[@]}"; do
