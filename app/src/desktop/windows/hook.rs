@@ -119,7 +119,10 @@ fn clicked() -> bool {
     [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
         .into_iter()
         // SAFETY: a plain query. The lowest bit means pressed since the last one.
-        .fold(false, |any, button| unsafe { GetAsyncKeyState(i32::from(button)) } & 1 != 0 || any)
+        .filter(|&button| unsafe { GetAsyncKeyState(i32::from(button)) } & 1 != 0)
+        // Not `any`: each has to be asked, or it counts for the next key.
+        .count()
+        > 0
 }
 
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
