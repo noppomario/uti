@@ -15,10 +15,23 @@ description: Review and merge a pull request of uti. Use before every merge into
 3. Does the change add a dependency (`Cargo.toml`, `mise.toml`, an action, a package or download in CI or
    in a container, a new language)? Without the user's yes to that very one, stop and ask.
 
-4. Fix what is real, with the test that would have caught it. No test can? Add a line to `REVIEW.md`.
-   After a fix that changes behavior, review the new commits (`/code-review low OLD..HEAD`).
+4. Decide each finding as in "What gets fixed" of `REVIEW.md`: fixed, wrong, left or moved, with
+   the reason.
+   Check it in the code or in a run first; a finding is a claim. To fix one:
 
-5. Make the title and text of the PR true for what it now does.
+   - Search all of uti for the same kind of problem, and fix that too. What `main` already had and the
+     change does not touch is moved, and does not hold up this one.
+   - Add what would have caught the kind, not only this case: a test, a scenario or a lint that is
+     already here. Nothing can? Add a line to `REVIEW.md`.
+
+   Then review only the new commits (`/code-review low OLD..HEAD`), and decide again. If the third
+   review still finds something Important, stop patching: the approach is the problem. Make it simpler or
+   split the change, and tell the user.
+
+5. Make the title and text of the PR true for what it now does. Add a section `Review`: how many
+   reviews and findings, what was fixed, and each finding that was wrong, left or moved, with the reason (not
+   security problems of a released uti, see `REVIEW.md`).
+   A PR with an undecided finding is not merged.
 
 6. Wait for `Merge gate` on the last commit. Red: find the cause, never skip or loosen a check.
    One re-run at most, and only for trouble outside uti.
@@ -29,4 +42,4 @@ description: Review and merge a pull request of uti. Use before every merge into
    gh api -X PUT repos/noppomario/uti/pulls/N/merge -f merge_method=merge -f sha=$(git rev-parse HEAD)
    ```
 
-Tell the user what the review found and what was not checked (the look, a system without a check).
+Tell the user what the review found, what was left and why, and what was not checked (the look, a system without a check).
