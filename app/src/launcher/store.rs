@@ -166,7 +166,7 @@ impl std::fmt::Display for EditError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::launcher::{CommandItem, NodeKind, edit};
+    use crate::launcher::{edit, CommandItem, NodeKind};
     use tempfile::TempDir;
 
     fn file(dir: &TempDir, contents: Option<&str>) -> PathBuf {
