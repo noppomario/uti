@@ -106,6 +106,9 @@ for _ in $(seq 60); do
   sleep 0.5
 done
 in_box /src/tools/readme/repository.sh "$system" || fail "the stand-in does not start"
+# Without a login, systemd ends the user's services some seconds after a
+# package has restarted the daemon.
+in_box systemd-run -q --unit=tester-login -p User=tester -p PAMName=login sleep infinity || fail "no login"
 login
 
 script=$("${tools[@]}" readme show "$system" script)
