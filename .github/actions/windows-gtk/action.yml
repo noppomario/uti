@@ -6,6 +6,9 @@ inputs:
   gvsbuild:
     description: gvsbuild release tag
     default: "2026.10.0"
+  sha256:
+    description: SHA-256 of that release's GTK4 zip
+    default: 8005b860447e73b10c7f508b1f348e2b6390e01dd61fd5c617b8190a046022fe
   token:
     description: Token for the GitHub API (release download)
     required: true
@@ -21,17 +24,20 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: C:\gtk
-        key: gvsbuild-${{ inputs.gvsbuild }}
+        key: gvsbuild-${{ inputs.gvsbuild }}-${{ inputs.sha256 }}
     - name: Download GTK (gvsbuild)
       if: steps.gtk.outputs.cache-hit != 'true'
       shell: pwsh
       env:
         GH_TOKEN: ${{ inputs.token }}
         GVSBUILD: ${{ inputs.gvsbuild }}
+        SHA256: ${{ inputs.sha256 }}
       run: |
         $release = gh api "repos/wingtk/gvsbuild/releases/tags/$env:GVSBUILD" | ConvertFrom-Json
         $asset = $release.assets | Where-Object { $_.name -match 'GTK4.*x64.*\.zip$' } | Select-Object -First 1
         gh release download $env:GVSBUILD -R wingtk/gvsbuild -p $asset.name -D $env:RUNNER_TEMP
+        $hash = (Get-FileHash "$env:RUNNER_TEMP\$($asset.name)" -Algorithm SHA256).Hash
+        if ($hash -ne $env:SHA256) { throw "$($asset.name) has another checksum: $hash" }
         Expand-Archive "$env:RUNNER_TEMP\$($asset.name)" -DestinationPath C:\gtk
     - name: Set up the build environment
       shell: pwsh

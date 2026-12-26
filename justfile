@@ -78,6 +78,7 @@ bump version:
     sed -i -E '/^\[workspace\.package\]/,/^\[/ s/^version = ".*"/version = "{{version}}"/' Cargo.toml
     grep -qx 'version = "{{version}}"' Cargo.toml
     cargo update --workspace
+    sed -i -E 's/^pkgrel=[0-9.]+/pkgrel=1/' packaging/aur/PKGBUILD
     sed -i "/<releases>/a\\    <release version=\"{{version}}\" date=\"$(date -u +%F)\"/>" {{metainfo}}
     grep -q 'version="{{version}}"' {{metainfo}}
 
