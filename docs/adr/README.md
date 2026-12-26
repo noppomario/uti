@@ -61,4 +61,5 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [053](records.md#adr-053) | Scoop installs from the release, without a bucket | 2026-12-23 | Accepted (updates ADR-046) |
 | [054](records.md#adr-054) | An install script over packages, and `uti --setup` | 2026-12-23 | Accepted |
 | [055](records.md#adr-055) | Each system's usual package service, and the Open Build Service for Arch | 2026-12-24 | Accepted (extends ADR-046, ADR-051) |
-| [056](records.md#adr-056) | The merge gate is the quality check | 2026-12-24 | Accepted (extends ADR-050) |
+| [056](records.md#adr-056) | The merge gate is the quality check | 2026-12-24 | Accepted (extends ADR-050; changed by ADR-057) |
+| [057](records.md#adr-057) | A review ends with a decision on every finding | 2026-12-26 | Accepted (updates ADR-056) |

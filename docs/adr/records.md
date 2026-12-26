@@ -3056,7 +3056,7 @@ does); no arm64 for Arch; one more account.
 ### The merge gate is the quality check
 
 **Date**: 2026-12-24
-**Status**: Accepted (extends ADR-050)
+**Status**: Accepted (extends ADR-050; changed by ADR-057)
 **Decision Makers**: Project team
 
 ### Context
@@ -3138,3 +3138,59 @@ made the next pull request wait for runners.
 
 **Negative**: a busy runner can close the gate; a new kind of file runs
 every job until it has a rule.
+
+---
+
+## ADR-057
+
+### A review ends with a decision on every finding
+
+**Date**: 2026-12-26
+**Status**: Accepted (updates ADR-056)
+**Decision Makers**: Project team
+
+### Context
+
+`/code-review` on four merged pull requests, all with a green gate and from
+before the `merge` skill, found 15 problems; 10 were still in `main`. So a
+green gate shows that what the tests describe still works, not that there are
+no bugs. But a review finds something else each time it runs, and without an
+end or an effect it is only advice.
+
+Others have the same problem:
+
+- [Anthropic](https://claude.dev/blog/solving-code-review-at-anthropic/) had
+  a pull request with more than 50 rounds. About 59% of what the reviewer kept
+  reporting was code that was there in its first round. Now every finding is
+  fixed or closed with a reason before the merge, later rounds see only
+  the new commits, the third one questions the approach, and what comes up
+  again and again becomes a lint or an instruction.
+- The Linux kernel [keeps old bugs apart](https://lwn.net/Articles/1099594/)
+  from the review of a patch.
+- [curl](https://daniel.haxx.se/blog/2026/05/11/) scans all of its code again
+  and again, and new problems get harder to find.
+
+### Decision
+
+- A merge needs a green gate and a decision on every finding: fixed, wrong, or
+  left because it is rare and its fix would be complicated.
+- A second review sees only the fixes. After three, the approach changes.
+- A fix covers the kind of problem in all of uti, and adds a check for it. That
+  is how findings make the gate better.
+- Old bugs do not hold up a merge. The `review-main` skill looks for them, two
+  parts of the code a week.
+
+### Alternatives Considered
+
+1. Review until nothing is found: never ends.
+2. The review as a job of the gate: decided against in ADR-056, and a check
+   that gives another result for the same code would close the gate at random.
+3. Scoring the review on old bugs (`/eval-builder`): wants 20 pull requests
+   with a known bug and three reviews of each. Too much for this project now.
+
+### Consequences
+
+**Positive**: findings have an effect, and reviews end.
+
+**Negative**: what the first review misses is not looked for again before the
+merge, only by `review-main`. Nothing enforces the decisions but the skill.

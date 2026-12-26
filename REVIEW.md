@@ -19,6 +19,25 @@ jobs and options in the docs, features and operations without a check. Leave out
 
 Name the evidence: the line of code that makes a sentence wrong, or the input that breaks the code.
 
+Report a kind of problem once, with every place that has it, not one place per review. After a fix,
+review the fix and what it can break, not the rest of the change again.
+
+## What gets fixed
+
+Every finding ends in one of three ways, so that a review comes to an end:
+
+- **Fixed**, if it is real. The default, also for a small one.
+- **Wrong**: the code or a run shows that it cannot happen.
+- **Left**: real, but clearly rare, and handling it would make the code complicated. Both have to be
+  true. Lost data, a leak or a crash is left only if the user agrees. If a later review would find it
+  again, it gets a line below.
+
+### Left as it is
+
+Not findings. What the threat model accepts is in [SECURITY](SECURITY.md).
+
+- Nothing yet.
+
 ## Tests
 
 - New or changed behavior has a line in `tools/e2e/spec.toml` and a scenario, or a unit test for
