@@ -5,7 +5,7 @@
 //! the pointer opens no context menu.
 
 use evdev::uinput::VirtualDevice;
-use evdev::{AttributeSet, Device, KeyCode, RelativeAxisCode};
+use evdev::{AbsoluteAxisCode, AttributeSet, Device, KeyCode, RelativeAxisCode};
 use std::io;
 
 /// Name of the uinput mirrors; the device monitor skips them.
@@ -65,9 +65,16 @@ impl ChordFilter {
 }
 
 /// Mice with real left and right buttons and relative motion. Touchpads
-/// (absolute axes) are left alone: their clicks and taps come from libinput.
-pub fn is_grabbable(has_buttons: bool, has_rel_xy: bool, has_abs: bool) -> bool {
-    has_buttons && has_rel_xy && !has_abs
+/// (absolute positions) are left alone: their clicks and taps come from
+/// libinput. Other absolute axes do not matter: some mice report a volume.
+pub fn is_grabbable(has_buttons: bool, has_rel_xy: bool, has_abs_xy: bool) -> bool {
+    has_buttons && has_rel_xy && !has_abs_xy
+}
+
+/// Whether `device` has a button down. Grabbing it then would keep the
+/// release from the compositor, which would see the button held for good.
+pub fn is_held(device: &Device) -> bool {
+    device.get_key_state().is_ok_and(|keys| keys.iter().next().is_some())
 }
 
 /// Whether `device` qualifies for [`is_grabbable`].
@@ -79,7 +86,9 @@ pub fn device_is_grabbable(device: &Device) -> bool {
         rel.is_some_and(|r| {
             r.contains(RelativeAxisCode::REL_X) && r.contains(RelativeAxisCode::REL_Y)
         }),
-        device.supported_absolute_axes().is_some_and(|a| a.iter().next().is_some()),
+        device.supported_absolute_axes().is_some_and(|a| {
+            a.contains(AbsoluteAxisCode::ABS_X) || a.contains(AbsoluteAxisCode::ABS_MT_POSITION_X)
+        }),
     )
 }
 
@@ -152,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn only_mice_without_absolute_axes_are_grabbed() {
+    fn only_mice_without_absolute_positions_are_grabbed() {
         assert!(is_grabbable(true, true, false));
         assert!(!is_grabbable(true, true, true), "touchpad");
         assert!(!is_grabbable(false, true, false), "no buttons");

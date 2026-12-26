@@ -16,9 +16,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use evdev::uinput::VirtualDevice;
-use evdev::{Device, EventStream, EventType, InputEvent, KeyCode, SynchronizationCode};
+use evdev::{
+    Device, EventStream, EventType, InputEvent, KeyCode, RelativeAxisCode, SynchronizationCode,
+};
 use futures_util::StreamExt;
-use inotify::{Inotify, WatchMask};
+use inotify::{EventStream as InotifyEvents, Inotify, WatchMask};
 use log::{debug, error, info, warn};
 use mouse::{ChordFilter, VIRTUAL_MOUSE_NAME};
 use tokio::sync::{mpsc, watch};
@@ -35,6 +37,9 @@ const OBJECT_PATH: &str = "/io/github/noppomario/uti/Daemon";
 #[cfg(test)]
 const DAEMON_INTERFACE: &str = "io.github.noppomario.uti.Daemon1";
 const INPUT_DIR: &str = "/dev/input";
+
+/// Pause before a device that stopped is looked for again.
+const RESCAN_DELAY: Duration = Duration::from_secs(1);
 
 /// Maps a raw key event to a detector event; `None` for irrelevant events.
 ///
@@ -94,10 +99,31 @@ impl DeviceKind {
         self.keyboard || self.pointer
     }
 
-    /// Maps a raw key/button event of this device to an [`Input`].
-    fn input(self, code: KeyCode, value: i32) -> Option<Input> {
+    /// Maps a raw event of this device to an [`Input`]. Buttons and the wheel
+    /// count as other keys: Ctrl + click twice is no double Ctrl.
+    fn input(self, kind: EventType, code: u16, value: i32) -> Option<Input> {
+        const OTHER: Option<Input> = Some(Input::Key(KeyEvent::OtherDown));
+        if kind == EventType::RELATIVE {
+            let wheel = [RelativeAxisCode::REL_WHEEL.0, RelativeAxisCode::REL_HWHEEL.0];
+            return if self.pointer && wheel.contains(&code) {
+                OTHER
+            } else {
+                None
+            };
+        }
+        if kind != EventType::KEY {
+            return None;
+        }
+        let code = KeyCode::new(code);
         if code == KeyCode::BTN_LEFT {
             return (self.pointer && value == 1).then_some(Input::LeftPress);
+        }
+        if (KeyCode::BTN_RIGHT..=KeyCode::BTN_TASK).contains(&code) {
+            return if self.pointer && value == 1 {
+                OTHER
+            } else {
+                None
+            };
         }
         if self.keyboard {
             classify(code, value).map(Input::Key)
@@ -180,7 +206,12 @@ impl Grab {
 impl Devices {
     /// Starts monitoring `path` if it is a keyboard or pointer not monitored yet.
     fn try_add(&self, path: PathBuf) {
-        if !is_event_node(&path) || self.active.lock().unwrap().contains(&path) {
+        if !is_event_node(&path) {
+            return;
+        }
+        // Held to the end: a second reader would double every key.
+        let mut active = self.active.lock().unwrap();
+        if active.contains(&path) {
             return;
         }
         let Ok(device) = Device::open(&path) else {
@@ -201,19 +232,21 @@ impl Devices {
             Ok(s) => s,
             Err(e) => return warn!("[{name}] cannot stream events: {e}"),
         };
-        self.active.lock().unwrap().insert(path.clone());
+        active.insert(path.clone());
         info!("[{name}] monitoring {}", path.display());
 
         let this = self.clone();
         tokio::spawn(async move {
             let mut stream = stream;
             let mut grab_rx = this.grab.clone();
-            let mut grab = if grabbable && *grab_rx.borrow_and_update() {
-                Grab::start(&mut stream, &name)
-            } else {
-                None
-            };
+            let mut grab = None;
+            // Wanted, but not tried yet.
+            let mut pending = grabbable && *grab_rx.borrow_and_update();
             loop {
+                if pending && !mouse::is_held(stream.device()) {
+                    pending = false;
+                    grab = Grab::start(&mut stream, &name);
+                }
                 tokio::select! {
                     ev = stream.next_event() => {
                         let ev = match ev {
@@ -239,20 +272,17 @@ impl Devices {
                                 },
                             }
                         }
-                        if ev.event_type() == EventType::KEY {
-                            if let Some(input) = kind.input(KeyCode::new(ev.code()), ev.value()) {
-                                let at = pressed_at(ev.timestamp(), SystemTime::now(), Instant::now());
-                                if this.tx.send((input, at)).is_err() {
-                                    break;
-                                }
+                        if let Some(input) = kind.input(ev.event_type(), ev.code(), ev.value()) {
+                            let at = pressed_at(ev.timestamp(), SystemTime::now(), Instant::now());
+                            if this.tx.send((input, at)).is_err() {
+                                break;
                             }
                         }
                     },
                     Ok(()) = grab_rx.changed(), if grabbable => {
                         let wanted = *grab_rx.borrow_and_update();
-                        if wanted && grab.is_none() {
-                            grab = Grab::start(&mut stream, &name);
-                        } else if !wanted && grab.is_some() {
+                        pending = wanted && grab.is_none();
+                        if !wanted && grab.is_some() {
                             // Dropping the mirror releases anything it holds.
                             grab = None;
                             match stream.device_mut().ungrab() {
@@ -263,7 +293,12 @@ impl Devices {
                     },
                 }
             }
+            drop(grab);
+            drop(stream);
             this.active.lock().unwrap().remove(&path);
+            // Another device may have got the same path before this one was gone.
+            tokio::time::sleep(RESCAN_DELAY).await;
+            this.try_add(path);
         });
     }
 
@@ -275,11 +310,15 @@ impl Devices {
     }
 }
 
-/// Watches `/dev/input` for new device nodes.
-async fn watch_hotplug(devices: Devices) -> std::io::Result<()> {
+/// New device nodes in `/dev/input`, from now on.
+fn hotplug_events() -> io::Result<InotifyEvents<[u8; 4096]>> {
     let inotify = Inotify::init()?;
     inotify.watches().add(INPUT_DIR, WatchMask::CREATE | WatchMask::ATTRIB)?;
-    let mut events = inotify.into_event_stream([0u8; 4096])?;
+    inotify.into_event_stream([0u8; 4096])
+}
+
+/// Monitors the devices that `events` tells of.
+async fn watch_hotplug(devices: Devices, mut events: InotifyEvents<[u8; 4096]>) -> io::Result<()> {
     while let Some(event) = events.next().await {
         if let Some(name) = event?.name {
             debug!("hotplug: {}", name.to_string_lossy());
@@ -323,6 +362,14 @@ impl Daemon1 {
         check_caller("SetMouseGrab", &header, conn).await?;
         info!("mouse grab {}", if enabled { "enabled" } else { "disabled" });
         self.grab.send_replace(enabled);
+        if enabled {
+            // It may have left the bus since it was checked.
+            let still = check_caller("SetMouseGrab", &header, conn).await;
+            if still.is_err() {
+                self.grab.send_replace(false);
+            }
+            return still;
+        }
         Ok(())
     }
 
@@ -362,7 +409,8 @@ async fn announce(conn: &Connection, signal: Signal) {
     }
 }
 
-/// Turns the mouse grab off whenever the app's bus name loses its owner.
+/// Turns the mouse grab off whenever the app's bus name loses its owner. Ends
+/// when that can no longer be seen.
 async fn release_grab_when_app_leaves(conn: Connection, grab: Arc<watch::Sender<bool>>) {
     let result: zbus::Result<()> = async {
         let proxy = fdo::DBusProxy::new(&conn).await?;
@@ -398,7 +446,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()
         .await?;
     info!("D-Bus ready as {BUS_NAME}");
-    tokio::spawn(release_grab_when_app_leaves(conn.clone(), grab_tx));
+    let mut bus_lost = tokio::spawn(release_grab_when_app_leaves(conn.clone(), grab_tx));
 
     let (tx, mut rx) = mpsc::unbounded_channel();
     let devices = Devices {
@@ -406,17 +454,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tx,
         grab: grab_rx,
     };
+    // Watched before the scan, so that none is missed in between.
+    let events = hotplug_events();
     devices.scan();
-    let hotplug = devices.clone();
     tokio::spawn(async move {
-        if let Err(e) = watch_hotplug(hotplug).await {
+        let result = match events {
+            Ok(events) => watch_hotplug(devices, events).await,
+            Err(e) => Err(e),
+        };
+        if let Err(e) = result {
             error!("hotplug watch failed, new devices will be ignored: {e}");
         }
     });
 
     let mut ctrl = DoubleTapDetector::new();
     let mut click = DoubleClickDetector::new();
-    while let Some((input, at)) = rx.recv().await {
+    loop {
+        let (input, at) = tokio::select! {
+            input = rx.recv() => input.ok_or("event channel closed")?,
+            // Nobody could be told, and a grab would never end. systemd starts
+            // the daemon again.
+            _ = &mut bus_lost => return Err("D-Bus connection lost".into()),
+        };
+        if input == Input::LeftPress {
+            ctrl.feed(KeyEvent::OtherDown, at);
+        }
         match input {
             Input::Key(event) if ctrl.feed(event, at) => {
                 info!("double Ctrl detected");
@@ -433,7 +495,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => {},
         }
     }
-    Err("event channel closed".into())
 }
 
 #[cfg(test)]
@@ -469,6 +530,10 @@ mod tests {
         assert_eq!(classify(KeyCode::KEY_C, 1), Some(KeyEvent::OtherDown));
     }
 
+    fn key(device: DeviceKind, code: KeyCode, value: i32) -> Option<Input> {
+        device.input(EventType::KEY, code.0, value)
+    }
+
     #[test]
     fn own_virtual_devices_are_not_monitored() {
         assert!(!DeviceKind::of(Some(VIRTUAL_MOUSE_NAME), false, true).is_monitored());
@@ -476,20 +541,31 @@ mod tests {
     }
 
     #[test]
-    fn mice_are_monitored_for_left_presses_only() {
+    fn mice_are_monitored_for_left_presses() {
         let mouse = DeviceKind::of(Some("Logitech MX Anywhere 3"), false, true);
         assert!(mouse.is_monitored() && !mouse.keyboard);
-        assert_eq!(mouse.input(KeyCode::BTN_LEFT, 1), Some(Input::LeftPress));
-        assert_eq!(mouse.input(KeyCode::BTN_LEFT, 0), None);
-        assert_eq!(mouse.input(KeyCode::BTN_RIGHT, 1), None);
-        assert_eq!(mouse.input(KeyCode::KEY_LEFTCTRL, 1), None);
+        assert_eq!(key(mouse, KeyCode::BTN_LEFT, 1), Some(Input::LeftPress));
+        assert_eq!(key(mouse, KeyCode::BTN_LEFT, 0), None);
+        assert_eq!(key(mouse, KeyCode::KEY_LEFTCTRL, 1), None);
+    }
+
+    #[test]
+    fn other_buttons_and_the_wheel_count_as_other_keys() {
+        let other = Some(Input::Key(KeyEvent::OtherDown));
+        let mouse = DeviceKind::of(Some("Logitech MX Anywhere 3"), false, true);
+        assert_eq!(key(mouse, KeyCode::BTN_RIGHT, 1), other);
+        assert_eq!(key(mouse, KeyCode::BTN_RIGHT, 0), None);
+        let turn = |axis: RelativeAxisCode| mouse.input(EventType::RELATIVE, axis.0, 1);
+        assert_eq!(turn(RelativeAxisCode::REL_WHEEL), other);
+        assert_eq!(turn(RelativeAxisCode::REL_X), None);
+        assert_eq!(mouse.input(EventType::SYNCHRONIZATION, 0, 0), None);
     }
 
     #[test]
     fn combined_receiver_reports_keys_and_clicks() {
         let combo = DeviceKind::of(Some("Logitech USB Receiver"), true, true);
-        assert_eq!(combo.input(KeyCode::KEY_LEFTCTRL, 1), Some(Input::Key(KeyEvent::CtrlDown)));
-        assert_eq!(combo.input(KeyCode::BTN_LEFT, 1), Some(Input::LeftPress));
+        assert_eq!(key(combo, KeyCode::KEY_LEFTCTRL, 1), Some(Input::Key(KeyEvent::CtrlDown)));
+        assert_eq!(key(combo, KeyCode::BTN_LEFT, 1), Some(Input::LeftPress));
     }
 
     #[test]
