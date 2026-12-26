@@ -858,7 +858,7 @@ impl App {
                     || (self.window.is_visible() && !self.cascade.is_empty()) =>
             {
                 let t = self.tx.clone();
-                glib::timeout_add_local_once(Duration::from_secs(1), move || send(&t, msg));
+                glib::timeout_add_local_once(Duration::from_millis(200), move || send(&t, msg));
                 None
             },
             Msg::AppsChanged => {
