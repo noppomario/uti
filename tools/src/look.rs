@@ -36,7 +36,7 @@ fn heads(log: &str) -> Vec<Vec<String>> {
     let heads = |line: &str| {
         let mut line = line.split_whitespace().map(String::from);
         let commit = line.next().expect("a commit");
-        line.skip(1).chain([commit]).collect()
+        [commit].into_iter().chain(line.skip(1)).collect()
     };
     log.lines().map(heads).collect()
 }
@@ -127,9 +127,8 @@ pub fn fetch(folder: &Path, environments: &[&str]) -> bool {
             })
             .collect();
         // Not `all`, which stops at the first that failed.
-        let failed =
-            downloads.into_iter().filter_map(|d| d.join().ok()).filter(|good| !good).count();
-        failed == 0
+        let failed = downloads.into_iter().map(|d| d.join().unwrap_or(false)).filter(|good| !good);
+        failed.count() == 0
     })
 }
 
@@ -280,7 +279,7 @@ mod tests {
 
     #[test]
     fn a_merge_was_tried_as_its_branch() {
-        assert_eq!(heads("m2 m1 b2\nm1 m0\n"), [strings(&["b2", "m2"]), strings(&["m1"])]);
+        assert_eq!(heads("m2 m1 b2\nm1 m0\n"), [strings(&["m2", "b2"]), strings(&["m1"])]);
     }
 
     #[test]

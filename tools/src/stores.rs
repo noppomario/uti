@@ -3,6 +3,7 @@
 
 use crate::{output, pipe, regex, report};
 use serde_json::Value;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::process::Command;
 
 const REPO: &str = "https://github.com/noppomario/uti";
@@ -29,7 +30,8 @@ const STORES: &[(&str, Store)] = &[
 ];
 
 fn fetch(url: &str) -> Option<Vec<u8>> {
-    let args = ["-sSL", "--max-time", "30", "-w", "%{stderr}%{http_code}", url];
+    // -f: a retry writes the page after that of the error.
+    let args = ["-sfL", "--retry", "3", "--max-time", "30", "-w", "%{stderr}%{http_code}", url];
     let answer = Command::new("curl").args(args).output().expect("curl");
     match String::from_utf8_lossy(&answer.stderr).as_ref() {
         "200" => Some(answer.stdout),
@@ -110,7 +112,11 @@ fn problems(get: Get, releases: &[(&str, i64)], pending: &[&str]) -> Vec<String>
     let versions: Vec<&str> = releases.iter().map(|(version, _)| *version).collect();
     let mut found = Vec::new();
     for (name, store) in STORES {
-        let version = store(get, &versions);
+        // One that does not answer does not hide what is wrong with the others.
+        let Ok(version) = catch_unwind(AssertUnwindSafe(|| store(get, &versions))) else {
+            found.push(format!("{name}: no answer that can be read"));
+            continue;
+        };
         let shown = version.as_deref().unwrap_or("nothing");
         let waiting = pending.contains(name);
         println!("{name}: {shown}{}", if waiting { " (pending)" } else { "" });
@@ -212,6 +218,21 @@ mod tests {
         let all: Vec<&str> = STORES.iter().map(|(name, _)| *name).collect();
         assert_eq!(found(&Pages::new(), OLD, &[]), all.len());
         assert_eq!(found(&Pages::new(), OLD, &all), 0);
+    }
+
+    #[test]
+    fn a_store_that_does_not_answer() {
+        let pages = answers("1.2.2");
+        let get = |url: &str| {
+            assert!(!url.contains("api_3/package"), "503");
+            pages
+                .iter()
+                .find(|(part, _)| url.contains(part.as_str()))
+                .map(|(_, body)| body.clone())
+        };
+        let found = problems(&get, OLD, &[]);
+        assert_eq!(found.len(), STORES.len() - 1, "{found:?}");
+        assert!(found.iter().any(|p| p.starts_with("COPR: no answer")), "{found:?}");
     }
 
     #[test]
