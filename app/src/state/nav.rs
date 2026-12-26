@@ -303,9 +303,6 @@ impl Nav {
             Focus::List => self.lists.get_mut(&tab)?.on_list_key(key, Self::traits(tab))?,
         };
         match action {
-            Action::Activate(index) if tab == Tab::Launcher => {
-                Some(Effect::TreeActivate { depth: 0, index })
-            },
             Action::Select(i) => Some(Effect::SelectRow(i)),
             Action::Activate(i) => Some(Effect::Activate(i)),
             Action::AddSnippet(i) => Some(Effect::AddSnippet(i)),
