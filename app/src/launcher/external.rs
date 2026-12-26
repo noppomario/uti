@@ -27,14 +27,24 @@ pub fn uri_list(text: &str) -> Option<Vec<String>> {
     valid.then_some(uris)
 }
 
-/// The scheme of a URI (`https`), if it has one.
+/// The scheme of a URI (`https`), if it has one. Not in `localhost:3000`,
+/// `C:\x` or `TODO: buy milk`.
 fn scheme(uri: &str) -> Option<&str> {
     let (scheme, rest) = uri.split_once(':')?;
     let ok = !scheme.is_empty()
         && scheme.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
         && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
-        && !rest.is_empty();
+        && scheme.len() > 1
+        && !rest.is_empty()
+        && (rest.starts_with("//") || !rest.contains(char::is_whitespace))
+        && (matches!(scheme, "tel" | "sms") || !is_port(rest));
     ok.then_some(scheme)
+}
+
+/// Whether what follows a `:` starts with a port, not with the rest of a URI.
+fn is_port(rest: &str) -> bool {
+    let port = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    port.parse::<u16>().is_ok()
 }
 
 /// Host of a URL, for its default name (`example.com`), else the URL.
@@ -55,6 +65,16 @@ fn windows_path(path: &str) -> String {
         Some(_) => path.to_string(),
         None => format!("//{path}"),
     }
+}
+
+/// The path of what follows `file://`; `None` if it is not UTF-8.
+pub fn decode_local(path: &str) -> Option<String> {
+    let path = percent_encoding::percent_decode_str(path).decode_utf8().ok()?;
+    Some(if cfg!(windows) {
+        windows_path(&path)
+    } else {
+        path.into_owned()
+    })
 }
 
 /// The items of a `CIDA` ("Shell IDList Array", what Explorer drags): how
@@ -102,12 +122,7 @@ pub fn node_for(
             icon: None,
         });
     };
-    let path = percent_encoding::percent_decode_str(path).decode_utf8().ok()?.into_owned();
-    let path = if cfg!(windows) {
-        windows_path(&path)
-    } else {
-        path
-    };
+    let path = decode_local(path)?;
     let saved = places::contract(&path, home);
     match local(&path) {
         Local::Missing => None,
@@ -211,7 +226,12 @@ mod tests {
         );
         assert_eq!(uri_list("https://example.com"), Some(vec!["https://example.com".to_string()]));
         assert_eq!(uri_list("hello world"), None);
-        assert_eq!(uri_list("C:"), None);
+        for text in ["C:", "C:\\x", "localhost:3000", "example.com:8080/x", "TODO: buy milk"] {
+            assert_eq!(uri_list(text), None, "{text}");
+        }
+        for uri in ["mailto:1a@b.org", "tel:0123", "sms:12345", "callto:5551234", "trash:///"] {
+            assert_eq!(uri_list(uri), Some(vec![uri.to_string()]));
+        }
         assert_eq!(uri_list(""), None);
     }
 

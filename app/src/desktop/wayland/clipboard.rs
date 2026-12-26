@@ -15,13 +15,11 @@ use wayland_client::protocol::{wl_registry, wl_seat};
 use wayland_client::{event_created_child, Connection, Dispatch, Proxy, QueueHandle};
 
 use super::super::{DesktopEvent, SECRET_HINT};
+use crate::clipboard::MAX_BYTES;
 
 /// Text types, best first: what a selection is read as.
 const TEXT_TYPES: [&str; 5] =
     ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "TEXT"];
-
-/// Clipboard texts larger than this are not kept.
-const MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 /// The type to read a selection offered as `types` in, or `None` if it holds
 /// no text or is marked secret.
@@ -45,7 +43,7 @@ pub fn watch(emit: impl Fn(DesktopEvent) + Send + Clone + 'static) -> bool {
             return false;
         },
     };
-    let Ok((globals, queue)) = registry_queue_init::<State>(&conn) else {
+    let Ok((globals, mut queue)) = registry_queue_init::<State>(&conn) else {
         return false;
     };
     let qh = queue.handle();
@@ -57,18 +55,26 @@ pub fn watch(emit: impl Fn(DesktopEvent) + Send + Clone + 'static) -> bool {
         eprintln!("Clipboard watch: the compositor offers no data control");
         return false;
     }
+    // The compositor first tells what the clipboard holds: no new copy, and
+    // maybe an entry that the user deleted before uti was started again.
+    let mut state = State::default();
+    if let Err(e) = queue.roundtrip(&mut state) {
+        eprintln!("Clipboard watch: no answer from the compositor: {e}");
+        return false;
+    }
+    state.selection = None;
     let spawned = std::thread::Builder::new()
         .name("uti-clipboard".into())
-        .spawn(move || run(conn, queue, emit));
+        .spawn(move || run(conn, queue, state, emit));
     spawned.is_ok()
 }
 
 fn run(
     conn: Connection,
     mut queue: wayland_client::EventQueue<State>,
+    mut state: State,
     emit: impl Fn(DesktopEvent) + Send + Clone + 'static,
 ) {
-    let mut state = State::default();
     loop {
         if let Err(e) = queue.blocking_dispatch(&mut state) {
             eprintln!("Clipboard watch stopped: {e}");
@@ -99,8 +105,8 @@ fn run(
         let emit = emit.clone();
         let _ = std::thread::Builder::new().name("uti-clipboard-read".into()).spawn(move || {
             let mut bytes = Vec::new();
-            if reader.take(MAX_BYTES + 1).read_to_end(&mut bytes).is_err()
-                || bytes.len() as u64 > MAX_BYTES
+            if reader.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes).is_err()
+                || bytes.len() > MAX_BYTES
             {
                 return;
             }
@@ -114,7 +120,7 @@ fn run(
 }
 
 /// Asks the offer for its data in a type into the pipe's write end.
-type ReadSelection = Box<dyn FnOnce(&std::io::PipeWriter)>;
+type ReadSelection = Box<dyn FnOnce(&std::io::PipeWriter) + Send>;
 
 #[derive(Default)]
 struct State {

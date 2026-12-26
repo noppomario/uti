@@ -15,7 +15,8 @@ uti watches input and the clipboard, so this is what it does with them:
 - **Clipboard**: copied text is kept in the history, **unencrypted**, in a file only your user can
   read on Linux (`~/.local/share/uti/clipboard.json`; on Windows in the `data` folder or
   `%APPDATA%\uti`). Text that password managers mark as secret is skipped; a password copied from
-  an app that does not mark it is recorded. Delete it from the history with **Delete**.
+  an app that does not mark it is recorded. Delete it from the history with **Delete**. A history
+  file that uti cannot read is kept beside it as `clipboard.json.broken`, until you delete that.
 - **Network**: uti makes no connections. Links and "Check for Updates" open in your browser.
 
 ## What to know on Linux

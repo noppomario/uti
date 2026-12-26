@@ -128,6 +128,7 @@ Common paths:
 | VSCode Insiders | `~/.config/Code - Insiders/User/globalStorage/state.vscdb`                     |
 | VSCodium        | `~/.config/VSCodium/User/globalStorage/state.vscdb`                            |
 | Flatpak VSCode  | `~/.var/app/com.visualstudio.code/config/Code/User/globalStorage/state.vscdb`  |
+| Windows         | `~/AppData/Roaming/Code/User/globalStorage/state.vscdb`                        |
 
 ### 4. No History Source
 

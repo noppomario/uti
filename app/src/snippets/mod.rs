@@ -5,7 +5,7 @@
 
 mod store;
 
-pub use store::{load_snippets, save_snippets, SnippetsStore};
+pub use store::SnippetsStore;
 
 use serde::{Deserialize, Serialize};
 

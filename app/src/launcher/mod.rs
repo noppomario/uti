@@ -13,11 +13,12 @@ pub mod power;
 pub mod recent_files;
 mod store;
 
-pub use store::{get_launcher_config_path, LauncherFile};
+pub use store::{default_file, get_launcher_config_path, LauncherFile};
 
 use apps::Category;
 use power::PowerAction;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// History source for retrieving recent files
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -226,7 +227,7 @@ pub struct LauncherConfig {
 
 impl LauncherConfig {
     /// The tree to show: `items`, or else the old `commands`, or else
-    /// [`default_tree`]. Missing ids are generated.
+    /// [`default_tree`]. Missing ids, and those of copied items, are generated.
     pub fn into_tree(self) -> Vec<LauncherNode> {
         let mut nodes = match self.items {
             None if self.commands.is_empty() => default_tree(),
@@ -245,7 +246,7 @@ impl LauncherConfig {
                 })
                 .collect(),
         };
-        normalize(&mut nodes);
+        normalize(&mut nodes, &mut HashSet::new());
         nodes
     }
 }
@@ -271,13 +272,13 @@ pub fn default_tree() -> Vec<LauncherNode> {
         .collect()
 }
 
-fn normalize(nodes: &mut [LauncherNode]) {
+fn normalize(nodes: &mut [LauncherNode], seen: &mut HashSet<String>) {
     for node in nodes {
-        if node.id.is_empty() {
+        if node.id.is_empty() || !seen.insert(node.id.clone()) {
             node.id = uuid::Uuid::new_v4().to_string();
         }
         if let NodeKind::Folder { children, .. } = &mut node.kind {
-            normalize(children);
+            normalize(children, seen);
         }
     }
 }
@@ -320,6 +321,19 @@ mod tests {
             command(&nodes[2]).history_source,
             Some(HistorySource::RecentlyUsed { app_name: Some(ref a), path: None }) if a == "org.gnome.Nautilus"
         ));
+    }
+
+    #[test]
+    fn a_copied_item_gets_an_id_of_its_own() {
+        let nodes = tree(
+            r#"{"items": [{"type": "separator", "id": "a"}, {"type": "folder", "id": "b", "name": "B",
+                "children": [{"type": "separator", "id": "a"}]}]}"#,
+        );
+        let NodeKind::Folder { children, .. } = &nodes[1].kind else {
+            panic!("expected a folder");
+        };
+        assert_eq!(nodes[0].id, "a");
+        assert!(!children[0].id.is_empty() && children[0].id != "a");
     }
 
     #[test]

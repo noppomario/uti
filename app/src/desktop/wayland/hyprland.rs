@@ -1,9 +1,9 @@
 //! Hyprland: the pointer position from Hyprland's IPC socket
 //!
 //! `j/cursorpos` gives the pointer in layout coordinates; `j/clients` and
-//! `j/monitors` tell whether a window of a shown workspace is under it
-//! (Hyprland draws the wallpaper on a layer surface, so "on the desktop"
-//! means "on no window").
+//! `j/monitors` tell whether a window of a shown workspace is under it, and
+//! `j/layers` whether a panel is (Hyprland draws the wallpaper on a layer
+//! surface too, so "on the desktop" means "on no window and no panel").
 
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
@@ -84,11 +84,53 @@ fn on_desktop(pointer: (i32, i32), clients: &str, monitors: &str) -> bool {
         })
 }
 
+/// Whether a surface of the top or overlay layer (a panel, a notification)
+/// contains `pointer`. One as large as its monitor does not count: it lets
+/// clicks through, like the one that uti itself shows behind its popup.
+fn on_panel(pointer: (i32, i32), layers: &str, monitors: &str) -> bool {
+    const TOP_AND_OVERLAY: [&str; 2] = ["2", "3"];
+    let (Ok(layers), Ok(monitors)) = (
+        serde_json::from_str::<Value>(layers),
+        serde_json::from_str::<Vec<Value>>(monitors),
+    ) else {
+        return false;
+    };
+    let number = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64);
+    let (px, py) = (f64::from(pointer.0), f64::from(pointer.1));
+    monitors.iter().any(|m| {
+        let Some(levels) = m
+            .get("name")
+            .and_then(Value::as_str)
+            .and_then(|name| layers.get(name)?.get("levels"))
+        else {
+            return false;
+        };
+        let scale = number(m, "scale").unwrap_or(1.0);
+        let area = number(m, "width").zip(number(m, "height")).map(|(w, h)| w * h / scale / scale);
+        TOP_AND_OVERLAY
+            .iter()
+            .filter_map(|l| levels.get(l)?.as_array())
+            .flatten()
+            .any(|l| {
+                let place = (number(l, "x"), number(l, "y"), number(l, "w"), number(l, "h"));
+                let (Some(x), Some(y), Some(w), Some(h)) = place else {
+                    return false;
+                };
+                // Rounded sizes on a scaled monitor.
+                let whole = area.is_some_and(|area| w * h >= area * 0.99);
+                !whole && (x..x + w).contains(&px) && (y..y + h).contains(&py)
+            })
+    })
+}
+
 /// Asks Hyprland where the pointer is and what is under it.
 fn locate(socket: &std::path::Path) -> Option<Pointer> {
     let (x, y) = parse_cursor(&request(socket, "j/cursorpos").ok()?)?;
     let desktop = match (request(socket, "j/clients"), request(socket, "j/monitors")) {
-        (Ok(clients), Ok(monitors)) => on_desktop((x, y), &clients, &monitors),
+        (Ok(clients), Ok(monitors)) => {
+            on_desktop((x, y), &clients, &monitors)
+                && !request(socket, "j/layers").is_ok_and(|l| on_panel((x, y), &l, &monitors))
+        },
         _ => false,
     };
     Some(Pointer {
@@ -125,7 +167,8 @@ impl CursorLocator for Hyprland {
 mod tests {
     use super::*;
 
-    const MONITORS: &str = r#"[{"id":0,"activeWorkspace":{"id":2,"name":"2"},
+    const MONITORS: &str = r#"[{"id":0,"name":"DP-1","width":3840,"height":2160,"scale":2.0,
+        "activeWorkspace":{"id":2,"name":"2"},
         "specialWorkspace":{"id":0,"name":""}}]"#;
 
     #[test]
@@ -155,6 +198,18 @@ mod tests {
         let clients = r#"[{"mapped":true,"hidden":true,"at":[0,0],"size":[1920,1080],
             "workspace":{"id":2}}]"#;
         assert!(on_desktop((200, 200), clients, MONITORS));
+    }
+
+    #[test]
+    fn a_panel_covers_the_desktop_but_not_the_wallpaper() {
+        let layers = r#"{"DP-1":{"levels":{
+            "0":[{"x":0,"y":0,"w":1920,"h":1080,"namespace":"hyprpaper"}],
+            "1":[],
+            "2":[{"x":0,"y":0,"w":1920,"h":26,"namespace":"waybar"}],
+            "3":[{"x":0,"y":0,"w":1920,"h":1080,"namespace":"through"}]}}}"#;
+        assert!(on_panel((500, 10), layers, MONITORS));
+        assert!(!on_panel((500, 26), layers, MONITORS));
+        assert!(!on_panel((500, 10), "unknown request", MONITORS));
     }
 
     #[test]

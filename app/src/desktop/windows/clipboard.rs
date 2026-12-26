@@ -2,8 +2,11 @@
 //!
 //! Content that password managers and similar apps mark as private (the
 //! formats Windows' own clipboard history honors) is skipped. While the
-//! writer still holds the clipboard, the read is retried from a timer: the
-//! desktop thread also runs the input hooks and must not sleep.
+//! writer still holds the clipboard, the read is retried from a timer.
+//!
+//! This runs on a thread of its own: Windows has the writer deliver its data
+//! only when it is read, and one that is busy would hold the input hooks of
+//! the desktop thread, and with them every key and click of the user.
 
 use windows_sys::Win32::Foundation::{HGLOBAL, HWND};
 use windows_sys::Win32::System::DataExchange::{
@@ -13,6 +16,7 @@ use windows_sys::Win32::System::DataExchange::{
 use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 
+use crate::clipboard::MAX_BYTES;
 use crate::sys::wide;
 
 /// Formats whose presence means "do not record this".
@@ -28,14 +32,18 @@ pub struct Busy;
 /// The clipboard's text, unless there is none or it is marked private.
 pub fn read_text(hwnd: HWND) -> Result<Option<String>, Busy> {
     // SAFETY: format queries need no open clipboard.
-    unsafe {
-        if IsClipboardFormatAvailable(CF_UNICODETEXT as u32) == 0
-            || PRIVATE_FORMATS.iter().any(|f| IsClipboardFormatAvailable(format(f)) != 0)
-        {
-            return Ok(None);
-        }
+    if unsafe { IsClipboardFormatAvailable(CF_UNICODETEXT as u32) } == 0 {
+        return Ok(None);
     }
     let _open = Open::new(hwnd).ok_or(Busy)?;
+    // Only now can nobody replace the content that is looked at.
+    // SAFETY: as above.
+    if PRIVATE_FORMATS
+        .iter()
+        .any(|f| unsafe { IsClipboardFormatAvailable(format(f)) } != 0)
+    {
+        return Ok(None);
+    }
     Ok(read_open())
 }
 
@@ -50,6 +58,9 @@ fn read_open() -> Option<String> {
             }
         }
         let text = locked(GetClipboardData(CF_UNICODETEXT as u32))?;
+        if text.bytes() / 2 > MAX_BYTES {
+            return None;
+        }
         let units = std::slice::from_raw_parts(text.ptr.cast::<u16>(), text.bytes() / 2);
         let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
         Some(String::from_utf16_lossy(&units[..end]))
@@ -68,7 +79,7 @@ struct Open;
 
 impl Open {
     fn new(hwnd: HWND) -> Option<Self> {
-        // SAFETY: `hwnd` is the desktop thread's window.
+        // SAFETY: `hwnd` is a window of this thread.
         (unsafe { OpenClipboard(hwnd) } != 0).then_some(Self)
     }
 }

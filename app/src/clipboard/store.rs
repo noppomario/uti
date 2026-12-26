@@ -47,18 +47,14 @@ impl ClipboardStore {
     ///
     /// * `path` - Path to the JSON storage file
     pub fn load(path: &Path) -> Self {
-        if !path.exists() {
+        let Some(content) = crate::sys::fs::read_or_keep(path) else {
             return Self::new();
-        }
-
-        match crate::sys::fs::read_to_string(path) {
-            Ok(content) => serde_json::from_str(&content).unwrap_or_else(|e| {
-                eprintln!("Failed to parse clipboard history: {e}");
-                crate::sys::fs::keep_broken(path);
-                Self::new()
-            }),
-            Err(_) => Self::new(),
-        }
+        };
+        serde_json::from_str(&content).unwrap_or_else(|e| {
+            eprintln!("Failed to parse clipboard history: {e}");
+            crate::sys::fs::keep_broken(path);
+            Self::new()
+        })
     }
 
     /// Saves clipboard store to file
@@ -118,8 +114,12 @@ impl ClipboardStore {
     ///
     /// # Arguments
     ///
-    /// * `text` - The clipboard text content
+    /// * `text` - The clipboard text content; one over [`super::MAX_BYTES`]
+    ///   is left out
     pub fn add(&mut self, text: String) {
+        if text.len() > super::MAX_BYTES {
+            return;
+        }
         // Remove existing item with same text if present
         self.items.retain(|item| item.text != text);
 

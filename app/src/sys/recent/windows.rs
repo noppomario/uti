@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use windows::core::{Interface, HSTRING};
+use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, WIN32_FIND_DATAW};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER,
     COINIT_APARTMENTTHREADED, STGM_READ,
@@ -17,7 +18,7 @@ use crate::launcher::recent_files::{RecentFile, MAX_FILES_PER_COMMAND};
 /// Recent files of every app, newest first.
 pub fn files() -> Vec<RecentFile> {
     shortcuts()
-        .filter(|(_, target)| Path::new(target).is_file())
+        .filter(|(_, target)| is_there(target))
         .map(|(_, path)| RecentFile {
             name: Path::new(&path)
                 .file_name()
@@ -27,6 +28,12 @@ pub fn files() -> Vec<RecentFile> {
         })
         .take(MAX_FILES_PER_COMMAND)
         .collect()
+}
+
+/// Whether the file is there. Not asked of another computer: one that does
+/// not answer would hold uti for many seconds.
+fn is_there(target: &str) -> bool {
+    target.starts_with(r"\\") || Path::new(target).is_file()
 }
 
 /// Removes `path` from the history (deletes its shortcuts), then calls
@@ -71,16 +78,21 @@ fn folder() -> Option<PathBuf> {
     }
 }
 
-/// The file `shortcut` points to; `None` for anything else, like a page of
-/// the Settings app.
+/// The file `shortcut` points to; `None` for anything else, like a folder or
+/// a page of the Settings app.
 fn target(shortcut: &Path) -> Option<String> {
     let mut path = [0u16; 1024];
+    // As it was when the shortcut was made.
+    let mut found = WIN32_FIND_DATAW::default();
     // SAFETY: COM calls on the GTK thread; `path` takes at most its length.
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
         let file: IPersistFile = link.cast().ok()?;
         file.Load(&HSTRING::from(shortcut.to_string_lossy().as_ref()), STGM_READ).ok()?;
-        link.GetPath(&mut path, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32).ok()?;
+        link.GetPath(&mut path, &mut found, SLGP_RAWPATH.0 as u32).ok()?;
+    }
+    if found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0 {
+        return None;
     }
     let end = path.iter().position(|&u| u == 0)?;
     (end > 0).then(|| String::from_utf16_lossy(&path[..end]))

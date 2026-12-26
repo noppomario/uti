@@ -1,9 +1,9 @@
 //! Windows: Win32 in place of the GNOME extension and the daemon
 //!
 //! A thread of its own owns a hidden window (found by a second uti to show
-//! the first), the keyboard and mouse hooks or the hotkey, the clipboard
-//! listener and the tray icon. It reports to the GTK main thread through a
-//! channel. Placement, stacking and focus of the GTK window happen on the
+//! the first), the keyboard and mouse hooks or the hotkey, and the tray icon;
+//! another one watches the clipboard. They report to the GTK main thread
+//! through a channel. Placement, stacking and focus of the GTK window happen on the
 //! main thread through its HWND.
 
 mod clipboard;
@@ -16,13 +16,16 @@ mod window;
 use std::cell::Cell;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 use gtk::glib;
 use uti_core::vk::Hotkey;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, WPARAM,
+};
 use windows_sys::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+use windows_sys::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, MOD_NOREPEAT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW,
@@ -37,6 +40,16 @@ use crate::sys::wide;
 
 /// Class of the hidden window; a second uti finds the first by it.
 const WINDOW_CLASS: &str = "io.github.noppomario.uti.Desktop";
+
+/// Class of the window that is told of clipboard changes.
+const CLIPBOARD_CLASS: &str = "io.github.noppomario.uti.Clipboard";
+
+/// Held while uti runs. The hidden window comes some time after the start,
+/// and a second start in between would not find it.
+const INSTANCE_MUTEX: &str = r"Local\io.github.noppomario.uti.Instance";
+
+/// How long a second start waits for the window of the first.
+const INSTANCE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Timer that retries a clipboard read while another process holds it.
 const CLIPBOARD_TIMER: usize = 1;
@@ -84,12 +97,49 @@ pub enum Request {
     Nothing,
 }
 
-/// Passes `request` to an already running uti.
+/// Passes `request` to an already running uti, also one that is only just
+/// starting.
 ///
 /// # Returns
 ///
 /// `true` if another uti runs (this one should exit).
 pub fn signal_running_instance(request: Request) -> bool {
+    let end = Instant::now() + INSTANCE_TIMEOUT;
+    loop {
+        if signal_window(request) {
+            return true;
+        }
+        if claim_instance() {
+            return false;
+        }
+        // Starting, or just quitting.
+        if Instant::now() > end {
+            eprintln!("Another uti runs but does not answer");
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Makes this process the one uti of the session, unless there is one. Windows
+/// frees the mutex when the process ends.
+fn claim_instance() -> bool {
+    let name = wide(INSTANCE_MUTEX);
+    // SAFETY: a NUL-terminated name; the handle is closed only if another
+    // process has made the mutex.
+    unsafe {
+        let mutex = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+        // Without a mutex uti still starts.
+        if mutex.is_null() || GetLastError() != ERROR_ALREADY_EXISTS {
+            return true;
+        }
+        CloseHandle(mutex);
+    }
+    false
+}
+
+/// Posts `request` to the hidden window of the running uti, if there is one.
+fn signal_window(request: Request) -> bool {
     let class = wide(WINDOW_CLASS);
     // SAFETY: `class` is a NUL-terminated string; the window may belong to
     // another process, which only receives a posted message.
@@ -150,11 +200,15 @@ impl Win32 {
             }
             parsed
         });
-        let labels = tray::Labels::current();
+        tray::update_labels();
+        let watch = std::thread::Builder::new().name("uti-clipboard".into());
+        if let Err(e) = watch.spawn(watch_clipboard) {
+            eprintln!("Clipboard thread failed to start: {e}");
+        }
         let (id_tx, id_rx) = std::sync::mpsc::channel();
         let spawned = std::thread::Builder::new()
             .name("uti-desktop".into())
-            .spawn(move || run(hotkey, labels, &id_tx));
+            .spawn(move || run(hotkey, &id_tx));
         let thread_id = match spawned {
             Ok(_) => id_rx.recv().unwrap_or(0),
             Err(e) => {
@@ -182,7 +236,7 @@ impl Win32 {
 impl Desktop for Win32 {
     fn position_at_pointer(&self, ready: Box<dyn FnOnce()>) {
         self.pointer.set(window::pointer());
-        self.previous.set(window::foreground());
+        self.previous.set(window::focused_app());
         ready();
     }
 
@@ -212,6 +266,8 @@ impl Desktop for Win32 {
     }
 
     fn raise(&self, window: &gtk::Window) {
+        // It keeps the focus when the popup hides.
+        self.previous.set(std::ptr::null_mut());
         gtk::prelude::GtkWindowExt::present(window);
         // A new window is mapped after this returns: activate once it is.
         let w = window.clone();
@@ -220,6 +276,18 @@ impl Desktop for Win32 {
                 window::activate(hwnd);
             }
         });
+    }
+
+    fn left(&self, window: &gtk::Window) -> bool {
+        // For Settings, not by another app: nothing to give back then.
+        if window::hwnd(window).is_some_and(window::is_other_own_window_focused) {
+            self.previous.set(std::ptr::null_mut());
+        }
+        true
+    }
+
+    fn language_changed(&self) {
+        tray::update_labels();
     }
 
     fn hidden(&self, _window: &gtk::Window) {
@@ -248,11 +316,11 @@ impl Desktop for Win32 {
 
 /// Body of the desktop thread: creates the hidden window, hooks and tray
 /// icon, then runs the message loop the hooks need.
-fn run(hotkey: Option<Hotkey>, labels: tray::Labels, id_tx: &std::sync::mpsc::Sender<u32>) {
+fn run(hotkey: Option<Hotkey>, id_tx: &std::sync::mpsc::Sender<u32>) {
     // SAFETY: Win32 calls on this thread with valid arguments; the window
     // procedure only runs inside this thread's message loop.
     unsafe {
-        let hwnd = create_hidden_window();
+        let hwnd = create_hidden_window(WINDOW_CLASS, window_proc);
         // The window created this thread's message queue: posts work now.
         let _ = id_tx.send(GetCurrentThreadId());
         if hwnd.is_null() {
@@ -260,21 +328,19 @@ fn run(hotkey: Option<Hotkey>, labels: tray::Labels, id_tx: &std::sync::mpsc::Se
             return;
         }
         HIDDEN_WINDOW.store(hwnd, Ordering::Release);
-        if AddClipboardFormatListener(hwnd) == 0 {
-            eprintln!("Clipboard listener failed: {}", std::io::Error::last_os_error());
-        }
         match hotkey {
             Some(k) => {
                 if RegisterHotKey(hwnd, 1, k.modifiers | MOD_NOREPEAT, k.vk) == 0 {
                     eprintln!(
-                        "Hotkey is taken by another app: {}",
+                        "Hotkey is taken by another app, using double Ctrl: {}",
                         std::io::Error::last_os_error()
                     );
+                    hook::install_keyboard();
                 }
             },
             None => hook::install_keyboard(),
         }
-        tray::init(hwnd, labels);
+        tray::init(hwnd);
         window::watch_foreground();
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
@@ -288,15 +354,32 @@ fn run(hotkey: Option<Hotkey>, labels: tray::Labels, id_tx: &std::sync::mpsc::Se
     }
 }
 
-/// Creates the never-shown window that receives clipboard, hotkey, tray and
-/// second-instance messages.
-unsafe fn create_hidden_window() -> HWND {
-    let class = wide(WINDOW_CLASS);
+/// Body of the clipboard thread: a window of its own and its message loop.
+fn watch_clipboard() {
+    // SAFETY: as for `run`.
+    unsafe {
+        let hwnd = create_hidden_window(CLIPBOARD_CLASS, clipboard_proc);
+        if hwnd.is_null() || AddClipboardFormatListener(hwnd) == 0 {
+            eprintln!("Clipboard listener failed: {}", std::io::Error::last_os_error());
+            return;
+        }
+        let mut msg: MSG = std::mem::zeroed();
+        while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+            DispatchMessageW(&msg);
+        }
+    }
+}
+
+type Proc = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;
+
+/// Creates a never-shown window whose messages go to `proc`.
+unsafe fn create_hidden_window(class: &str, proc: Proc) -> HWND {
+    let class = wide(class);
     // SAFETY: the class name outlives the calls; Windows copies it.
     unsafe {
         let instance = GetModuleHandleW(std::ptr::null());
         let wc = WNDCLASSW {
-            lpfnWndProc: Some(window_proc),
+            lpfnWndProc: Some(proc),
             hInstance: instance,
             lpszClassName: class.as_ptr(),
             ..std::mem::zeroed()
@@ -320,23 +403,8 @@ unsafe fn create_hidden_window() -> HWND {
     }
 }
 
-/// Emits the clipboard text, or retries later while the clipboard is busy.
-fn read_clipboard(hwnd: HWND) {
-    match clipboard::read_text(hwnd) {
-        Ok(Some(text)) => emit(DesktopEvent::ClipboardText(text)),
-        Ok(None) => {},
-        Err(clipboard::Busy) => {
-            let left = CLIPBOARD_RETRIES_LEFT.load(Ordering::Relaxed);
-            if left > 0 {
-                CLIPBOARD_RETRIES_LEFT.store(left - 1, Ordering::Relaxed);
-                // SAFETY: our own window; WM_TIMER comes back to `window_proc`.
-                unsafe { SetTimer(hwnd, CLIPBOARD_TIMER, CLIPBOARD_RETRY_MS, None) };
-            }
-        },
-    }
-}
-
-unsafe extern "system" fn window_proc(
+/// Messages of the clipboard thread's window.
+unsafe extern "system" fn clipboard_proc(
     hwnd: HWND,
     msg: u32,
     wparam: WPARAM,
@@ -354,6 +422,35 @@ unsafe extern "system" fn window_proc(
             read_clipboard(hwnd);
             0
         },
+        // SAFETY: default handling of a message for our own window.
+        _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+/// Emits the clipboard text, or retries later while the clipboard is busy.
+fn read_clipboard(hwnd: HWND) {
+    match clipboard::read_text(hwnd) {
+        Ok(Some(text)) => emit(DesktopEvent::ClipboardText(text)),
+        Ok(None) => {},
+        Err(clipboard::Busy) => {
+            let left = CLIPBOARD_RETRIES_LEFT.load(Ordering::Relaxed);
+            if left > 0 {
+                CLIPBOARD_RETRIES_LEFT.store(left - 1, Ordering::Relaxed);
+                // SAFETY: our own window; WM_TIMER comes back to `clipboard_proc`.
+                unsafe { SetTimer(hwnd, CLIPBOARD_TIMER, CLIPBOARD_RETRY_MS, None) };
+            }
+        },
+    }
+}
+
+/// Messages of the desktop thread's window: hotkey, tray and a second uti.
+unsafe extern "system" fn window_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match msg {
         WM_HOTKEY | WM_APP_TOGGLE => {
             emit(DesktopEvent::Toggle);
             0

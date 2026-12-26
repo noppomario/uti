@@ -79,12 +79,7 @@ fn decode_file_uri(uri: &str) -> Option<String> {
         return None;
     }
 
-    // Remove file:// prefix and decode percent-encoded characters
-    let path = &uri[7..];
-    percent_encoding::percent_decode_str(path)
-        .decode_utf8()
-        .ok()
-        .map(|s| s.to_string())
+    super::external::decode_local(&uri[7..])
 }
 
 /// Extract filename from path
@@ -169,7 +164,8 @@ fn files_from_xbel(content: &str, keep: impl Fn(&[&str]) -> bool) -> Vec<RecentF
             Some(RecentFile {
                 name: get_filename(&path),
                 path,
-                timestamp: b.visited.clone().or(b.modified.clone()).unwrap_or_default(),
+                // GLib sets `visited` only when a file is first added.
+                timestamp: b.visited.clone().max(b.modified.clone()).unwrap_or_default(),
             })
         })
         .collect();

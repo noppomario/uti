@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -31,7 +31,7 @@ use crate::launcher::power::PowerAction;
 use crate::launcher::recent_files;
 use crate::launcher::{get_launcher_config_path, LauncherFile, LauncherNode, NodeKind};
 use crate::settings;
-use crate::snippets::{load_snippets, save_snippets, SnippetsStore};
+use crate::snippets::SnippetsStore;
 use crate::state::drop::{self, Hit, Spot};
 use crate::state::editor::{EditTarget, NewNode};
 use crate::state::launcher::{match_command, rank, SearchText};
@@ -60,6 +60,9 @@ const RELEASES_URL: &str = "https://github.com/noppomario/uti/releases";
 #[derive(Debug)]
 pub enum Msg {
     Toggle,
+    /// See [`DesktopEvent::TrayClicked`].
+    #[cfg(windows)]
+    TrayClicked(Instant),
     Show,
     Hide,
     /// The window has had a new size for a moment.
@@ -145,6 +148,8 @@ pub enum Msg {
     ClipboardRead(String),
     /// Installed applications changed.
     AppsChanged,
+    /// The icons of the apps are there, on Windows some seconds later.
+    IconsLoaded,
     Setting(settings::Event),
     /// Development aid: `UTI_DEBUG_SNAPSHOT` after a `debug-key`.
     DebugSnapshot,
@@ -292,10 +297,15 @@ struct App {
     /// Text last read on focus ([`App::read_clipboard`]).
     clipboard_read: Option<String>,
     snippets: SnippetsStore,
+    /// The history item or snippet that the menu is of: its row moves when
+    /// something is copied meanwhile.
+    menu_id: Option<String>,
     /// Window height already trimmed to whole rows.
     rows_fitted: bool,
     /// Window size last set by the app; any other was set by the user.
     applied_size: Rc<Cell<(i32, i32)>>,
+    /// Size it had when it was pinned: less than asked for on a small screen.
+    pinned_size: (i32, i32),
     launcher: LauncherFile,
     /// Installed apps shown in launcher search, loaded once and refreshed
     /// by `AppInfoMonitor` (no rescans per keystroke).
@@ -328,14 +338,18 @@ struct App {
     drags: Rc<Cell<u32>>,
     /// Open the palette once the popup is shown (from Settings).
     palette_pending: bool,
+    /// When the window was hidden last.
+    #[cfg(windows)]
+    hidden_at: Option<Instant>,
     /// Levels closed during a drag, unparented once it ends (the dragged
     /// row may be in one).
     parked: Vec<gtk::Popover>,
 }
 
 /// Installed apps that should appear in launchers.
-fn load_apps() -> Vec<gio::AppInfo> {
-    let apps = crate::sys::apps::load();
+fn load_apps(tx: &Sender) -> Vec<gio::AppInfo> {
+    let tx = tx.clone();
+    let apps = crate::sys::apps::load(move || send(&tx, Msg::IconsLoaded));
     if debug_keys() {
         eprintln!("DEBUG apps={}", apps.len());
     }
@@ -458,6 +472,8 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
             &t,
             match event {
                 DesktopEvent::Toggle => Msg::Toggle,
+                #[cfg(windows)]
+                DesktopEvent::TrayClicked(pressed) => Msg::TrayClicked(pressed),
                 DesktopEvent::Show => Msg::Show,
                 DesktopEvent::OpenSettings => Msg::OpenSettings(None),
                 DesktopEvent::Quit => Msg::Quit,
@@ -477,7 +493,7 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
     let mut window = WindowState::new();
     window.set_desktop_double_click(config.mouse.desktop_double_click);
     window.set_left_right_click(config.mouse.left_right_click);
-    let apps = load_apps();
+    let apps = load_apps(&tx);
     let argv = app_argv(&apps);
     let mut model = App {
         tx: tx.clone(),
@@ -488,9 +504,11 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         tabs: Tab::ALL.iter().map(|t| (*t, TabData::default())).collect(),
         history,
         clipboard_read: None,
-        snippets: load_snippets(),
+        snippets: SnippetsStore::load(&SnippetsStore::get_storage_path()),
+        menu_id: None,
         rows_fitted: false,
         applied_size: Rc::new(Cell::new(config.theme.window_size())),
+        pinned_size: config.theme.window_size(),
         launcher: LauncherFile::load(&get_launcher_config_path()),
         app_meta: app_meta(&apps, &argv),
         app_argv: argv,
@@ -509,6 +527,8 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         editor: None,
         palette_category: 0,
         palette_pending: false,
+        #[cfg(windows)]
+        hidden_at: None,
         parked: Vec::new(),
     };
     let t = tx.clone();
@@ -556,6 +576,10 @@ impl App {
         }
         let command = match msg {
             Msg::Toggle => self.window.toggle(Instant::now()),
+            #[cfg(windows)]
+            Msg::TrayClicked(pressed) => {
+                self.window.tray_clicked(pressed, self.hidden_at, Instant::now())
+            },
             Msg::Show => self.window.show(Instant::now()),
             Msg::Hide => self.window.hide(),
             Msg::FocusChanged(false) if !self.desktop.left(self.ui.root.upcast_ref()) => None,
@@ -593,13 +617,23 @@ impl App {
                 }
                 self.sync_more();
                 self.save_window_size();
-                self.ui.root.set_resizable(pinned);
+                let root = &self.ui.root;
+                if pinned {
+                    self.pinned_size = (root.width(), root.height());
+                } else if root.default_size() != self.applied_size.get() {
+                    // As before: it fits where it is shown next.
+                    let (width, height) = self.applied_size.get();
+                    crate::desktop::set_size(root.upcast_ref(), width, height);
+                }
+                root.set_resizable(pinned);
                 self.window.set_pinned(pinned)
             },
             Msg::LauncherRefresh => {
                 self.rerender_launcher(None);
                 None
             },
+            // Hidden again before the desktop knew where to show it.
+            Msg::Present if !self.window.is_visible() => None,
             Msg::Present => {
                 self.desktop.present(self.ui.root.upcast_ref());
                 self.sync_focus();
@@ -722,17 +756,12 @@ impl App {
                 self.navigate(effect)
             },
             Msg::SearchChanged(query) => {
-                let tab = self.nav.tab();
-                if let Some(data) = self.tabs.get_mut(&tab) {
-                    if data.query != query {
-                        data.query = query;
-                        self.refresh(tab);
-                    }
-                }
+                self.search_for(query);
                 self.sync_search_bar();
                 None
             },
             Msg::Key(key) => {
+                self.search_now();
                 let effect = self.nav.on_key(key);
                 let command = self.navigate(effect);
                 if debug_keys() {
@@ -776,7 +805,8 @@ impl App {
                 glib::timeout_add_local_once(MENU_SETTLE, move || send(&t, Msg::MenuSettled));
                 None
             },
-            Msg::MenuSettled if self.ui.menu.is_visible() => None,
+            // Another one is open by now, counted for itself.
+            Msg::MenuSettled if self.ui.menu.is_visible() => self.window.popover_closed(true),
             Msg::MenuSettled => {
                 // Closing the menu can leave GTK focus on its hidden items,
                 // whose keys never reach the window's handler.
@@ -809,11 +839,23 @@ impl App {
                 }
                 None
             },
+            // New rows would end what goes on; until then they are of the old apps.
+            Msg::AppsChanged | Msg::IconsLoaded
+                if self.drag.is_some() || self.ui.menu.is_visible() =>
+            {
+                let t = self.tx.clone();
+                glib::timeout_add_local_once(Duration::from_secs(1), move || send(&t, msg));
+                None
+            },
             Msg::AppsChanged => {
-                self.apps = load_apps();
+                self.apps = load_apps(&self.tx);
                 self.app_argv = app_argv(&self.apps);
                 self.app_meta = app_meta(&self.apps, &self.app_argv);
-                self.refresh(Tab::Launcher);
+                self.rerender_launcher(None);
+                None
+            },
+            Msg::IconsLoaded => {
+                self.rerender_launcher(None);
                 None
             },
             Msg::TreeClick(depth, index) => {
@@ -972,6 +1014,23 @@ impl App {
             }
             self.apply(command);
         }
+    }
+
+    /// Filters the current tab by `query`.
+    fn search_for(&mut self, query: String) {
+        let tab = self.nav.tab();
+        if let Some(data) = self.tabs.get_mut(&tab) {
+            if data.query != query {
+                data.query = query;
+                self.refresh(tab);
+            }
+        }
+    }
+
+    /// The entry tells of what is typed only after a moment: a key right
+    /// after it is for the rows of that text.
+    fn search_now(&mut self) {
+        self.search_for(self.ui.search.text().to_string());
     }
 
     /// Applies a navigation effect, then moves GTK focus to [`Nav::focus`].
@@ -1296,10 +1355,13 @@ impl App {
                 self.ui.menu.popdown();
                 self.close_editor();
                 self.nav.close_palette();
+                self.palette_pending = false;
                 self.sync_palette();
                 self.close_cascade();
                 self.ui.root.set_visible(false);
                 self.desktop.hidden(self.ui.root.upcast_ref());
+                #[cfg(windows)]
+                self.hidden_at.replace(Instant::now());
             },
             WindowCommand::SetAbove(above) => {
                 if self.ui.pin.is_active() != above {
@@ -1340,22 +1402,40 @@ impl App {
         self.tabs.get(&tab)?.visible.get(visible_index).copied()
     }
 
+    /// Id of the history item or snippet in visible row `visible_index`.
+    fn row_id(&self, tab: Tab, visible_index: usize) -> Option<String> {
+        let source = self.source(tab, visible_index)?;
+        match tab {
+            Tab::Clipboard => self.history.items.get(source).map(|i| i.id.clone()),
+            Tab::Snippets => self.snippets.items.get(source).map(|i| i.id.clone()),
+            Tab::Launcher => None,
+        }
+    }
+
+    /// The visible row of history item or snippet `id`.
+    fn row_of(&self, tab: Tab, id: &str) -> Option<usize> {
+        let rows = self.tabs.get(&tab)?.visible.len();
+        (0..rows).find(|&row| self.row_id(tab, row).as_deref() == Some(id))
+    }
+
     /// Menu sections of row `index` of level `depth` of the current tab.
     fn menu_sections(&self, depth: usize, index: usize) -> Sections {
         let tab = self.nav.tab();
         if tab != Tab::Launcher {
             let len = self.tabs.get(&tab).map_or(0, |d| d.visible.len());
-            return row_menu(tab, index, len);
+            return row_menu(tab, index, len, self.searching(tab));
         }
         let Some(level) = self.level_entries(depth) else {
             return Vec::new();
         };
-        let row = self.sources().menu_row(level, index, depth == 0 && self.searching());
+        let row =
+            self.sources()
+                .menu_row(level, index, depth == 0 && self.searching(Tab::Launcher));
         launcher_menu(row, self.launcher.editable())
     }
 
-    fn searching(&self) -> bool {
-        self.tabs.get(&Tab::Launcher).is_some_and(|d| !d.query.trim().is_empty())
+    fn searching(&self, tab: Tab) -> bool {
+        self.tabs.get(&tab).is_some_and(|d| !d.query.trim().is_empty())
     }
 
     /// Shows the context menu of row `index` of level `depth` of the
@@ -1387,6 +1467,7 @@ impl App {
         } else {
             self.nav.set_selected(tab, index);
         }
+        self.menu_id = self.row_id(tab, index);
         self.sync_focus();
         let row = listbox.row_at_index(index as i32);
         // The given anchor, or below the start of the row (keyboard).
@@ -1454,6 +1535,13 @@ impl App {
             self.launcher_action(item, depth, index);
             return;
         }
+        let index = match self.menu_id.take() {
+            None => index,
+            Some(id) => match self.row_of(self.nav.tab(), &id) {
+                Some(row) => row,
+                None => return,
+            },
+        };
         match item {
             MenuItem::AddToSnippets => self.add_snippet(index),
             MenuItem::Delete | MenuItem::DeleteFromHistory => self.delete_row(index),
@@ -1637,25 +1725,33 @@ impl App {
     }
 
     /// Applies `edit` to the launcher tree and saves it, then re-renders
-    /// the Launcher keeping the open levels and selecting node `select`.
+    /// the Launcher keeping the open levels and selecting node `select`;
+    /// `false` when nothing was saved.
     fn edit_launcher(
         &mut self,
         select: Option<String>,
         edit: impl FnOnce(&mut Vec<LauncherNode>) -> bool,
-    ) {
+    ) -> bool {
         let open = self.open_path();
         let tree = self.nav.tree();
         let at = (tree.active(), tree.selected(tree.active()).unwrap_or(0));
-        match self.launcher.edit(&get_launcher_config_path(), edit) {
-            Ok(true) => {},
-            Ok(false) => return,
-            Err(e) => eprintln!("{e}"),
-        }
+        let path = get_launcher_config_path();
+        // The rows shown are of the file as it was, also if the edit fails.
+        let reloaded = self.launcher.reload_if_changed(&path);
+        let saved = match self.launcher.edit(&path, edit) {
+            Ok(false) if !reloaded => return false,
+            Ok(saved) => saved,
+            Err(e) => {
+                eprintln!("{e}");
+                false
+            },
+        };
         self.refresh_launcher();
         self.reopen(&open, select.as_deref(), at);
         if let Some(settings) = &self.settings {
             settings.set_launcher(&self.launcher);
         }
+        saved
     }
 
     /// Re-renders the Launcher, keeping its open levels and selection (or
@@ -1734,7 +1830,7 @@ impl App {
         let drag = self.drag.as_ref()?;
         match (list, &drag.payload) {
             (DropList::Launcher(d), payload @ (Payload::Launcher(_) | Payload::External(_))) => {
-                if self.searching() {
+                if self.searching(Tab::Launcher) {
                     return None;
                 }
                 let level = self.level_entries(d)?;
@@ -1753,6 +1849,9 @@ impl App {
                 Some((DropPlace::Launcher(place), indicator))
             },
             (DropList::Snippets, Payload::Snippet(_)) => {
+                if self.searching(Tab::Snippets) {
+                    return None;
+                }
                 let visible = &self.tabs.get(&Tab::Snippets)?.visible;
                 let spot = drop::spot(visible.len(), |_| false, hit);
                 let from = drag.from.1;
@@ -1842,10 +1941,8 @@ impl App {
                     })
                 });
             },
-            (Payload::Snippet(id), Some(DropPlace::Snippet(before)))
-                if self.snippets.move_before(&id, before.as_deref()) =>
-            {
-                self.snippets_changed();
+            (Payload::Snippet(id), Some(DropPlace::Snippet(before))) => {
+                self.edit_snippets(|s| s.move_before(&id, before.as_deref()));
                 self.select_snippet(&id);
             },
             _ => {},
@@ -2008,8 +2105,11 @@ impl App {
             EditorEvent::Cancel => self.close_editor(),
             EditorEvent::Save(saved) => {
                 let target = self.editor.as_ref().map(|e| e.target.clone())?;
-                self.close_editor();
-                self.save_edit(target, saved);
+                if self.save_edit(target, saved) {
+                    self.close_editor();
+                } else if let Some(editor) = &self.editor {
+                    editor.ui.show_not_saved();
+                }
             },
             // The chooser takes focus from the popup, like a menu (ADR-036).
             EditorEvent::Dialog(true) => self.window.popover_opened(),
@@ -2031,11 +2131,16 @@ impl App {
         None
     }
 
-    /// Saves what the editor of `target` returned.
-    fn save_edit(&mut self, target: EditTarget, saved: Saved) {
+    /// Saves what the editor of `target` returned; `false` if it cannot.
+    fn save_edit(&mut self, target: EditTarget, saved: Saved) -> bool {
         match (target, saved) {
             (EditTarget::Node(id), Saved::Node(kind)) => {
-                self.edit_launcher(Some(id.clone()), |nodes| edit::update(nodes, &id, kind));
+                self.edit_launcher(Some(id.clone()), |nodes| {
+                    // Also when nothing was changed in it.
+                    let there = edit::find(nodes, &id).is_some();
+                    edit::update(nodes, &id, kind);
+                    there
+                })
             },
             (EditTarget::NewNode(_, anchor), Saved::Node(kind)) => {
                 let node = LauncherNode::new(kind);
@@ -2043,21 +2148,24 @@ impl App {
                 self.edit_launcher(Some(id), |nodes| {
                     let place = edit::resolve(nodes, &anchor);
                     edit::insert(nodes, &place, node)
-                });
+                })
             },
             (EditTarget::Snippet(id), Saved::Snippet { label, value }) => {
-                if self.snippets.update(&id, label, value) {
-                    self.snippets_changed();
-                    self.select_snippet(&id);
-                }
+                let saved = self.edit_snippets(|s| s.update(&id, label, value));
+                self.select_snippet(&id);
+                saved
             },
             (EditTarget::NewSnippet(before), Saved::Snippet { label, value }) => {
-                let id = self.snippets.add(value, label);
-                self.snippets.move_before(&id, before.as_deref());
-                self.snippets_changed();
+                let mut id = String::new();
+                let saved = self.edit_snippets(|s| {
+                    id = s.add(value, label);
+                    s.move_before(&id, before.as_deref());
+                    true
+                });
                 self.select_snippet(&id);
+                saved
             },
-            _ => {},
+            _ => false,
         }
     }
 
@@ -2249,8 +2357,11 @@ impl App {
         else {
             return;
         };
-        self.snippets.add(item.text.clone(), None);
-        self.snippets_changed();
+        let text = item.text.clone();
+        self.edit_snippets(|s| {
+            s.add(text, None);
+            true
+        });
     }
 
     /// Deletes a visible row of the current tab (history item or snippet).
@@ -2272,8 +2383,7 @@ impl App {
                 let Some(id) = self.snippets.items.get(source).map(|i| i.id.clone()) else {
                     return;
                 };
-                self.snippets.remove(&id);
-                self.snippets_changed();
+                self.edit_snippets(|s| s.remove(&id));
             },
             Tab::Launcher => return,
         }
@@ -2302,10 +2412,8 @@ impl App {
         else {
             return;
         };
-        if self.snippets.move_by(&id, delta) {
-            self.snippets_changed();
-            self.select_snippet(&id);
-        }
+        self.edit_snippets(|s| s.move_by(&id, delta));
+        self.select_snippet(&id);
     }
 
     /// Selects the visible Snippets row of snippet `id`.
@@ -2321,21 +2429,48 @@ impl App {
         }
     }
 
-    /// Saves snippets and updates the Snippets tab and the settings window.
-    fn snippets_changed(&mut self) {
-        if let Err(e) = save_snippets(&self.snippets) {
-            eprintln!("Failed to save snippets: {e}");
+    /// Applies `edit` to the snippets as they are in the file now, saves them
+    /// and updates the tab; `false` when nothing was saved.
+    fn edit_snippets(&mut self, edit: impl FnOnce(&mut SnippetsStore) -> bool) -> bool {
+        let path = SnippetsStore::get_storage_path();
+        let reloaded = self.snippets.reload_if_changed(&path);
+        let mut edited = self.snippets.clone();
+        let mut saved = false;
+        if edit(&mut edited) {
+            match edited.save(&path) {
+                Ok(()) => {
+                    self.snippets = edited;
+                    saved = true;
+                },
+                Err(e) => eprintln!("Failed to save snippets: {e}"),
+            }
         }
-        self.refresh(Tab::Snippets);
+        if saved || reloaded {
+            self.refresh(Tab::Snippets);
+        }
+        saved
     }
 
     fn add_history(&mut self, text: String) {
         if text.trim().is_empty() || self.history.items.first().is_some_and(|i| i.text == text) {
             return;
         }
+        // A row chosen meanwhile stays the chosen one.
+        let chosen = self.clipboard_row_chosen();
         self.history.add(text);
         self.save_history();
         self.refresh(Tab::Clipboard);
+        if let Some(row) = chosen.and_then(|id| self.row_of(Tab::Clipboard, &id)) {
+            self.nav.set_selected(Tab::Clipboard, row);
+            self.sync_focus();
+        }
+    }
+
+    /// Id of the selected history item, unless it is just the first one.
+    fn clipboard_row_chosen(&self) -> Option<String> {
+        let row = self.nav.selected();
+        let shown = self.nav.tab() == Tab::Clipboard && self.window.is_visible();
+        (shown && row > 0).then(|| self.row_id(Tab::Clipboard, row))?
     }
 
     fn save_history(&self) {
@@ -2516,6 +2651,10 @@ impl App {
 
     /// Applies and saves a settings change.
     fn apply_setting(&mut self, event: settings::Event) {
+        use settings::Event as E;
+        // To what is in the file now, edited by hand or not.
+        let reloaded = !matches!(event, E::OpenPalette | E::ResetLauncher | E::Reload)
+            && self.config.reload_if_changed();
         match event {
             settings::Event::OpenPalette => {
                 if self.ui.root.is_visible() && self.nav.tab() == Tab::Launcher {
@@ -2533,7 +2672,7 @@ impl App {
                 }
             },
             settings::Event::Language(lang) => {
-                if lang == self.config.language {
+                if lang == self.config.language && !reloaded {
                     return;
                 }
                 self.config.language = lang;
@@ -2584,15 +2723,9 @@ impl App {
             },
             settings::Event::Reload => {
                 self.config = AppConfig::load();
-                self.window.set_desktop_double_click(self.config.mouse.desktop_double_click);
-                self.window.set_left_right_click(self.config.mouse.left_right_click);
-                self.sync_mouse_triggers();
-                self.history.max_items = self.config.clipboard_history_limit;
-                self.apply_size();
-                self.apply_scrollbar();
-                self.apply_language();
+                self.apply_config();
                 self.launcher = LauncherFile::load(&get_launcher_config_path());
-                self.snippets = load_snippets();
+                self.snippets = SnippetsStore::load(&SnippetsStore::get_storage_path());
                 for tab in Tab::ALL {
                     self.refresh(tab);
                 }
@@ -2600,14 +2733,35 @@ impl App {
                 return; // Nothing changed on disk.
             },
         }
+        self.save_config(reloaded);
+    }
+
+    /// Saves the settings; those `reloaded` from the file take effect too.
+    fn save_config(&mut self, reloaded: bool) {
         if let Err(e) = self.config.save() {
             eprintln!("{e}");
         }
+        if reloaded {
+            self.apply_config();
+            send(&self.tx, Msg::RepopulateSettings);
+        }
+    }
+
+    /// Makes every setting take effect.
+    fn apply_config(&mut self) {
+        self.window.set_desktop_double_click(self.config.mouse.desktop_double_click);
+        self.window.set_left_right_click(self.config.mouse.left_right_click);
+        self.sync_mouse_triggers();
+        self.history.max_items = self.config.clipboard_history_limit;
+        self.apply_size();
+        self.apply_scrollbar();
+        self.apply_language();
     }
 
     /// Re-labels the main window in the configured language.
     fn apply_language(&mut self) {
         crate::i18n::set_language(&self.config.language);
+        self.desktop.language_changed();
         for tab in Tab::ALL {
             if let Some(toggle) = self.ui.tab_group.toggle_by_name(ui::page_name(tab)) {
                 toggle.set_tooltip(ui::tab_label(tab).0);
@@ -2642,14 +2796,18 @@ impl App {
     /// Keeps the size the user gave the pinned window, if any (ADR-044).
     fn save_window_size(&mut self) {
         let size = self.ui.root.default_size();
-        if !self.ui.root.is_resizable() || size == self.applied_size.get() {
+        if !self.ui.root.is_resizable()
+            || size == self.applied_size.get()
+            || size == self.pinned_size
+        {
             return;
         }
         self.applied_size.set(size);
+        // From now on the size it was pinned with is one the user may choose.
+        self.pinned_size = size;
+        let reloaded = self.config.reload_if_changed();
         self.config.theme.resize(size);
-        if let Err(e) = self.config.save() {
-            eprintln!("{e}");
-        }
+        self.save_config(reloaded);
         self.sync_window_size_setting();
     }
 
@@ -2991,8 +3149,10 @@ impl App {
                     d => self.cascade[d - 1].popover.upcast_ref(),
                 };
                 let mut rows = Vec::new();
+                let mut shown = Vec::new();
                 let mut i = 0;
                 while let Some(row) = list.and_then(|l| l.row_at_index(i)) {
+                    shown.push(ui::shown_text(&row).unwrap_or_default());
                     let b = row.compute_bounds(base).unwrap_or_else(gtk::graphene::Rect::zero);
                     rows.push(serde_json::json!([
                         f64::from(b.x()) + origin.0,
@@ -3011,6 +3171,7 @@ impl App {
                 let more = list.map_or(0, ui::visible_more_buttons);
                 serde_json::json!({
                     "texts": texts,
+                    "shown": shown,
                     "more": more,
                     "selected": tree.selected(d),
                     "owner": tree.owner(d),
@@ -3172,14 +3333,17 @@ impl App {
         };
         let visible = self.tabs.get(&tab).map(|d| d.visible.clone()).unwrap_or_default();
         let texts: Vec<&str> = visible.iter().filter_map(|&i| text(i)).collect();
-        let rows: Vec<serde_json::Value> = (0..)
-            .map_while(|i| list.row_at_index(i))
+        let list_rows: Vec<gtk::ListBoxRow> = (0..).map_while(|i| list.row_at_index(i)).collect();
+        let shown: Vec<String> = list_rows.iter().filter_map(ui::shown_text).collect();
+        let rows: Vec<serde_json::Value> = list_rows
+            .iter()
             .map(|row| {
                 let b = row.compute_bounds(&self.ui.root).unwrap_or_else(gtk::graphene::Rect::zero);
                 serde_json::json!([b.x(), b.y(), b.width(), b.height()])
             })
             .collect();
-        serde_json::json!({"texts": texts, "rows": rows, "selected": self.nav.selected()})
+        let selected = self.nav.selected();
+        serde_json::json!({"texts": texts, "shown": shown, "rows": rows, "selected": selected})
     }
 
     /// Label and tooltip of a Launcher row.
@@ -3373,6 +3537,20 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
             w.unmaximize();
         }
     });
+    // Nor half the screen for a drag to its side. GTK has no property for it.
+    root.connect_realize(|w| {
+        let Some(toplevel) = w.surface().and_downcast::<gtk::gdk::Toplevel>() else {
+            return;
+        };
+        let w = w.downgrade();
+        toplevel.connect_state_notify(move |toplevel| {
+            if toplevel.state().contains(gtk::gdk::ToplevelState::TILED) {
+                if let Some(w) = w.upgrade() {
+                    w.unmaximize();
+                }
+            }
+        });
+    });
     let pending = Rc::new(Cell::new(false));
     for property in ["default-width", "default-height"] {
         let (t, pending) = (tx.clone(), pending.clone());
@@ -3472,12 +3650,18 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
             glib::Propagation::Stop
         };
         let appearing = in_search && !search_k.is_mapped();
-        let Some(k) = ui::map_key(key, state) else {
+        // `S` adds to the snippets on the Clipboard tab, elsewhere it is a letter.
+        let on_clipboard =
+            stack_k.visible_child_name().as_deref() == Some(ui::page_name(Tab::Clipboard));
+        let mapped = ui::map_key(key, state).filter(|k| *k != Key::AddSnippet || on_clipboard);
+        let Some(k) = mapped else {
             let starts = in_popup && !in_search && ui::starts_search(key, state);
             // Also Home or Ctrl+V, for the entry that is seen.
             let edits = on_list && search_bar_k.is_search_mode() && key != gdk::Key::space;
             return if appearing || starts || edits {
                 type_there()
+            } else if on_list && ui::moves_selection(key) {
+                glib::Propagation::Stop
             } else {
                 glib::Propagation::Proceed
             };
@@ -3836,12 +4020,6 @@ fn register_actions(app: &adw::Application, tx: &Sender) {
                 Some("menu") => Key::Menu,
                 Some("delete") => Key::Delete,
                 Some("f2") => Key::Rename,
-                // Settings > Launcher's palette button.
-                Some("palette") => return send(&t, Msg::Setting(settings::Event::OpenPalette)),
-                // Settings > Appearance.
-                Some("reset-size") => {
-                    return send(&t, Msg::Setting(settings::Event::ResetWindowSize));
-                },
                 // The Settings window's close button.
                 Some("close-settings") => return send(&t, Msg::DebugSetting("close".into())),
                 Some("snap-settings") => return send(&t, Msg::DebugSnapshotSettings),

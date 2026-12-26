@@ -22,10 +22,22 @@ struct System {
     member: bool,
     /// This session already has the group.
     member_now: bool,
-    daemon_installed: bool,
+    daemon: Daemon,
+    /// The desktop has systemd start what belongs to the session.
+    starts_services: bool,
     /// The session is GNOME.
     gnome: bool,
     extension_installed: bool,
+}
+
+/// What systemd knows of the daemon's service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Daemon {
+    Installed,
+    Missing,
+    /// The user's systemd does not answer: another user's shell, or ssh
+    /// without a session.
+    Unreachable,
 }
 
 /// One thing to do or to tell the user.
@@ -39,22 +51,30 @@ enum Step {
     },
     EnableExtension,
     DaemonMissing,
+    SessionMissing,
+    /// Tell how the compositor starts the daemon at login.
+    TellAutostart,
     ExtensionMissing,
 }
 
 /// The steps for `system`, in order.
 fn plan(system: System) -> Vec<Step> {
     let mut steps = Vec::new();
-    if system.daemon_installed {
-        if !system.member {
-            steps.push(Step::JoinGroup);
-        }
-        steps.push(Step::EnableDaemon {
-            now: system.member_now,
-        });
-    } else {
+    match system.daemon {
+        Daemon::Installed => {
+            if !system.member {
+                steps.push(Step::JoinGroup);
+            }
+            steps.push(Step::EnableDaemon {
+                now: system.member_now,
+            });
+            if !system.starts_services {
+                steps.push(Step::TellAutostart);
+            }
+        },
         // Without the daemon, nothing needs the group.
-        steps.push(Step::DaemonMissing);
+        Daemon::Missing => steps.push(Step::DaemonMissing),
+        Daemon::Unreachable => return vec![Step::SessionMissing],
     }
     if system.gnome {
         steps.push(if system.extension_installed {
@@ -88,6 +108,25 @@ fn with_extension(enabled: &[String], disabled: &[String]) -> Option<(Vec<String
     Some((enabled, disabled.iter().filter(|u| !is_ours(u)).cloned().collect()))
 }
 
+/// Whether the `Groups:` line of a `/proc/PID/status` has group `gid`.
+fn runs_with_group(status: &str, gid: &str) -> bool {
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("Groups:"))
+        .is_some_and(|groups| groups.split_whitespace().any(|g| g == gid))
+}
+
+/// Whether what the user's systemd starts has the group. That is not what a
+/// shell says: after `newgrp`, only the shell has it, and a systemd that
+/// outlives the login (linger) keeps the groups it started with.
+fn services_have_group(uid: &str) -> Option<bool> {
+    let service = format!("user@{uid}.service");
+    let pid = output("systemctl", &["show", "-p", "MainPID", "--value", &service]);
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    let entry = output("getent", &["group", GROUP]);
+    Some(runs_with_group(&status, entry.split(':').nth(2)?))
+}
+
 /// Output of `program`, empty if it fails.
 fn output(program: &str, args: &[&str]) -> String {
     Command::new(program)
@@ -113,17 +152,34 @@ fn systemctl(args: &[&str]) -> Result<(), String> {
     check(&format!("systemctl --user {}", args.join(" ")), status)
 }
 
+/// Whether `systemctl --user` with `args` succeeds, without its output.
+fn systemctl_succeeds(args: &[&str]) -> bool {
+    Command::new("systemctl")
+        .arg("--user")
+        .args(args)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 fn look(user: &str) -> System {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     System {
         member: has_group(&output("id", &["-nG", user])),
-        member_now: has_group(&output("id", &["-nG"])),
-        daemon_installed: Command::new("systemctl")
-            .args(["--user", "cat", SERVICE])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success()),
-        gnome: is_gnome(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()),
+        member_now: services_have_group(&output("id", &["-u"]))
+            .unwrap_or_else(|| has_group(&output("id", &["-nG"]))),
+        daemon: if systemctl_succeeds(&["cat", SERVICE]) {
+            Daemon::Installed
+        } else if systemctl_succeeds(&["show-environment"]) {
+            Daemon::Missing
+        } else {
+            Daemon::Unreachable
+        },
+        // Unknown from ssh, where the desktop may just not run.
+        starts_services: desktop.is_empty()
+            || systemctl_succeeds(&["is-active", "graphical-session.target"]),
+        gnome: is_gnome(&desktop),
         extension_installed: std::iter::once(glib::user_data_dir())
             .chain(glib::system_data_dirs())
             .any(|dir| dir.join("gnome-shell/extensions").join(EXTENSION).is_dir()),
@@ -191,6 +247,15 @@ fn apply(step: Step, user: &str) -> Result<bool, String> {
         Step::DaemonMissing => Err("the uti-daemon package is not installed: \
              install it and run `uti --setup` again"
             .to_owned()),
+        Step::SessionMissing => Err("systemd does not answer for your user: \
+             run `uti --setup` in a terminal on your desktop"
+            .to_owned()),
+        Step::TellAutostart => {
+            println!("Your desktop does not start services at login. Add this command to what it");
+            println!("  starts (`exec` for Sway, `exec-once =` for Hyprland), or double Ctrl does nothing:");
+            println!("  systemctl --user start {SERVICE}");
+            Ok(false)
+        },
         Step::ExtensionMissing => {
             println!(
                 "uti for GNOME is not installed: the popup opens at the center of the screen."
@@ -227,7 +292,12 @@ pub fn run() -> ExitCode {
         return ExitCode::FAILURE;
     }
     if relogin {
-        println!("Done. Log out and back in, then start uti.");
+        // systemd then outlives the logout, with the old groups.
+        if std::path::Path::new("/var/lib/systemd/linger").join(&user).exists() {
+            println!("Done. Restart the computer, then start uti.");
+        } else {
+            println!("Done. Log out and back in, then start uti.");
+        }
     } else {
         println!("Done. Start uti and press Ctrl twice.");
     }
@@ -241,7 +311,8 @@ mod tests {
     const READY: System = System {
         member: true,
         member_now: true,
-        daemon_installed: true,
+        daemon: Daemon::Installed,
+        starts_services: true,
         gnome: false,
         extension_installed: false,
     };
@@ -278,10 +349,37 @@ mod tests {
     fn no_group_without_the_daemon() {
         let system = System {
             member: false,
-            daemon_installed: false,
+            daemon: Daemon::Missing,
             ..READY
         };
         assert_eq!(plan(system), [Step::DaemonMissing]);
+    }
+
+    #[test]
+    fn a_shell_without_a_session_is_told_so() {
+        let system = System {
+            daemon: Daemon::Unreachable,
+            gnome: true,
+            ..READY
+        };
+        assert_eq!(plan(system), [Step::SessionMissing]);
+    }
+
+    #[test]
+    fn a_desktop_that_starts_no_services_is_told_how() {
+        let system = System {
+            starts_services: false,
+            ..READY
+        };
+        assert_eq!(plan(system), [Step::EnableDaemon { now: true }, Step::TellAutostart]);
+    }
+
+    #[test]
+    fn the_groups_of_a_process_match_whole() {
+        let status = "Name:\tsystemd\nUid:\t104\nGroups:\t10 1040 1500 \n";
+        assert!(runs_with_group(status, "1040"));
+        assert!(!runs_with_group(status, "104"));
+        assert!(!runs_with_group("Name:\tsystemd\n", "104"));
     }
 
     #[test]

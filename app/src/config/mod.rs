@@ -161,6 +161,10 @@ pub struct AppConfig {
     /// for PCs whose security software blocks keyboard hooks (read at start)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hotkey: Option<String>,
+
+    /// The file as last read or written; `None` when it did not exist.
+    #[serde(skip)]
+    on_disk: Option<String>,
 }
 
 fn default_clipboard_limit() -> usize {
@@ -175,6 +179,7 @@ impl Default for AppConfig {
             language: default_language(),
             mouse: MouseConfig::default(),
             hotkey: None,
+            on_disk: None,
         }
     }
 }
@@ -223,31 +228,62 @@ impl AppConfig {
     /// If the file doesn't exist or can't be read, returns default config.
     pub fn load() -> Self {
         let path = Self::get_config_path();
-
-        match crate::sys::fs::read_to_string(&path) {
-            Ok(contents) => match serde_json::from_str::<Self>(&contents) {
-                Ok(mut config) => {
-                    println!("Loaded config from: {:?}", path);
-                    config.validate();
-                    config
-                },
-                Err(e) => {
-                    eprintln!("Failed to parse config file: {}", e);
-                    crate::sys::fs::keep_broken(&path);
-                    Self::default()
-                },
+        let on_disk = crate::sys::fs::read_or_keep(&path);
+        let mut config = match on_disk.as_deref().map(serde_json::from_str::<Self>) {
+            Some(Ok(mut config)) => {
+                println!("Loaded config from: {:?}", path);
+                config.validate();
+                config
             },
-            Err(_) => {
-                println!("Config file not found, using defaults");
+            Some(Err(e)) => {
+                eprintln!("Failed to parse config file: {}", e);
+                crate::sys::fs::keep_broken(&path);
                 Self::default()
             },
+            None => {
+                println!("Using the default config");
+                Self::default()
+            },
+        };
+        config.on_disk = on_disk;
+        config
+    }
+
+    /// Reads the file again if it changed since it was read or written (by
+    /// hand); `true` when these are other settings now. One that is invalid is
+    /// kept beside the next one saved.
+    pub fn reload_if_changed(&mut self) -> bool {
+        let path = Self::get_config_path();
+        self.reload_from(&path)
+    }
+
+    fn reload_from(&mut self, path: &std::path::Path) -> bool {
+        // One that cannot be read is kept each time: a save may follow.
+        let now = crate::sys::fs::read_or_keep(path);
+        if now == self.on_disk {
+            return false;
+        }
+        let read = now.as_deref().map(serde_json::from_str::<Self>);
+        self.on_disk = now.clone();
+        match read {
+            Some(Ok(mut config)) => {
+                config.validate();
+                config.on_disk = now;
+                *self = config;
+                true
+            },
+            Some(Err(_)) => {
+                crate::sys::fs::keep_broken(path);
+                false
+            },
+            None => false,
         }
     }
 
     /// Save configuration to file
     ///
     /// Creates the config directory if it doesn't exist.
-    pub fn save(&self) -> Result<(), String> {
+    pub fn save(&mut self) -> Result<(), String> {
         let path = Self::get_config_path();
 
         // Ensure directory exists
@@ -264,6 +300,7 @@ impl AppConfig {
             .map_err(|e| format!("Failed to write config file: {}", e))?;
 
         println!("Config saved to: {:?}", path);
+        self.on_disk = Some(contents);
         Ok(())
     }
 }
@@ -271,6 +308,22 @@ impl AppConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_became_unreadable_is_kept_and_changes_no_setting() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("config.json");
+        let mut config = AppConfig {
+            clipboard_history_limit: 7,
+            ..Default::default()
+        };
+        for broken in [&b"{ oops"[..], b"{\0}\0\xff"] {
+            std::fs::write(&path, broken).unwrap();
+            assert!(!config.reload_from(&path));
+            assert_eq!(config.clipboard_history_limit, 7);
+            assert_eq!(std::fs::read(dir.path().join("config.json.broken")).unwrap(), broken);
+        }
+    }
 
     #[test]
     fn each_size_theme_keeps_its_own_window_size() {

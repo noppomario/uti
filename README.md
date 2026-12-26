@@ -25,13 +25,13 @@
 ## ✨ Features
 
 - 🎹 **Double Ctrl Toggle**: Press Ctrl twice quickly (within 300ms) to show/hide the window
-- 📋 **Clipboard History**: Stores clipboard items for quick access
+- 📋 **Clipboard History**: Stores copied texts for quick access
 - ⭐ **Snippets**: Keep frequently used text; add from clipboard history, manage in Settings
 - 🚀 **App Launcher**: Cascading menu of installed apps by category, power actions, folders, files, links and your own commands, with recent files for each app
 - 🔍 **Search**: Filter clipboard history or search system applications in real-time
 - 📌 **Window Pinning**: Pin button keeps the window always-on-top with auto-hide disabled
-- 🖥️ **Panel Menu**: Show/Hide, Settings and more from the GNOME panel (uti for GNOME) or the tray (KDE Plasma)
-- 📍 **Cursor Positioning**: Window appears at cursor location on GNOME and KDE Plasma
+- 🖥️ **Panel Menu**: Show/Hide, Settings and more from the GNOME panel (uti for GNOME) or the tray (KDE Plasma, Hyprland, Windows)
+- 📍 **Cursor Positioning**: Window appears at cursor location on GNOME, KDE Plasma, Hyprland and Windows
 - 🎨 **Native Look**: GTK4 / libadwaita; follows the system light/dark style and accent color
 - 🔄 **Auto-start**: Optional auto-start on login (Settings)
 
@@ -126,7 +126,7 @@ winget install noppomario.uti
 winget upgrade noppomario.uti  # later; quit uti first
 ```
 
-Then run `uti` in a new terminal, turn on Settings > Start at login and press **Ctrl twice**.
+Then run `uti` in a new terminal, turn on Settings > Launch at Login and press **Ctrl twice**.
 
 **Portable zip**: download `uti-<version>-windows-x64-portable.zip` from the
 [latest release](https://github.com/noppomario/uti/releases/latest), extract it anywhere and run
@@ -170,7 +170,12 @@ session with Plasma 6.5 or later, uti shows the popup as a layer-shell overlay a
 puts a tray icon with Show, Settings and Quit in the system tray (left click toggles).
 Hyprland (Omarchy) gets the same, with the pointer position from Hyprland's IPC. Sway and
 COSMIC open the popup at the center of the screen; a pick, a click elsewhere
-or double Ctrl hides it.
+or double Ctrl hides it. Power actions ask first on KDE Plasma, and run at once on the others.
+
+The service that detects double Ctrl starts with the session's `graphical-session.target`. Plain
+Sway and Hyprland setups may not start that; `uti --setup` tells so. Then have the compositor start
+the service: `exec systemctl --user start uti-daemon.service` (Sway) or
+`exec-once = systemctl --user start uti-daemon.service` (Hyprland).
 
 ### Hyprland and Omarchy
 
@@ -191,7 +196,7 @@ o.rebind("SUPER + CTRL + V", "Clipboard (uti)", "uti --toggle")
 ```
 
 On Omarchy the popup also follows the theme's accent color (Omarchy sets light / dark), the
-tray icon sits in the bar's tray, and Settings > Start at login works through the session's
+tray icon sits in the bar's tray, and Settings > Launch at Login works through the session's
 XDG autostart.
 
 ## 🪟 Windows
@@ -230,7 +235,8 @@ XDG autostart.
 
 1. Press **Ctrl twice quickly** to toggle window visibility; it opens on the Clipboard tab. Optional mouse triggers (Settings > Mouse) open the Launcher tab. `uti --toggle` toggles it from a key binding or script
 2. Use **←/→** to switch between Clipboard, Snippets, and Launcher tabs
-3. Use **↑/↓** to navigate items, **Enter** to select
+3. Use **↑/↓** to navigate items, **Enter** to select: a clipboard entry or snippet is copied and
+   the popup hides, then **Ctrl+V** pastes it
 4. Press **1-9** to quickly select an item by its number
 5. Press **Ctrl+F** to focus the search bar
 6. **Type to search**: Filter items or search system applications
@@ -243,7 +249,8 @@ XDG autostart.
    - Edit and the add entries open an editor beside the popup: **Enter** saves (**Ctrl+Enter**
      in a snippet's text), **Escape** cancels
 9. In **Launcher tab**, hover a row with **›** or press **→** to open its folder or recent files
-10. Click **📌** (pin button) to keep window always-on-top and disable auto-hide
+10. Click **📌** (pin button) to keep window always-on-top and disable auto-hide; double Ctrl does
+    not hide it either
     - While pinned, drag rows to reorder snippets and organize the Launcher: drop on the
       middle of a folder to move into it, or rest on it to open it. Rows inside generated
       menus (apps, power actions) are copied. Files, folders and links dragged from other
@@ -300,12 +307,15 @@ Configuration file: `~/.config/uti/config.json`
 | `theme.windowSizes` | object | none | Window `[width, height]` by `theme.size`, saved when the pinned window is resized |
 | `theme.scrollbar` | string | `overlay` | List scrollbar: `overlay` (shown while scrolling), `always`, `hidden` (still scrolls) |
 | `clipboardHistoryLimit` | number | `50` | Max clipboard items to store |
-| `language` | string | `en` | Settings window language: `en` (English), `ja` (日本語) |
-| `mouse.desktopDoubleClick` | boolean | `false` | Show the window on a left double click on the desktop background (needs uti for GNOME, or KWin on KDE Plasma; touchpad taps are not detected) |
+| `language` | string | `en` | Language of the app: `en` (English), `ja` (日本語) |
+| `mouse.desktopDoubleClick` | boolean | `false` | Show the window on a left double click on the desktop background (GNOME with uti for GNOME, KDE Plasma, Hyprland, Windows; touchpad taps are not detected on Linux) |
 | `mouse.leftRightClick` | boolean | `false` | Show the window on a right click while holding left, anywhere. Mice with real buttons only; uti-daemon grabs them and re-emits their events, and the desktop's left long-press menu is disabled |
 | `hotkey` | string | none | Windows only: a shortcut such as `Ctrl+Shift+V` that replaces double Ctrl (read at start) |
 
 Colors follow the system style (on Omarchy, the theme's accent); `theme.color` and `theme.accentColor` are ignored.
+
+A `config.json` or `snippets.json` that cannot be read is kept beside as `.broken` when uti writes a
+new one.
 
 ### Snippets Data
 
@@ -409,7 +419,10 @@ To leave the input group too:
 sudo gpasswd -d $USER input
 ```
 
-On Windows, turn off Settings > Start at login, quit uti, then run
+Your settings and history stay in `~/.config/uti` and `~/.local/share/uti`, and
+`~/.config/autostart/uti.desktop` if uti started at login. Delete them to leave nothing.
+
+On Windows, turn off Settings > Launch at Login, quit uti, then run
 `winget uninstall noppomario.uti` or `scoop uninstall uti`, or delete the `uti` folder.
 `%APPDATA%\uti` has the settings, if the zip was not the portable one.
 
@@ -417,6 +430,8 @@ On Windows, turn off Settings > Start at login, quit uti, then run
 
 - **Window position (no layer shell)**: Without uti for GNOME (GNOME) or the layer shell (KDE Plasma, Sway, Hyprland, COSMIC), the window appears at screen center and in the task list.
 - **Window position (Sway, COSMIC)**: The popup opens at the center of the screen; only KWin and Hyprland tell uti where the pointer is.
+- **Clipboard history on GNOME without uti for GNOME**: Only the text that is on the clipboard when the popup opens is recorded.
+- **Item palette (Sway)**: Opened from Settings, it takes keys only after Settings is closed and it is clicked; the mouse works at once.
 - **Recent files support**: Only apps that write to `recently-used.xbel` (GTK/GNOME apps) and VSCode are supported. KDE apps and most Electron apps are not supported.
 
 ## 🏗️ Architecture

@@ -50,8 +50,9 @@ thread_local! {
     static GENERATION: Cell<u64> = const { Cell::new(0) };
 }
 
-/// The Start menu's apps, sorted by name.
-pub fn load() -> Vec<gio::AppInfo> {
+/// The Start menu's apps, sorted by name. `icons_loaded` runs once their
+/// icons are there, unless they are loaded again before.
+pub fn load(icons_loaded: impl FnOnce() + 'static) -> Vec<gio::AppInfo> {
     let items = match apps_folder() {
         Ok(items) => items,
         Err(e) => {
@@ -81,16 +82,22 @@ pub fn load() -> Vec<gio::AppInfo> {
         }
     });
     apps.sort_by_key(|a| a.name().to_lowercase());
-    load_icons(ids);
+    load_icons(ids, icons_loaded);
     apps
 }
 
 /// Fetches the icons of `ids` (command line, parsing name) off the GTK
-/// thread and stores each as it arrives.
-fn load_icons(ids: Vec<(String, String)>) {
+/// thread and stores each as it arrives, then calls `done`.
+fn load_icons(ids: Vec<(String, String)>, done: impl FnOnce() + 'static) {
     let generation = GENERATION.get() + 1;
     GENERATION.set(generation);
     let context = glib::MainContext::default();
+    let (tx, rx) = async_channel::bounded::<()>(1);
+    glib::spawn_future_local(async move {
+        if rx.recv().await.is_ok() && GENERATION.get() == generation {
+            done();
+        }
+    });
     std::thread::spawn(move || {
         // SAFETY: COM for this thread; items are created and used here only.
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
@@ -110,6 +117,10 @@ fn load_icons(ids: Vec<(String, String)>) {
                 });
             });
         }
+        // After the icons: the main context runs these in order.
+        context.invoke(move || {
+            let _ = tx.try_send(());
+        });
     });
 }
 

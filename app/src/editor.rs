@@ -48,9 +48,19 @@ pub struct EditorUi {
     pub save: gtk::Button,
     /// The file chooser button of a path.
     pub browse: Option<gtk::Button>,
+    /// The line with the keys, or why it is still open.
+    hint: gtk::Label,
 }
 
 impl EditorUi {
+    /// Says that the text could not be saved; the editor keeps it.
+    pub fn show_not_saved(&self) {
+        self.hint.set_text(t("launcher.editor.notSaved"));
+        self.hint.set_css_classes(&["error", "caption"]);
+        self.hint.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        self.hint.set_wrap(true);
+    }
+
     /// Shows the editor left of `parent` (like the palette), focusing the
     /// first field.
     pub fn show(&self, height: i32) {
@@ -629,5 +639,6 @@ fn panel(
         fields,
         save: save_button,
         browse: None,
+        hint,
     }
 }
