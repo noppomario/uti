@@ -96,11 +96,12 @@ fn apps_power() {
         let before = uti.log().matches("msg=AppsChanged").count();
         std::fs::remove_file(format!("{}/applications/uti-e2e-new.desktop", uti.data))
             .expect("removed");
-        uti.check("the app is gone", || uti.log().matches("msg=AppsChanged").count() > before);
-        uti.check("the level stays beside its row", || {
-            let (row, first) = (uti.entry(0, "Power"), uti.row(1, 0));
-            uti.state().levels.len() == 2 && (first[1] - row[1]).abs() <= 1.0
-        });
+        uti.check("the app is removed", || uti.log().matches("msg=AppsChanged").count() > before);
+        click(1, "Restart");
+        uti.check("a click on the open level still counts", || !uti.visible());
+        uti.show_launcher(POINTER);
+        input.type_text("just inst");
+        uti.expect("and then it is gone from the rows", [""; 0], || uti.texts(0));
     }
 
     // Windows' own calls have no names worth checking.
