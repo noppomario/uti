@@ -29,10 +29,11 @@ Every finding ends in one of four ways, so that a review comes to an end:
 - **Fixed**, if it is real. The default, also for a small one.
 - **Wrong**: the code or a run shows that it cannot happen.
 - **Left**: real, but clearly rare, and handling it would make the code complicated. Both have to be
-  true. Lost data, a leak or a crash is left only if the user agrees. If a later review would find it
-  again, it gets a line below.
-- **Moved**: real, but `main` already had it, or it cannot be fixed here yet, such as a bug of GTK. It
-  gets a pull request of its own or an issue.
+  true. If a later review would find it again, it gets a line below.
+- **Moved**: real, but `main` already had it and the change does not touch it, or it cannot be fixed
+  here yet, such as a bug of GTK. It gets a pull request of its own or an issue.
+
+If the change itself brings lost data, a leak or a crash, only the user can agree to leave or move it.
 
 A security problem that a released uti has is not described in public before its fix is released: not in
 a pull request, a commit, an issue or this file. Tell the user, who decides how it is fixed.
