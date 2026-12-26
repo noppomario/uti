@@ -33,7 +33,7 @@ Every finding ends in one of four ways, so that a review comes to an end:
 - **Moved**: real, but `main` already had it and the change does not touch it, or it cannot be fixed
   here yet, such as a bug of GTK. It gets a pull request of its own or an issue.
 
-If the change itself brings lost data, a leak or a crash, only the user can agree to leave or move it.
+Lost data, a leak or a crash is left, or moved to an issue, only if the user agrees.
 
 A security problem that a released uti has is not described in public before its fix is released: not in
 a pull request, a commit, an issue or this file. Tell the user, who decides how it is fixed.
