@@ -166,7 +166,7 @@ impl std::fmt::Display for EditError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::launcher::NodeKind;
+    use crate::launcher::{CommandItem, NodeKind, edit};
     use tempfile::TempDir;
 
     fn file(dir: &TempDir, contents: Option<&str>) -> PathBuf {
@@ -207,6 +207,36 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"{\"items\": [\xe9]}");
         f.reset(&path).unwrap();
         assert!(f.editable() && saved(&path)["items"].is_array());
+    }
+
+    #[test]
+    fn keys_this_version_does_not_know_stay_with_their_item() {
+        let dir = TempDir::new().unwrap();
+        let items = r#"{"items": [
+            {"id": "f", "type": "folder", "name": "Dev", "color": "red", "children": [
+                {"id": "c", "type": "command", "name": "Ls", "command": "ls", "icon": null,
+                 "note": {"by": "hand"}}]}]}"#;
+        let path = file(&dir, Some(items));
+        let mut f = LauncherFile::load(&path);
+        let named = |name: &str, icon: Option<&str>| {
+            NodeKind::Command(CommandItem {
+                name: name.into(),
+                command: "ls".into(),
+                args: Vec::new(),
+                history_source: None,
+                icon: icon.map(String::from),
+            })
+        };
+        assert!(f.edit(&path, |n| edit::update(n, "c", named("List", Some("x")))).unwrap());
+        let folder = saved(&path)["items"][0].clone();
+        assert_eq!(folder["color"], "red");
+        let item = &folder["children"][0];
+        assert_eq!((&item["name"], &item["icon"]), (&"List".into(), &"x".into()));
+        assert_eq!(item["note"]["by"], "hand");
+        assert!(f.edit(&path, |n| edit::update(n, "c", named("List", None))).unwrap());
+        let item = saved(&path)["items"][0]["children"][0].clone();
+        assert_eq!((item.get("icon"), &item["note"]["by"]), (None, &"hand".into()));
+        assert!(!LauncherFile::load(&path).nodes.is_empty(), "no key twice");
     }
 
     #[test]

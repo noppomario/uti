@@ -44,7 +44,7 @@ do, the same arguments); set `icon` to an icon name or an absolute file path to 
 
 Items can also be edited from the launcher itself (right-click, Menu key or F2); uti then
 rewrites the file with an `id` on every item. Items it cannot read (an unknown `type`, invalid
-fields) are not shown but kept as written.
+fields) are not shown but kept as written, and so are keys it does not know.
 
 `category` is a freedesktop main category (`AudioVideo`, `Development`, `Education`, `Game`,
 `Graphics`, `Network`, `Office`, `Science`, `Settings`, `System`, `Utility`) or `Other`. Without
