@@ -31,7 +31,7 @@ const STORES: &[(&str, Store)] = &[
 
 fn fetch(url: &str) -> Option<Vec<u8>> {
     // -f: a retry writes the page after that of the error.
-    let args = ["-sfL", "--retry", "3", "--max-time", "30", "-w", "%{stderr}%{http_code}", url];
+    let args = ["-sfL", "--retry", "5", "--max-time", "30", "-w", "%{stderr}%{http_code}", url];
     let answer = Command::new("curl").args(args).output().expect("curl");
     match String::from_utf8_lossy(&answer.stderr).as_ref() {
         "200" => Some(answer.stdout),
