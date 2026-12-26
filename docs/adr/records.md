@@ -3172,8 +3172,9 @@ Others have the same problem:
 
 ### Decision
 
-- A merge needs a green gate and a decision on every finding: fixed, wrong, or
-  left because it is rare and its fix would be complicated.
+- A merge needs a green gate and a decision on every finding: fixed, wrong,
+  left because it is rare and its fix would be complicated, or moved to a pull
+  request or issue of its own.
 - A second review sees only the fixes. After three, the approach changes.
 - A fix covers the kind of problem in all of uti, and adds a check for it. That
   is how findings make the gate better.

@@ -15,11 +15,12 @@ description: Review and merge a pull request of uti. Use before every merge into
 3. Does the change add a dependency (`Cargo.toml`, `mise.toml`, an action, a package or download in CI or
    in a container, a new language)? Without the user's yes to that very one, stop and ask.
 
-4. Decide each finding as in "What gets fixed" of `REVIEW.md`: fixed, wrong or left, with the reason.
+4. Decide each finding as in "What gets fixed" of `REVIEW.md`: fixed, wrong, left or moved, with
+   the reason.
    Check it in the code or in a run first; a finding is a claim. To fix one:
 
    - Search all of uti for the same kind of problem, and fix that too. What `main` already had and the
-     change does not touch goes into a pull request of its own, and does not hold up this one.
+     change does not touch is moved, and does not hold up this one.
    - Add what would have caught the kind, not only this case: a test, a scenario or a lint that is
      already here. Nothing can? Add a line to `REVIEW.md`.
 
@@ -28,7 +29,8 @@ description: Review and merge a pull request of uti. Use before every merge into
    split the change, and tell the user.
 
 5. Make the title and text of the PR true for what it now does. Add a section `Review`: how many
-   reviews and findings, what was fixed, and each finding that was wrong or left, with the reason.
+   reviews and findings, what was fixed, and each finding that was wrong, left or moved, with the reason (not
+   security problems of a released uti, see `REVIEW.md`).
    A PR with an undecided finding is not merged.
 
 6. Wait for `Merge gate` on the last commit. Red: find the cause, never skip or loosen a check.

@@ -10,7 +10,8 @@ holds up a merge.
 
 1. Pick the parts: folders that one review can read whole, such as `core/`, `daemon/`,
    `gnome-extension/`, `app/src/state/`, `app/src/desktop/windows/`, or `install.sh` with `packaging/`.
-   The weekly upkeep takes two, those whose last review is the oldest by its notes; the user may ask for all.
+   The weekly upkeep takes two, those reviewed longest ago; the user may ask for all. `review-main.md`
+   in the memory of the user's project has the date and commit of the last review of each part.
 
 2. On an up-to-date `main`, run `/code-review medium --include-pre-existing PATH` for each part.
    Without the flag it leaves out the very bugs that this is for.
@@ -22,7 +23,10 @@ holds up a merge.
    everywhere, and a test that catches it. One pull request per kind.
 
 5. What is not fixed now becomes an issue with the label `bug`, in English: what a user sees, how to get
-   there, and the line of code. Not for a security problem: tell the user only, issues are public.
+   there, and the line of code. Not for a security problem, as `REVIEW.md` says.
+
+6. Write the date and commit of each part into `review-main.md`. Without access to the memory, give them
+   to the user.
 
 Another review of the same part finds other things, so do not repeat it until nothing is found. Tell the
 user which parts were reviewed, how many findings were real, wrong and left, and what is still open.
