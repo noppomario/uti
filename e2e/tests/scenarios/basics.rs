@@ -69,6 +69,7 @@ fn basics() {
 
     uti.feature("hide");
     uti.check("shown", open);
+    uti.check("it has the pointer inside its corners, and only there", || uti.is_there());
     input.glide(OUTSIDE);
     uti.stays("the pointer can leave it", || uti.visible());
     input.click();

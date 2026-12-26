@@ -79,6 +79,7 @@ fn dnd() {
     uti.click(uti.entry(0, "Dev"));
     let saved = items();
     uti.drag(at(0, "Dev", 0.5), at(1, "Tools", 0.5), || {
+        uti.check("it is dragged", || uti.state().drag);
         uti.stays("no spot inside Dev itself", || !uti.over(|_| true) && levels() == 2);
     });
     uti.expect("launcher.json is unchanged", saved, items);

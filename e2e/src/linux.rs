@@ -147,11 +147,14 @@ pub fn stranger_can(desktop: Desktop) -> Vec<&'static str> {
         calls.push((DAEMON, "SetMouseGrab"));
     }
     if desktop == Desktop::Gnome {
-        calls.push(("io.github.noppomario.uti.Shell", "SetAbove"));
+        let methods =
+            ["SetAbove", "PositionAtPointer", "SetBlockBackgroundPress", "PointerOnDesktop"];
+        calls.extend(methods.map(|method| ("io.github.noppomario.uti.Shell", method)));
     }
     calls.retain(|(name, method)| {
         let path = format!("/{}", name.replace('.', "/"));
-        match call(name, &path, &format!("{name}1"), method, Some((false,).to_variant())) {
+        let args = (*method != "PointerOnDesktop").then(|| (false,).to_variant());
+        match call(name, &path, &format!("{name}1"), method, args) {
             Ok(_) => true,
             Err(e) if e.message().contains("AccessDenied") => false,
             Err(e) => panic!("{method}: {e}"),

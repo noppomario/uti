@@ -143,13 +143,19 @@ fn palette() {
 
     uti.feature("from-settings");
     uti.hide();
+    uti.open_settings();
     uti.check("Settings opens the popup with the palette", || {
-        uti.open(POINTER, || uti.action("debug-key", "palette")) && open()
+        uti.open(POINTER, || assert!(uti.set("Add Items", ""), "the row")) && open()
     });
     uti.check("on the Launcher, pinned", || {
         uti.state().tab == "launcher" && uti.state().pinned
     });
     uti.expect("on the last category", Some(3), category);
+    if uti.desktop == Desktop::Sway {
+        // Sway keeps the keyboard with Settings while it is open (README.md).
+        uti.close_settings();
+        uti.click(palette().tabs[3]);
+    }
     [Key::Left, Key::Left, Key::Left, Key::Enter]
         .into_iter()
         .for_each(|key| input.key(key));

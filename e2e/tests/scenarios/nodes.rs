@@ -70,12 +70,13 @@ fn nodes() {
     show();
     uti.click(uti.entry(0, "Recent Files"));
     let recent = || uti.texts(1).iter().any(|t| t == "draft.txt");
+    let open = || uti.state().levels.len() == 2;
     uti.check("Recent Files lists the history", recent);
     uti.check("a recent file can be removed", || {
         uti.menu(uti.entry(1, "draft.txt")).iter().any(|a| a == "remove-recent")
     });
     uti.pick("remove-recent");
-    uti.check("and is gone then", || !recent());
+    uti.check("and is gone then", || open() && !recent());
 
     uti.feature("listed-file");
     let menu = || {

@@ -138,11 +138,12 @@ impl DragSource {
         let begun = || self.log().matches("drag-begin").count();
         let before = begun();
         uti.begin_drag(self.row(row));
-        wait_for(|| {
+        let begins = wait_for(|| {
             // Some desktops begin it only with the next motion.
             uti.input.nudge();
             begun() > before
         });
+        assert!(begins, "the drag begins");
         uti.input.glide(to);
         during();
         let ends = || self.log().matches("drag-end").count();

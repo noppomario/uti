@@ -89,6 +89,7 @@ fn settings() {
         uti.settle();
         uti.click(uti.state().snippets.rows[2]);
         uti.check("a click picks", || !uti.visible());
+        uti.expect("the row under the pointer", "Gamma", || uti.copied(POINTER));
     }
 
     uti.feature("scrollbar");
@@ -147,6 +148,17 @@ fn settings() {
     uti.expect("from the panel", 2, updates);
 
     uti.feature("reload");
+    // By hand, and not told uti yet: a change in Settings keeps it.
+    let mut by_hand = uti.config("config.json");
+    by_hand["clipboardHistoryLimit"] = json!(70);
+    uti.write_config("config.json", &by_hand.to_string());
+    uti.check("a setting is changed", || uti.set("Scrollbar", "Always"));
+    uti.expect("saved with what was written by hand", (json!("always"), json!(70)), || {
+        (
+            theme()["scrollbar"].clone(),
+            uti.config("config.json")["clipboardHistoryLimit"].clone(),
+        )
+    });
     let mut changed = uti.config("config.json");
     changed["theme"]["size"] = json!("wide");
     uti.write_config("config.json", &changed.to_string());
@@ -210,6 +222,9 @@ fn settings() {
             || read(&format!("{name}.broken")),
         );
     }
+    uti.expect("the broken history, too", "{ \"broken history", || {
+        fs::read_to_string(uti.history_path() + ".broken").unwrap_or_default()
+    });
     uti.expect("launcher.json is left alone", "{ \"broken launcher.json", || {
         read("launcher.json")
     });

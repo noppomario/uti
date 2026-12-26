@@ -359,6 +359,45 @@ impl Uti {
         self.origin.set(origin.unwrap_or_else(|| self.expected_origin(pointer)));
     }
 
+    /// Whether the popup is really there, by where it has the pointer: just
+    /// inside its corners and not outside. For desktops that do not tell.
+    pub fn is_there(&self) -> bool {
+        let ([left, top], [width, height]) = (self.origin(), self.state().size);
+        let (right, bottom) = (left + width, top + height);
+        let on_screen =
+            |[x, y]: Point| x > 0.0 && y > 0.0 && x < 2.0 * self.monitor[0] && y < self.monitor[1];
+        // Past its shadow and the edges to resize it.
+        let (inside, outside) = (12.0, 40.0);
+        [
+            ([left + inside, top + inside], true),
+            ([right - inside, bottom - inside], true),
+            ([left - outside, top + inside], false),
+            ([right + outside, bottom - inside], false),
+            ([left + inside, top - outside], false),
+            ([right - inside, bottom + outside], false),
+        ]
+        .into_iter()
+        .filter(|(at, _)| on_screen(*at))
+        .all(|(at, hovered)| {
+            self.input.glide(at);
+            wait_for(|| self.state().hovered == hovered)
+        })
+    }
+
+    /// What a paste gives now: into the search entry of the popup, which is
+    /// opened at `pointer` for it.
+    pub fn copied(&self, pointer: Point) -> String {
+        self.show(pointer);
+        self.input.ctrl('f');
+        wait_for(|| self.state().focus == "Search" && self.state().search_shown);
+        self.settle();
+        self.input.ctrl('v');
+        wait_for(|| !self.state().query.is_empty());
+        let text = self.state().query;
+        self.hide();
+        text
+    }
+
     /// Top-left of the popup, as it was opened.
     pub fn origin(&self) -> Point {
         self.origin.get()
@@ -627,6 +666,12 @@ impl Uti {
         self.action("quit", "");
         assert!(wait_for(|| ![old.as_str(), ""].contains(&pid().as_str())), "uti ends");
         assert!(self.answers(), "uti starts again");
+    }
+
+    /// Whether uti ended as it should: not with an error, not by a crash.
+    pub fn ended_well(&self) -> bool {
+        wait_for(|| !read(self.work.join("uti.status")).is_empty())
+            && read(self.work.join("uti.status")).trim() == "0"
     }
 
     /// Whether uti runs.

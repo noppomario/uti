@@ -54,6 +54,9 @@ fn clipboard() {
     }
     show();
     uti.expect("newest first", ["four", "three", "two", "one"], rows);
+    uti.expect("and that is what the rows show", ["four", "three", "two", "one"], || {
+        uti.state().clipboard.shown
+    });
     uti.expect("the newest is selected", Some(0), || uti.state().clipboard.selected);
     uti.hide();
 
@@ -119,6 +122,18 @@ fn clipboard() {
     uti.screenshot("clipboard-search");
     input.key(Key::Enter);
     pastes("the hit", "Banana split");
+    show();
+    input.type_text("cherr");
+    input.key(Key::Enter);
+    pastes("the hit, with Enter typed at once", "cherry");
+    show();
+    input.type_text("e");
+    uti.check("several hits", || rows().len() > 1);
+    input.key(Key::Down);
+    input.key(Key::Escape);
+    uti.check("Escape in the list clears the search, too", || {
+        uti.visible() && uti.state().query.is_empty()
+    });
     show();
     uti.check("shown again, everything is listed", || {
         uti.state().query.is_empty() && rows().len() > 1

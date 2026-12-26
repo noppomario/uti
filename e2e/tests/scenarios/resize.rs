@@ -45,12 +45,20 @@ fn resize() {
     uti.check("grows both ways", || {
         near(size()[0], initial[0] + 150.0) && near(size()[1], initial[1] + 40.0)
     });
-    let larger = size();
-    uti.check("saved", || {
+    let saved_size = || {
         let sizes = saved();
         let first = sizes.as_object().and_then(|s| s.values().next().cloned());
-        first.and_then(|s| serde_json::from_value::<[f64; 2]>(s).ok()) == Some(larger)
+        first.and_then(|s| serde_json::from_value::<[f64; 2]>(s).ok())
+    };
+    uti.check("saved", || saved_size() == Some(size()));
+    drag_corner([-150.0, -40.0]);
+    uti.check("back to the size it had", || {
+        near(size()[0], initial[0]) && near(size()[1], initial[1])
     });
+    uti.check("saved as well", || saved_size() == Some(size()));
+    drag_corner([150.0, 40.0]);
+    uti.check("and larger again", || near(size()[0], initial[0] + 150.0));
+    let larger = size();
     uti.snapshot("resize-larger");
 
     uti.feature("no-maximize");
@@ -80,7 +88,7 @@ fn resize() {
     // drag's end.
     uti.feature("reset");
     uti.open_settings();
-    uti.action("debug-key", "reset-size");
+    uti.check("the button in Settings", || uti.set("Custom Size", ""));
     uti.expect("back to the default", initial, size);
     uti.expect("and forgotten", Value::Null, saved);
     uti.close_settings();
@@ -90,5 +98,20 @@ fn resize() {
     uti.check("unpinned", || !uti.state().pinned);
     drag_corner([100.0, 100.0]);
     uti.expect("not resizable", initial, size);
+
+    // Half the screen is no size for a popup.
+    uti.feature("no-maximize");
+    uti.show_launcher(POINTER);
+    uti.toggle_pin();
+    input.glide(uti.place([0.0, 0.0, 400.0, 32.0], 0.5));
+    input.button(true);
+    for x in [120.0, 40.0, 5.0, 0.0] {
+        input.glide([x, 450.0]);
+    }
+    uti_e2e::poll(uti_e2e::STAYS, || false);
+    input.button(false);
+    // As above.
+    uti_e2e::poll(uti_e2e::STAYS, || size() != initial);
+    uti.expect("nor does moving it to the edge of the screen", initial, size);
     uti.finish();
 }

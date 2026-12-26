@@ -51,6 +51,8 @@ pub struct State {
 #[derive(Debug, Default, Deserialize)]
 pub struct List {
     pub texts: Vec<String>,
+    /// What the rows show: a title, one line or a part of the text.
+    pub shown: Vec<String>,
     pub rows: Vec<Rect>,
     pub selected: Option<usize>,
     /// The row that a list of the Launcher belongs to.
