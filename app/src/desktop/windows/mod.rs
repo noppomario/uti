@@ -14,6 +14,7 @@ mod tray;
 mod window;
 
 use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -180,6 +181,8 @@ pub struct Win32 {
     /// Window that had the focus before uti was shown.
     previous: Cell<HWND>,
     above: Cell<bool>,
+    /// Counts the windows shown: only the last one takes the focus.
+    shown: Rc<Cell<u32>>,
 }
 
 impl Win32 {
@@ -222,6 +225,7 @@ impl Win32 {
             pointer: Cell::new(None),
             previous: Cell::new(std::ptr::null_mut()),
             above: Cell::new(false),
+            shown: Rc::default(),
         }
     }
 
@@ -241,6 +245,7 @@ impl Desktop for Win32 {
     }
 
     fn present(&self, window: &gtk::Window) {
+        self.shown.set(self.shown.get() + 1);
         // Realized first, so the window never shows on the taskbar.
         gtk::prelude::WidgetExt::realize(window);
         let hwnd = window::hwnd(window);
@@ -270,9 +275,12 @@ impl Desktop for Win32 {
         self.previous.set(std::ptr::null_mut());
         gtk::prelude::GtkWindowExt::present(window);
         // A new window is mapped after this returns: activate once it is.
-        let w = window.clone();
-        glib::timeout_add_local_once(std::time::Duration::from_millis(100), move || {
-            if let Some(hwnd) = window::hwnd(&w) {
+        let (w, shown) = (window.clone(), self.shown.clone());
+        shown.set(shown.get() + 1);
+        let this = shown.get();
+        glib::timeout_add_local_once(Duration::from_millis(100), move || {
+            // Its button may have opened the popup by now.
+            if let Some(hwnd) = window::hwnd(&w).filter(|_| shown.get() == this) {
                 window::activate(hwnd);
             }
         });

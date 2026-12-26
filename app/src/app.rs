@@ -356,6 +356,16 @@ fn load_apps(tx: &Sender) -> Vec<gio::AppInfo> {
     apps
 }
 
+/// Has `popover` open beside `row` of `list`; `false` before the row has a place.
+fn point_to_row(popover: &gtk::Popover, list: &gtk::ListBox, row: &gtk::ListBoxRow) -> bool {
+    let Some(b) = row.compute_bounds(list).filter(|b| b.height() > 0.0) else {
+        return false;
+    };
+    let (y, height) = (b.y() as i32, b.height() as i32);
+    popover.set_pointing_to(Some(&gdk::Rectangle::new(0, y, list.width(), height)));
+    true
+}
+
 /// Each app's command line without `%` field codes.
 fn app_argv(apps: &[gio::AppInfo]) -> Vec<Vec<String>> {
     apps.iter()
@@ -1171,13 +1181,17 @@ impl App {
         track_pointer(&list, d, &self.tx);
         drop_target(&list, DropList::Launcher(d), &self.tx, &self.ui.drop_ok);
         right_click_menu(&list, d, &self.tx);
-        if let Some(b) = row.compute_bounds(&parent) {
-            popover.set_pointing_to(Some(&gdk::Rectangle::new(
-                0,
-                b.y() as i32,
-                parent.width(),
-                b.height() as i32,
-            )));
+        if !point_to_row(&popover, &parent, &row) {
+            // A list that was just filled again has no places for its rows yet.
+            let (popover, row) = (popover.downgrade(), row.downgrade());
+            parent.add_tick_callback(move |parent, _| match (popover.upgrade(), row.upgrade()) {
+                (Some(popover), Some(row))
+                    if row.parent().is_some() && !point_to_row(&popover, parent, &row) =>
+                {
+                    glib::ControlFlow::Continue
+                },
+                _ => glib::ControlFlow::Break,
+            });
         }
         let rows = entries.iter().map(|e| self.sources().row(e)).collect();
         self.nav.tree_mut().push(depth, index, rows, enter);
