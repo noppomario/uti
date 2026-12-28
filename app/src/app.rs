@@ -366,6 +366,11 @@ fn point_to_row(popover: &gtk::Popover, list: &gtk::ListBox, row: &gtk::ListBoxR
     true
 }
 
+/// Whether the rows of `list` have their places, which new ones get with the next frame.
+fn has_places(list: &gtk::ListBox) -> bool {
+    list.row_at_index(0).is_none_or(|row| row.height() > 0)
+}
+
 /// Each app's command line without `%` field codes.
 fn app_argv(apps: &[gio::AppInfo]) -> Vec<Vec<String>> {
     apps.iter()
@@ -3811,11 +3816,26 @@ fn right_click_menu(list: &gtk::ListBox, depth: usize, tx: &Sender) {
     let lb = list.clone();
     right_click.connect_pressed(move |gesture, _, x, y| {
         gesture.set_state(gtk::EventSequenceState::Claimed);
-        let index = lb.row_at_y(y as i32).map_or_else(
-            || (0..).take_while(|&i| lb.row_at_index(i).is_some()).count(),
-            |r| r.index() as usize,
-        );
-        send(&t, Msg::OpenMenu(depth, index, Some(ui::MenuAnchor { x, y, end: false })));
+        let t = t.clone();
+        let open = move |lb: &gtk::ListBox| {
+            let index = lb.row_at_y(y as i32).map_or_else(
+                || (0..).take_while(|&i| lb.row_at_index(i).is_some()).count(),
+                |r| r.index() as usize,
+            );
+            send(&t, Msg::OpenMenu(depth, index, Some(ui::MenuAnchor { x, y, end: false })));
+        };
+        if has_places(&lb) {
+            return open(&lb);
+        }
+        // A list that was just filled again: every place would be below its rows.
+        lb.add_tick_callback(move |lb, _| {
+            let lb = lb.downcast_ref::<gtk::ListBox>().expect("the list");
+            if !has_places(lb) {
+                return glib::ControlFlow::Continue;
+            }
+            open(lb);
+            glib::ControlFlow::Break
+        });
     });
     list.add_controller(right_click);
 }

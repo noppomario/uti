@@ -99,7 +99,11 @@ fn external() {
     uti.feature("several");
     let count = items().len();
     source.drag(&uti, TWO_FILES, at(0, "Drop", 0.5), || {
-        uti.expect("resting on Drop opens it", 2, || uti.state().levels.len());
+        uti.expect("resting on Drop opens it", 2, || {
+            // Windows tells of a drag that began late only with a motion.
+            uti.input.nudge();
+            uti.state().levels.len()
+        });
         uti.input.glide(at(1, "Sub", 0.2));
         uti.check("a line shows the spot in it", || uti.over(|d| d.list == 1 && d.line.is_some()));
     });
