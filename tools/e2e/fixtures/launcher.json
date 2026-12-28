@@ -3,8 +3,8 @@
     {
       "type": "command",
       "name": "Files",
-      "command": "true",
-      "args": ["files"],
+      "command": "touch",
+      "args": ["@DATA@/started files"],
       "historySource": { "type": "recently-used", "path": "@DATA@/files.xbel" }
     },
     {
@@ -23,7 +23,7 @@
     {
       "type": "folder",
       "name": "Office",
-      "children": [{ "type": "command", "name": "Writer", "command": "true", "args": ["writer"] }]
+      "children": [{ "type": "command", "name": "Writer", "command": "touch", "args": ["@DATA@/started writer"] }]
     },
     { "type": "separator" },
     { "type": "command", "name": "Settings", "command": "true", "args": ["settings"] },

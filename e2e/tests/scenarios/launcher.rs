@@ -67,8 +67,9 @@ fn launcher() {
     uti.expect("Right on Files lists its two recent files", 2, || uti.texts(1).len());
     uti.snapshot("recent-files");
     input.key(Key::Enter);
-    let opened = r#""true", "files", "/tmp/e2e/notes.txt""#;
+    let opened = r#"/started files", "/tmp/e2e/notes.txt""#;
     uti.check("Enter opens the newest file with the command", || uti.logged(opened));
+    uti.check("which runs", || uti.started("started files"));
     uti.check("launching hides the popup", || !uti.visible());
 
     uti.feature("click");
@@ -76,7 +77,7 @@ fn launcher() {
     uti.click(uti.entry(0, "Office"));
     uti.expect("a click opens Office", ["Writer"], || uti.texts(1));
     uti.click(uti.entry(1, "Writer"));
-    uti.check("a click on Writer launches it", || uti.logged(r#""true", "writer""#));
+    uti.check("a click on Writer runs it", || uti.started("started writer"));
     uti.check("and hides the popup", || !uti.visible());
 
     // Levels do not grab.

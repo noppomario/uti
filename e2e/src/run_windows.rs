@@ -86,13 +86,19 @@ impl Runner {
         for file in ["recently-used.xbel", "files.xbel"] {
             self.fixture(file, &data.join(file), work);
         }
-        // What Explorer writes for a file opened last.
+        // What Explorer writes for a file opened last, and an app for the links
+        // `utitest:`.
         let draft = data.join("draft.txt");
         fs::write(&draft, "")?;
         powershell(&format!(
             r#"$link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Recent'))\uti-e2e.lnk")
-            $link.TargetPath = '{}'; $link.Save()"#,
-            draft.display()
+            $link.TargetPath = '{}'; $link.Save()
+            $key = 'HKCU:\Software\Classes\utitest'
+            New-Item -Force "$key\shell\open\command" -Value '"{}\Git\usr\bin\touch.exe" "{}/opened-link"' | Out-Null
+            Set-ItemProperty $key 'URL Protocol' ''"#,
+            draft.display(),
+            env::var("ProgramFiles").unwrap_or_default(),
+            slashes(&data),
         ));
         let own = format!("{name}.launcher.json");
         let has_own = Path::new(TOOLS).join("fixtures").join(&own).exists();
@@ -110,7 +116,7 @@ impl Runner {
         fs::write(&result, "").expect("the results");
         let (log, commands) = (work.join("uti.log"), work.join("commands"));
         let exe = self.app.join("uti.exe");
-        // `true` for the fixtures.
+        // `true` and `touch` for the fixtures.
         let path = format!(
             r"{};{}\Git\usr\bin",
             env::var("PATH").unwrap_or_default(),

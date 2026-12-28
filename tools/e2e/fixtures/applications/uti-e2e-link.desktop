@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=E2E Link
+Exec=touch @DATA@/opened-link
+MimeType=x-scheme-handler/utitest;
+NoDisplay=true
