@@ -648,6 +648,13 @@ impl Uti {
         wait_for(|| self.log().contains(text))
     }
 
+    /// Whether a program that the fixtures start has run: it makes the file
+    /// `name` in the data folder. uti's log only says what it tried.
+    pub fn started(&self, name: &str) -> bool {
+        let file = format!("{}/{name}", self.data);
+        wait_for(|| Path::new(&file).exists())
+    }
+
     /// The link to file `path`.
     pub fn uri(&self, path: &str) -> String {
         let root = if self.desktop == Desktop::Windows {

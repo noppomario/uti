@@ -45,6 +45,7 @@ fn apps_power() {
         click(3, "draft.txt");
         let file = r#"Some("/tmp/e2e/draft.txt")"#;
         uti.check("a recent file opens with the app", || launched(file));
+        uti.check("which runs", || uti.started("started-editor"));
     }
     hidden("launching hides the popup");
 
@@ -81,6 +82,9 @@ fn apps_power() {
     uti.check("a click on the app node launches it", || {
         uti.log().matches("DEBUG launch").count() > before && launched("None")
     });
+
+    let failed = || uti.log().contains("Failed to launch");
+    uti.check("and the system takes it", || !failed());
 
     if !windows {
         uti.feature("installed");

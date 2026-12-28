@@ -110,6 +110,7 @@ name="$1"
 mkdir -p "$work/config/uti" "$work/data"
 cp -r "$here/fixtures/recently-used.xbel" "$here/fixtures/files.xbel" "$here/fixtures/applications" \
   "$work/data/"
+sed -i "s|@DATA@|$work/data|g" "$work/data/applications/"*.desktop
 printf '{"theme": {"size": "%s"}, "language": "%s"}\n' "${E2E_SIZE:-normal}" "${E2E_LANG:-en}" \
   >"$work/config/uti/config.json"
 # Folders for directory levels: hidden and backup files, a subfolder, and

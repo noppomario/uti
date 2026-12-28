@@ -1,5 +1,5 @@
 [Desktop Entry]
 Type=Application
 Name=E2E Editor
-Exec=true editor %F
+Exec=touch @DATA@/started-editor %F
 Categories=Development;

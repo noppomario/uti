@@ -7,6 +7,7 @@
     { "type": "recent" },
     { "type": "separator" },
     { "type": "folder", "name": "Drop", "children": [] },
-    { "type": "command", "name": "Settings", "command": "true", "args": ["settings"] }
+    { "type": "command", "name": "Settings", "command": "true", "args": ["settings"] },
+    { "type": "url", "url": "uti-e2e:open", "name": "Real Link" }
   ]
 }

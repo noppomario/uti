@@ -14,12 +14,13 @@ pub mod update;
 
 /// With `UTI_DRY_OPEN` (end-to-end checks), logs that `target` (a file or
 /// link) would be opened. Never without it: names of files are private.
+/// A link `uti-e2e:..` is opened all the same: the checks have an app for it.
 ///
 /// # Returns
 ///
 /// `true` if logging is all to do.
 pub fn dry_open(target: &str) -> bool {
-    let dry = std::env::var_os("UTI_DRY_OPEN").is_some();
+    let dry = std::env::var_os("UTI_DRY_OPEN").is_some() && !target.starts_with("uti-e2e:");
     if dry {
         eprintln!("open: {target}");
     }

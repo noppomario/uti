@@ -1,6 +1,6 @@
 //! File, folder, link and recent-files nodes (ADR-041). Rows: 0 Docs/
 //! (directory), 1 Big/ (205 files), 2 b.txt, 3 example.com, 4 Recent Files, 5
-//! ---, 6 Drop/, 7 Settings.
+//! ---, 6 Drop/, 7 Settings, 8 a link of the fixtures' own app.
 
 use uti_e2e::{wait_for, Key, Point, Uti};
 
@@ -29,7 +29,17 @@ fn nodes() {
     show();
     uti.expect(
         "names default to the file name and host",
-        ["Docs", "Big", "b.txt", "example.com", "Recent Files", "", "Drop", "Settings"],
+        [
+            "Docs",
+            "Big",
+            "b.txt",
+            "example.com",
+            "Recent Files",
+            "",
+            "Drop",
+            "Settings",
+            "Real Link",
+        ],
         || uti.texts(0),
     );
 
@@ -65,6 +75,9 @@ fn nodes() {
     show();
     let link = "https://example.com/page";
     opens("a link opens with the browser", 0, "example.com", link);
+    show();
+    uti.click(uti.entry(0, "Real Link"));
+    uti.check("the app of a link runs", || uti.started("opened-link"));
 
     uti.feature("recent");
     show();
