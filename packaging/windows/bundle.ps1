@@ -6,6 +6,7 @@
 # Layout (GLib and gdk-pixbuf find share\ and lib\ next to the exe):
 #   uti\uti.exe, *.dll            the app, the GTK DLLs it imports and the Visual
 #                                 C++ runtime, which Windows does not contain
+#   uti\gspawn-win64-helper*.exe  GLib starts every other program through them
 #   uti\lib\gdk-pixbuf-2.0\       image loaders
 #   uti\share\icons\hicolor\      the app icon
 #   uti\share\uti\icons.gresource  Adwaita's symbolic and 16 px icons (sys/icons)
@@ -56,6 +57,11 @@ while ($queue.Count -gt 0) {
 }
 Write-Host "DLLs: $($seen.Count)"
 if (-not $seen.ContainsKey("VCRUNTIME140.dll")) { throw "The Visual C++ runtime is not in the bundle" }
+
+# No import table names them. -console is for a uti that was started in a console.
+foreach ($helper in "gspawn-win64-helper.exe", "gspawn-win64-helper-console.exe") {
+    Copy-Item "$Gtk\bin\$helper" $app
+}
 
 Copy-Item "$Gtk\share\glib-2.0\schemas\gschemas.compiled" "$app\share\glib-2.0\schemas\"
 
