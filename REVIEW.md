@@ -60,7 +60,7 @@ Each is rare, and a fix would be complicated:
 
 - New or changed behavior has a line in `tools/e2e/spec.toml` and a scenario, or a unit test for
   `app/src/state/` and `core/`. Its text says what a user sees, and the scenario checks that and not
-  only that something ran.
+  only that something ran, or that the log says it will.
 - The expectation is right. A test changed together with the code may only repeat the mistake: compare
   it with the docs, the pull request and the ADRs.
 - A fix has a test that fails without it.

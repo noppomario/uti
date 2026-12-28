@@ -84,6 +84,8 @@ fn apps_power() {
     });
 
     let failed = || uti.log().contains("Failed to launch");
+    // Hidden once the system has answered.
+    hidden("which hides the popup");
     uti.check("and the system takes it", || !failed());
 
     if !windows {
