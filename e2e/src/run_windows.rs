@@ -87,13 +87,13 @@ impl Runner {
             self.fixture(file, &data.join(file), work);
         }
         // What Explorer writes for a file opened last, and an app for the links
-        // `uti-e2e:`.
+        // `utitest:`.
         let draft = data.join("draft.txt");
         fs::write(&draft, "")?;
         powershell(&format!(
             r#"$link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Recent'))\uti-e2e.lnk")
             $link.TargetPath = '{}'; $link.Save()
-            $key = 'HKCU:\Software\Classes\uti-e2e'
+            $key = 'HKCU:\Software\Classes\utitest'
             New-Item -Force "$key\shell\open\command" -Value '"{}\Git\usr\bin\touch.exe" "{}/opened-link"' | Out-Null
             Set-ItemProperty $key 'URL Protocol' ''"#,
             draft.display(),

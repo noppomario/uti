@@ -2,5 +2,5 @@
 Type=Application
 Name=E2E Link
 Exec=touch @DATA@/opened-link
-MimeType=x-scheme-handler/uti-e2e;
+MimeType=x-scheme-handler/utitest;
 NoDisplay=true

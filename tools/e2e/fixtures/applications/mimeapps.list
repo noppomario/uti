@@ -1,2 +1,2 @@
 [Default Applications]
-x-scheme-handler/uti-e2e=uti-e2e-link.desktop
+x-scheme-handler/utitest=uti-e2e-link.desktop
