@@ -24,7 +24,7 @@ review the fix and what it can break, not the rest of the change again.
 
 ## What gets fixed
 
-Every finding ends in one of four ways, so that a review comes to an end:
+Every finding ends in one of five ways, so that a review comes to an end:
 
 - **Fixed**, if it is real. The default, also for a small one.
 - **Wrong**: the code or a run shows that it cannot happen.
@@ -32,6 +32,10 @@ Every finding ends in one of four ways, so that a review comes to an end:
   true. If a later review would find it again, it gets a line below.
 - **Moved**: real, but `main` already had it and the change does not touch it, or it cannot be fixed
   here yet, such as a bug of GTK. It gets a pull request of its own or an issue.
+- **Minor**: `main` already had it, and all three are true: nothing is lost, no wrong thing starts, no
+  security or setting of the system is at stake; it takes rare timing or an unusual use; and doing it
+  again puts it right. Neither fixed nor an issue. When in doubt, it is not minor. What a change brings
+  in itself is never minor.
 
 Lost data, a leak or a crash is left, or moved to an issue, only if the user agrees.
 

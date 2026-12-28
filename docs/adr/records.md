@@ -3146,7 +3146,7 @@ every job until it has a rule.
 ### A review ends with a decision on every finding
 
 **Date**: 2026-12-26
-**Status**: Accepted (updates ADR-056)
+**Status**: Accepted (updates ADR-056; changed by ADR-058)
 **Decision Makers**: Project team
 
 ### Context
@@ -3195,3 +3195,39 @@ Others have the same problem:
 
 **Negative**: what the first review misses is not looked for again before the
 merge, only by `review-main`. Nothing enforces the decisions but the skill.
+
+## ADR-058
+
+### Minor old bugs are neither fixed nor filed
+
+**Date**: 2026-12-29
+**Status**: Accepted (updates ADR-057)
+**Decision Makers**: Project team
+
+### Context
+
+A review of two parts of `main` filed 12 issues at once. Four of them needed rare timing or an odd use,
+and trying again put them right. An issue costs attention each time someone reads the list, and nobody
+would have fixed these four before the others.
+
+Others decide this at once instead of keeping a list: [Linear](https://linear.app/now/zero-bugs-policy)
+fixes a bug now or closes it for good, and so does
+[Redgate](https://www.infoq.com/news/2020/10/zero-bug-policy-redgate/).
+
+### Decision
+
+A bug that `main` already had is minor if nothing is lost or put at risk, it is rare, and doing it again
+puts it right (`REVIEW.md` has the exact words). It is not fixed and gets no issue, only a line in the
+notes of the reviews. In doubt it is not minor. What a change brings in is still fixed before the merge.
+
+### Alternatives Considered
+
+1. An issue with a label for low priority: the list grows, and nobody works on its end.
+2. Fix everything that is real: each fix can break something else, for a bug that hardly anyone meets.
+
+### Consequences
+
+**Positive**: an open issue is a bug that is going to be fixed.
+
+**Negative**: a user who meets a minor bug finds no issue about it. If one reports it, it is not rare, and
+is looked at again.
