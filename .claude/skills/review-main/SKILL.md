@@ -16,18 +16,19 @@ holds up a merge.
 2. On an up-to-date `main`, run `/code-review medium --include-pre-existing PATH` for each part.
    Without the flag it leaves out the very bugs that this is for.
 
-3. Decide each finding as in "What gets fixed" of `REVIEW.md`. Leave out what an open issue or pull
-   request already has, and what `review-trial.md` in the memory lists as minor or left.
+3. Read the open issues and those that are known and not fixed, as `REVIEW.md` says, and leave out what is
+   there. Decide each other finding as in "What gets fixed" of `REVIEW.md`.
 
 4. Fix the real ones, the worst for users first, as in step 4 of the `merge` skill: the same kind
    everywhere, and a test that catches it. One pull request per kind.
 
 5. What is not fixed now becomes an issue with the label `bug`, in English: what a user sees, how to get
-   there, and the line of code. Not for a security problem, as `REVIEW.md` says, and not for a minor one:
-   that gets one line in `review-trial.md`, so that it is not reported again.
+   there, and the line of code. One that is left or minor also gets `wontfix` and is closed at once as not
+   planned, with the text that `REVIEW.md` asks for. Not for a security problem, as `REVIEW.md` says.
 
 6. Write the date and commit of each part into `review-main.md`. Without access to the memory, give them
    to the user.
 
 Another review of the same part finds other things, so do not repeat it until nothing is found. Tell the
-user which parts were reviewed, how many findings were real, wrong, left and minor, and what is still open.
+user which parts were reviewed, how many findings were real, wrong, known already, and closed as
+left or minor, and what is still open.

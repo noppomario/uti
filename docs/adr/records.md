@@ -3201,7 +3201,7 @@ merge, only by `review-main`. Nothing enforces the decisions but the skill.
 ### Minor old bugs are neither fixed nor filed
 
 **Date**: 2026-12-29
-**Status**: Accepted (updates ADR-057)
+**Status**: Accepted (updates ADR-057; changed by ADR-059)
 **Decision Makers**: Project team
 
 ### Context
@@ -3231,3 +3231,42 @@ notes of the reviews. In doubt it is not minor. What a change brings in is still
 
 **Negative**: a user who meets a minor bug finds no issue about it. If one reports it, it is not rare, and
 is looked at again.
+
+---
+
+## ADR-059
+
+### Known bugs that are not fixed are closed issues
+
+**Date**: 2026-12-29
+**Status**: Accepted (updates ADR-058)
+**Decision Makers**: Project team
+
+### Context
+
+Reviews by an AI find the same old bug again and again, in other words each time. What was decided about it
+was in three places: a list in `REVIEW.md`, notes outside the repository, and closed issues. Nobody else
+could read the notes, and a review had to know all three.
+
+[typescript-eslint](https://typescript-eslint.io/maintenance/issues) closes what it will not do with the
+label `wontfix` and a reason, so that the next report finds the answer. The
+[sweeper of VS Code](https://code.visualstudio.com/blogs/2026/12/10/vscode-sweeper) found only about half of
+the duplicates by searching for words.
+
+### Decision
+
+A bug that is left or minor becomes an issue with the label `wontfix` and is closed at once, with its place,
+the reason, and what would change the decision. A review reads all of them before it files anything.
+`REVIEW.md` has the rules and no list of its own. Security problems stay out, as before.
+
+### Alternatives Considered
+
+1. Notes outside the repository (ADR-058): only one user's Claude can read them.
+2. A list in the repository: each entry needs a pull request, and nobody can answer to it.
+3. Open issues with a low priority: decided against in ADR-058, the open list has to stay short.
+
+### Consequences
+
+**Positive**: one place to look, also for users. An open issue is still a bug that is going to be fixed.
+
+**Negative**: reading all of them costs more with each one.
