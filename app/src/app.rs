@@ -1181,6 +1181,8 @@ impl App {
         };
         self.truncate_cascade(depth);
         self.read_recent_apps();
+        // For the next time, if the popup is pinned.
+        self.look_for_gone_files();
         let entries = self.sources().children(&entry);
         let empty = if self.sources().menu_children(&entry).is_some() {
             crate::i18n::t("main.rows.empty")
@@ -1373,6 +1375,7 @@ impl App {
     fn apply(&mut self, command: WindowCommand) {
         match command {
             WindowCommand::PositionAndPresent(tab) => {
+                self.look_for_gone_files();
                 self.clear_searches();
                 let effect = self.nav.select_tab(tab);
                 self.navigate(effect);
@@ -2662,6 +2665,11 @@ impl App {
             list_dir: &read_dir,
             home: &self.home,
         }
+    }
+
+    /// Has recent files looked at in the background, for the lists opened next.
+    fn look_for_gone_files(&self) {
+        recent_files::look_for_gone(crate::launcher::history_sources(&self.launcher.nodes));
     }
 
     /// Reads which apps have recent files (once per level built).

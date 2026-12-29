@@ -17,7 +17,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use evdev::uinput::VirtualDevice;
 use evdev::{
-    Device, EventStream, EventType, InputEvent, KeyCode, RelativeAxisCode, SynchronizationCode,
+    AttributeSetRef, Device, EventStream, EventType, InputEvent, KeyCode, RelativeAxisCode,
+    SynchronizationCode,
 };
 use futures_util::StreamExt;
 use inotify::{EventMask, EventStream as InotifyEvents, Inotify, WatchMask};
@@ -55,6 +56,13 @@ fn classify(code: KeyCode, value: i32) -> Option<KeyEvent> {
         (false, 1) => Some(KeyEvent::OtherDown),
         _ => None,
     }
+}
+
+/// Whether a key other than Ctrl is among `keys`, the ones held on a device.
+fn has_other_key(keys: &AttributeSetRef<KeyCode>) -> bool {
+    let is_ctrl = |key| key == KeyCode::KEY_LEFTCTRL || key == KeyCode::KEY_RIGHTCTRL;
+    // From BTN_MISC on they are buttons.
+    keys.iter().any(|key| key.code() < 0x100 && !is_ctrl(key))
 }
 
 /// Longest delay taken for one; more is a changed system clock.
@@ -322,6 +330,22 @@ impl Devices {
         });
     }
 
+    /// Whether a key other than Ctrl is held on a keyboard: Ctrl pressed twice
+    /// then belongs to that key, as in a game. The kernel is asked, on a handle
+    /// of its own: on one that is read, asking drops the events still to come,
+    /// and counting presses goes wrong when a release is missed.
+    fn other_key_held(&self) -> bool {
+        self.active
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|path| Device::open(path).ok())
+            .any(|device| {
+                device.supported_keys().is_some_and(|keys| keys.contains(KeyCode::KEY_A))
+                    && device.get_key_state().is_ok_and(|keys| has_other_key(&keys))
+            })
+    }
+
     fn scan(&self) {
         match std::fs::read_dir(INPUT_DIR) {
             Ok(entries) => entries.flatten().for_each(|e| self.try_add(e.path())),
@@ -481,6 +505,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Watched before the scan, so that none is missed in between.
     let mut events = hotplug_events();
     devices.scan();
+    let keyboards = devices.clone();
     tokio::spawn(async move {
         loop {
             let result = match events {
@@ -507,7 +532,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             ctrl.feed(KeyEvent::OtherDown, at);
         }
         match input {
-            Input::Key(event) if ctrl.feed(event, at) => {
+            Input::Key(event) if ctrl.feed(event, at) && !keyboards.other_key_held() => {
                 info!("double Ctrl detected");
                 announce(&conn, Signal::Triggered).await;
             },
@@ -527,11 +552,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use evdev::AttributeSet;
 
     #[test]
     fn classify_ctrl_press_and_release() {
         assert_eq!(classify(KeyCode::KEY_LEFTCTRL, 1), Some(KeyEvent::CtrlDown));
         assert_eq!(classify(KeyCode::KEY_RIGHTCTRL, 0), Some(KeyEvent::CtrlUp));
+    }
+
+    #[test]
+    fn ctrl_and_buttons_are_no_other_keys() {
+        let held = |keys: &[KeyCode]| has_other_key(&keys.iter().collect::<AttributeSet<_>>());
+        assert!(!held(&[KeyCode::KEY_LEFTCTRL, KeyCode::KEY_RIGHTCTRL, KeyCode::BTN_LEFT]));
+        assert!(held(&[KeyCode::KEY_LEFTCTRL, KeyCode::KEY_W]));
     }
 
     #[test]

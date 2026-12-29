@@ -4,11 +4,17 @@
 //! - ~/.local/share/recently-used.xbel (freedesktop standard)
 //! - VSCode storage.json (openedPathsList)
 
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{LazyLock, Mutex};
+
 use quick_xml::de::from_str;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::fs;
-use std::path::PathBuf;
+
+use super::HistorySource;
 
 /// Maximum number of files to return per command
 pub const MAX_FILES_PER_COMMAND: usize = 10;
@@ -92,6 +98,52 @@ fn get_filename(path: &str) -> String {
         .to_string()
 }
 
+/// Files of the histories that were not there when [`look_for_gone`] looked.
+static GONE: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+
+/// What to list of a history: not the files known to be gone.
+pub fn listed(files: Vec<RecentFile>) -> Vec<RecentFile> {
+    let gone = GONE.lock().unwrap();
+    files
+        .into_iter()
+        .filter(|file| !gone.contains(&file.path))
+        .take(MAX_FILES_PER_COMMAND)
+        .collect()
+}
+
+/// Looks in the background which files of the system's history and of
+/// `sources` are gone. A list only uses what was found before: a server that
+/// does not answer holds a file for minutes, and must not hold uti.
+pub fn look_for_gone(sources: Vec<HistorySource>) {
+    static LOOKING: AtomicBool = AtomicBool::new(false);
+    if LOOKING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let look = move || {
+        note_gone(&crate::sys::recent::files());
+        for source in &sources {
+            note_gone(&source.recent_files());
+        }
+        LOOKING.store(false, Ordering::Release);
+    };
+    if std::thread::Builder::new().spawn(look).is_err() {
+        LOOKING.store(false, Ordering::Release);
+    }
+}
+
+fn note_gone(files: &[RecentFile]) {
+    for RecentFile { path, .. } in files {
+        // Not locked while the file system is asked.
+        let is_gone = matches!(Path::new(path).try_exists(), Ok(false));
+        let mut gone = GONE.lock().unwrap();
+        if is_gone {
+            gone.insert(path.clone());
+        } else {
+            gone.remove(path);
+        }
+    }
+}
+
 /// Get recent files from recently-used.xbel
 ///
 /// # Arguments
@@ -103,7 +155,7 @@ fn get_filename(path: &str) -> String {
 ///
 /// # Returns
 ///
-/// Vector of recent files, sorted by timestamp (newest first), limited to MAX_FILES_PER_COMMAND
+/// Vector of recent files, sorted by timestamp (newest first)
 pub fn get_recent_files_from_xbel(
     app_name: Option<&str>,
     custom_path: Option<&str>,
@@ -149,7 +201,7 @@ fn bookmark_apps(b: &Bookmark) -> Vec<&str> {
 }
 
 /// Files of an XBEL document whose application names pass `keep`, newest
-/// first, at most [`MAX_FILES_PER_COMMAND`].
+/// first.
 fn files_from_xbel(content: &str, keep: impl Fn(&[&str]) -> bool) -> Vec<RecentFile> {
     let xbel: Xbel = match from_str(content) {
         Ok(x) => x,
@@ -173,7 +225,6 @@ fn files_from_xbel(content: &str, keep: impl Fn(&[&str]) -> bool) -> Vec<RecentF
         })
         .collect();
     files.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
-    files.truncate(MAX_FILES_PER_COMMAND);
     files
 }
 
@@ -218,7 +269,7 @@ fn expand_tilde(path: &str) -> PathBuf {
 ///
 /// # Returns
 ///
-/// Vector of recent files, limited to MAX_FILES_PER_COMMAND
+/// Vector of recent files
 pub fn get_recent_files_from_vscode(vscdb_path: &str) -> Vec<RecentFile> {
     let path = expand_tilde(vscdb_path);
 
@@ -289,7 +340,6 @@ pub fn get_recent_files_from_vscode(vscdb_path: &str) -> Vec<RecentFile> {
                 timestamp: String::new(), // VSCode doesn't store timestamps
             })
         })
-        .take(MAX_FILES_PER_COMMAND)
         .collect()
 }
 
@@ -410,6 +460,26 @@ mod tests {
             assert_eq!(files_from_xbel(&sample, |apps| apps.contains(&app)).len(), 1);
         }
         assert_eq!(files_from_xbel(&sample, |_| true).len(), 2);
+    }
+
+    #[test]
+    fn deleted_files_leave_their_place_to_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |i: usize| RecentFile {
+            path: dir.path().join(i.to_string()).to_string_lossy().into_owned(),
+            name: i.to_string(),
+            timestamp: String::new(),
+        };
+        let files: Vec<_> = (0..MAX_FILES_PER_COMMAND + 3).map(file).collect();
+        for f in &files[2..] {
+            fs::write(&f.path, "").unwrap();
+        }
+        assert_eq!(listed(files.clone())[0].name, "0", "not looked at yet");
+        note_gone(&files);
+        assert_eq!(listed(files.clone()), files[2..MAX_FILES_PER_COMMAND + 2]);
+        fs::write(&files[1].path, "").unwrap();
+        note_gone(&files);
+        assert_eq!(listed(files.clone())[0].name, "1", "it is back");
     }
 
     #[test]

@@ -4,23 +4,20 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use windows::core::{Interface, HSTRING};
-use windows::Win32::Storage::FileSystem::{
-    GetDriveTypeW, FILE_ATTRIBUTE_DIRECTORY, WIN32_FIND_DATAW,
-};
+use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, WIN32_FIND_DATAW};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER,
     COINIT_APARTMENTTHREADED, STGM_READ,
 };
 use windows::Win32::UI::Shell::{
-    FOLDERID_Recent, IShellLinkW, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT, SLGP_RAWPATH,
+    FOLDERID_Recent, IShellLinkW, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT,
 };
 
-use crate::launcher::recent_files::{RecentFile, MAX_FILES_PER_COMMAND};
+use crate::launcher::recent_files::RecentFile;
 
 /// Recent files of every app, newest first.
 pub fn files() -> Vec<RecentFile> {
     shortcuts()
-        .filter(|(_, target)| is_there(target))
         .map(|(_, path)| RecentFile {
             name: Path::new(&path)
                 .file_name()
@@ -28,25 +25,7 @@ pub fn files() -> Vec<RecentFile> {
             path,
             timestamp: String::new(),
         })
-        .take(MAX_FILES_PER_COMMAND)
         .collect()
-}
-
-/// Whether the file is there. Not asked of another computer, also one with a
-/// drive letter: one that does not answer would hold uti for many seconds.
-fn is_there(target: &str) -> bool {
-    target.starts_with(r"\\")
-        || target.starts_with("//")
-        || is_on_network_drive(target)
-        || Path::new(target).exists()
-}
-
-fn is_on_network_drive(target: &str) -> bool {
-    /// `winbase.h`; the crate has it only with one more feature.
-    const DRIVE_REMOTE: u32 = 4;
-    let root: String = target.chars().take(2).chain(['\\']).collect();
-    // SAFETY: a NUL-terminated string.
-    unsafe { GetDriveTypeW(&HSTRING::from(root)) == DRIVE_REMOTE }
 }
 
 /// Removes `path` from the history (deletes its shortcuts), then calls
@@ -102,7 +81,8 @@ fn target(shortcut: &Path) -> Option<String> {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
         let file: IPersistFile = link.cast().ok()?;
         file.Load(&HSTRING::from(shortcut.to_string_lossy().as_ref()), STGM_READ).ok()?;
-        link.GetPath(&mut path, &mut found, SLGP_RAWPATH.0 as u32).ok()?;
+        // Without flags: `%USERPROFILE%` and the like are filled in.
+        link.GetPath(&mut path, &mut found, 0).ok()?;
     }
     if found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0 {
         return None;

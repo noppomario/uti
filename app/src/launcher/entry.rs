@@ -208,7 +208,7 @@ impl<'a> Sources<'a> {
             Entry::App(app) => (Opener::App(*app), self.app_recent(*app)),
             _ => return Vec::new(),
         };
-        files
+        recent_files::listed(files)
             .into_iter()
             .map(|file| Entry::Recent {
                 opener: opener.clone(),
