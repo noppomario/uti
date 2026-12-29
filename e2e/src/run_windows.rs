@@ -86,11 +86,6 @@ impl Runner {
         for file in ["recently-used.xbel", "files.xbel"] {
             self.fixture(file, &data.join(file), work);
         }
-        // The files in them: only those that are there are listed.
-        fs::create_dir_all("/tmp/e2e")?;
-        for file in ["notes.txt", "report.odt", "draft.txt"] {
-            fs::write(Path::new("/tmp/e2e").join(file), "")?;
-        }
         // What Explorer writes for a file opened last, and an app for the links
         // `utitest:`.
         let draft = data.join("draft.txt");

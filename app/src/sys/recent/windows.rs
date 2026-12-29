@@ -32,11 +32,6 @@ pub fn files() -> Vec<RecentFile> {
         .collect()
 }
 
-/// The first of `files` that are still there, at most `max`.
-pub fn first_there(files: Vec<RecentFile>, max: usize) -> Vec<RecentFile> {
-    files.into_iter().filter(|file| is_there(&file.path)).take(max).collect()
-}
-
 /// Whether the file is there. Not asked of another computer, also one with a
 /// drive letter: one that does not answer would hold uti for many seconds.
 fn is_there(target: &str) -> bool {

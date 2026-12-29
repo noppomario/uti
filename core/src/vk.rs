@@ -16,23 +16,6 @@ pub const MOD_CONTROL: u32 = 0x2;
 pub const MOD_SHIFT: u32 = 0x4;
 pub const MOD_WIN: u32 = 0x8;
 
-/// Whether virtual-key `vk` is one that is held to use it: not a mouse button,
-/// Ctrl, or a key that switches something (Caps Lock, input methods), of which
-/// Windows may not tell that it was released.
-pub fn is_holdable(vk: u32) -> bool {
-    const RANGES: [std::ops::RangeInclusive<u32>; 8] = [
-        0x08..=0x10, // Backspace to Shift
-        0x12..=0x12, // Alt
-        0x1B..=0x1B, // Esc
-        0x20..=0x5D, // Space, arrows, digits, letters, Windows and menu keys
-        0x60..=0x87, // number pad, F1 to F24
-        0xA0..=0xA1, // left and right Shift
-        0xA4..=0xA5, // left and right Alt
-        0xBA..=0xE2, // punctuation
-    ];
-    RANGES.iter().any(|keys| keys.contains(&vk))
-}
-
 /// Turns low-level keyboard hook events into detector events, dropping Ctrl
 /// auto-repeat (which the hook reports as more key-downs).
 #[derive(Debug, Default)]
@@ -145,18 +128,6 @@ mod tests {
         }
         for text in ["Shift+F1", "Shift+Insert", "Ctrl+Shift+A"] {
             assert!(Hotkey::parse(text).is_some(), "{text}");
-        }
-    }
-
-    #[test]
-    fn keys_that_can_be_held() {
-        for vk in [VK_A, 0x20, 0x10, 0x5B, 0x87, 0xE2] {
-            assert!(is_holdable(vk), "{vk:#x}");
-        }
-        // Mouse, Ctrl, Caps Lock, Kana, Kanji, Convert, and what a Japanese
-        // keyboard sends for Hankaku/Zenkaku and Hiragana.
-        for vk in [0x01, VK_CONTROL, VK_LCONTROL, VK_RCONTROL, 0x14, 0x15, 0x19, 0x1C, 0xF2, 0xF3] {
-            assert!(!is_holdable(vk), "{vk:#x}");
         }
     }
 

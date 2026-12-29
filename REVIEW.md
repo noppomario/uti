@@ -53,7 +53,8 @@ Each is rare, and a fix would be complicated:
   read that a newer copy overtakes, and a clipboard watch that the desktop ends while uti runs.
 - On Sway, the palette opened from Settings gets no keys until Settings is closed (see `README.md`).
 - A mouse with swapped buttons: the mouse triggers go by the physical buttons.
-- On Windows, recent files keep a deleted file of a network folder: asking the server could block uti.
+- Recent files keep a deleted file, on Windows only one of a network folder: asking a server that does
+  not answer would block uti.
 
 `uti --setup` turns the GNOME extension on again on purpose.
 

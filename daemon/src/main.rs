@@ -57,22 +57,6 @@ fn classify(code: KeyCode, value: i32) -> Option<KeyEvent> {
     }
 }
 
-/// Whether a key other than Ctrl is among the held `keys`: Ctrl pressed twice
-/// then belongs to that key, as in a game. Buttons do not count.
-fn other_key_held(keys: &HashSet<KeyCode>) -> bool {
-    keys.iter().any(|key| {
-        (KeyCode::KEY_ESC..=KeyCode::KEY_COMPOSE).contains(key)
-            && *key != KeyCode::KEY_LEFTCTRL
-            && *key != KeyCode::KEY_RIGHTCTRL
-    })
-}
-
-/// The keys held on `device`. The kernel then forgets the key events not read
-/// yet: only for a start, or when they do not matter.
-fn held_keys(device: &Device) -> HashSet<KeyCode> {
-    device.get_key_state().map(|keys| keys.iter().collect()).unwrap_or_default()
-}
-
 /// Longest delay taken for one; more is a changed system clock.
 const MAX_DELAY: Duration = Duration::from_secs(5);
 
@@ -259,7 +243,6 @@ impl Devices {
             let mut stream = stream;
             let mut grab_rx = this.grab.clone();
             let mut grab = None;
-            let mut held = held_keys(stream.device());
             // Wanted, but not there yet: a button is held, or it failed and is
             // tried again.
             let mut pending = grabbable && *grab_rx.borrow_and_update();
@@ -308,26 +291,6 @@ impl Devices {
                                     failed = Some(tokio::time::Instant::now());
                                 },
                             }
-                        }
-                        if ev.event_type() == EventType::KEY {
-                            let key = KeyCode::new(ev.code());
-                            if ev.value() == 0 {
-                                held.remove(&key);
-                            } else {
-                                held.insert(key);
-                            }
-                        }
-                        let ctrl = kind.keyboard
-                            && ev.event_type() == EventType::KEY
-                            && classify(KeyCode::new(ev.code()), ev.value())
-                                == Some(KeyEvent::CtrlDown);
-                        if ctrl && other_key_held(&held) {
-                            // Its release is not seen while another program
-                            // has the device to itself.
-                            held = held_keys(stream.device());
-                        }
-                        if ctrl && other_key_held(&held) {
-                            continue;
                         }
                         if let Some(input) = kind.input(ev.event_type(), ev.code(), ev.value()) {
                             let at = pressed_at(ev.timestamp(), SystemTime::now(), Instant::now());
@@ -592,13 +555,6 @@ mod tests {
         assert_eq!(classify(KeyCode::KEY_LEFTCTRL, 2), None);
         assert_eq!(classify(KeyCode::KEY_C, 0), None);
         assert_eq!(classify(KeyCode::KEY_C, 1), Some(KeyEvent::OtherDown));
-    }
-
-    #[test]
-    fn a_held_key_other_than_ctrl_is_seen() {
-        assert!(!other_key_held(&[KeyCode::KEY_LEFTCTRL, KeyCode::KEY_RIGHTCTRL].into()));
-        assert!(!other_key_held(&[KeyCode::BTN_LEFT, KeyCode::KEY_FN].into()));
-        assert!(other_key_held(&[KeyCode::KEY_LEFTCTRL, KeyCode::KEY_W].into()));
     }
 
     fn key(device: DeviceKind, code: KeyCode, value: i32) -> Option<Input> {

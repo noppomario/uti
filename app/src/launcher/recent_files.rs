@@ -10,8 +10,6 @@ use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
 
-use crate::sys::recent::first_there;
-
 /// Maximum number of files to return per command
 pub const MAX_FILES_PER_COMMAND: usize = 10;
 
@@ -123,11 +121,10 @@ pub fn get_recent_files_from_xbel(
         },
     };
 
-    let files = match app_name {
+    match app_name {
         Some(name) => files_from_xbel(&content, |apps| apps.contains(&name)),
         None => files_from_xbel(&content, |_| true),
-    };
-    first_there(files, MAX_FILES_PER_COMMAND)
+    }
 }
 
 /// Recent files of the system XBEL recorded under any of `names`, newest
@@ -136,8 +133,7 @@ pub fn get_recent_files_for_apps(names: &[String]) -> Vec<RecentFile> {
     let Ok(content) = fs::read_to_string(get_xbel_path()) else {
         return Vec::new();
     };
-    let files = files_from_xbel(&content, |apps| apps.iter().any(|a| names.iter().any(|n| n == a)));
-    first_there(files, MAX_FILES_PER_COMMAND)
+    files_from_xbel(&content, |apps| apps.iter().any(|a| names.iter().any(|n| n == a)))
 }
 
 /// Application names of a bookmark.
@@ -152,7 +148,8 @@ fn bookmark_apps(b: &Bookmark) -> Vec<&str> {
         .collect()
 }
 
-/// Files of an XBEL document whose application names pass `keep`, newest first.
+/// Files of an XBEL document whose application names pass `keep`, newest
+/// first, at most [`MAX_FILES_PER_COMMAND`].
 fn files_from_xbel(content: &str, keep: impl Fn(&[&str]) -> bool) -> Vec<RecentFile> {
     let xbel: Xbel = match from_str(content) {
         Ok(x) => x,
@@ -176,6 +173,7 @@ fn files_from_xbel(content: &str, keep: impl Fn(&[&str]) -> bool) -> Vec<RecentF
         })
         .collect();
     files.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+    files.truncate(MAX_FILES_PER_COMMAND);
     files
 }
 
@@ -271,7 +269,7 @@ pub fn get_recent_files_from_vscode(vscdb_path: &str) -> Vec<RecentFile> {
         },
     };
 
-    let files = entries
+    entries
         .iter()
         .filter_map(|entry| {
             // Try fileUri first (individual files), then folderUri (folders),
@@ -291,8 +289,8 @@ pub fn get_recent_files_from_vscode(vscdb_path: &str) -> Vec<RecentFile> {
                 timestamp: String::new(), // VSCode doesn't store timestamps
             })
         })
-        .collect();
-    first_there(files, MAX_FILES_PER_COMMAND)
+        .take(MAX_FILES_PER_COMMAND)
+        .collect()
 }
 
 #[cfg(test)]
@@ -455,7 +453,7 @@ mod tests {
         let base = temp_dir.path().to_string_lossy().replace('\\', "/");
         let base = base.trim_start_matches('/');
         let sample_json = format!(
-            r#"{{"entries":[{{"folderUri":"file:///{base}/project%201"}},{{"fileUri":"file:///{base}/gone.txt"}},{{"fileUri":"file:///{base}/test.txt"}},{{"workspace":{{"configPath":"file:///{base}/x.code-workspace"}}}}]}}"#
+            r#"{{"entries":[{{"folderUri":"file:///{base}/project%201"}},{{"fileUri":"file:///{base}/test.txt"}},{{"workspace":{{"configPath":"file:///{base}/x.code-workspace"}}}}]}}"#
         );
         conn.execute(
             "INSERT INTO ItemTable (key, value) VALUES (?1, ?2)",
