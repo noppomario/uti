@@ -241,7 +241,7 @@ pub fn print_selected() {
     let names = selected(&event, &files, tested);
     println!("jobs={}", json!(jobs(&names)));
     println!("desktops={}", json!(matrix(&names)));
-    println!("ubuntu={}", json!(shares("gnome", UBUNTU_RUNNERS)));
+    println!("ubuntu={}", json!(shares("ubuntu", UBUNTU_RUNNERS)));
     println!("windows={}", json!(shares("windows", WINDOWS_RUNNERS)));
 }
 

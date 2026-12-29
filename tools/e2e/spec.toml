@@ -22,6 +22,8 @@ windows = "Windows"
 "apps-power.category" = "does not exist: the Start menu has no categories"
 "apps-power.installed" = "not offered: Windows does not tell uti what the Start menu gets"
 "external.app" = "does not exist: Windows has no desktop files"
+"interruptions.apps" = "not offered: Windows does not tell uti what the Start menu gets"
+"interruptions.reconnect" = "does not exist: uti needs no extension or daemon"
 "palette.panels" = "does not exist: GNOME Settings"
 "open.daemon-restart" = "does not exist: uti detects double Ctrl itself"
 
@@ -31,6 +33,7 @@ hotkey = ["windows"]
 look = ["sway", "windows"] # in the others uti draws the same
 screens = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # the runner has one screen,
 scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # at 100%
+upgrade = ["ubuntu"] # where a released package can be installed as it is
 
 # Operations of the app: enums, by what the app logs before the variant's name.
 # Some scenario has to use each variant, in one environment at least.
@@ -55,7 +58,9 @@ clipboard = 26
 dnd = 18
 edit = 21
 external = 14
+failures = 15
 hotkey = 7
+interruptions = 52
 launcher = 15
 look = 49
 mouse = 7
@@ -69,6 +74,7 @@ screens = 8
 settings = 13
 snippet-edit = 11
 tray = 6
+upgrade = 9
 
 [basics]
 start = "starts hidden and answers"
@@ -135,6 +141,14 @@ link = "a dropped link becomes a link row"
 several = "several files are dropped at once into a folder opened by holding over it"
 text = "plain text is not taken"
 
+[failures]
+settings = "settings that cannot be saved are named, the file stays as it is, and the next change is saved"
+snippet = "nor does a snippet that cannot be saved get lost: its editor stays open until it can"
+launcher = "a Launcher item whose change cannot be saved stays"
+history = "copies that cannot be saved are there to pick, and are saved with the next one; a failure to delete is told"
+link = "a link that no app opens is named, and the popup stays"
+power = "a power action that is refused is named in the popup"
+
 [nodes]
 names = "files, folders and links are named after what they point to"
 directory = "a folder link lists its folders and files, hidden ones left out"
@@ -145,6 +159,15 @@ listed-file = "a listed file can be added, its folder opened and its path copied
 search = "search finds files and links by name"
 editors = "files, links and folder links have editors of their own"
 chooser = "the file chooser keeps the unpinned popup and the editor"
+
+# While something is open: each kind is in SITUATIONS of the scenario.
+[interruptions]
+copy = "a copy in another app changes nothing in what is open or selected"
+apps = "nor does an app that is installed or removed"
+recent = "nor does a recent file that goes"
+reconnect = "nor does the extension or uti-daemon that comes back"
+act = "after all of these the next key or click still does what it was going to, to the same item"
+hide = "hidden from outside, it opens again with nothing left open, and nothing is changed"
 
 [look]
 popup = "each tab and an open folder in every window size, light and dark, in English and Japanese, with short and long texts"
@@ -253,3 +276,11 @@ open = "on a scaled monitor it opens at the pointer, in its size"
 click = "on a scaled monitor clicks hit what is shown"
 levels = "on a scaled monitor Launcher folders open"
 drag = "on a scaled monitor rows drop where they are dragged"
+
+[upgrade]
+settings = "settings changed in 0.11.1 are the same after the upgrade"
+history = "so are the copies, in their order"
+snippets = "and the snippets"
+launcher = "and the items of the Launcher"
+autostart = "and Launch at Login still starts uti"
+save = "the new uti saves on top of them, and nothing is lost"

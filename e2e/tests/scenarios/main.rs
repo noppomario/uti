@@ -7,7 +7,9 @@ mod clipboard;
 mod dnd;
 mod edit;
 mod external;
+mod failures;
 mod hotkey;
+mod interruptions;
 mod launcher;
 mod look;
 mod mouse;
@@ -21,3 +23,5 @@ mod screens;
 mod settings;
 mod snippet_edit;
 mod tray;
+#[cfg(unix)]
+mod upgrade;

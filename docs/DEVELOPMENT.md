@@ -110,7 +110,7 @@ reason why it cannot be checked. It also names the enums of the app's operations
 entries, keys): the logs of the scenarios have to show each variant at least once. Each scenario
 gets a desktop and app of its own and `fixtures/<scenario>.launcher.json` if present; double Ctrl is
 the daemon's signal, sent by the scenario; power actions and opened files and links only log
-(`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from other apps come from `drag-source.js`.
+(`UTI_DRY_POWER`, `UTI_DRY_OPEN`), and what the file `UTI_DEBUG_FAIL` lists fails. Drops from other apps come from `drag-source.js`.
 `e2e/src/lib.rs` is the same everywhere; `linux.rs` and `windows.rs` do what depends on the system.
 Windows has no D-Bus: actions go to the file that `UTI_DEBUG_COMMANDS` names.
 
@@ -217,7 +217,7 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | PPA source packages | `packaging/deb/ppa.sh` assembles them, unsigned |
 | Release rehearsal | the files of the two builds and the notes are what a release needs: `tools/src/release.rs`, as `release.yml` before it publishes |
 | Installation (Fedora, Ubuntu, Arch) | the command blocks of `README.md` as they stand there, for a new user with systemd: the script, up to a running daemon after the next login, the removal, the installation by hand (`tools/readme/run.sh`). The hosts are replaced by Caddy with signed repositories of this run's packages. `tools/readme/blocks.toml` lists every block; one without an entry fails |
-| Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` |
+| Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04`, over those of 0.11.1, and used in its GNOME: `tools/e2e/run.sh` |
 | Merge gate | the only required check: every job that `Select jobs` picked passed |
 
 `codeql.yml` (Code scanning / CodeQL, all languages) runs on pushes to `main` and weekly. Actions are pinned by commit SHA; Dependabot (cargo, github-actions) opens grouped PRs monthly after a 7-day cooldown and they are merged by hand.

@@ -134,6 +134,7 @@ impl Runner {
                 .env("UTI_DEBUG_COMMANDS", &commands)
                 .env("UTI_DEBUG_SNAPSHOT", work.join("last.png"))
                 .env("UTI_DRY_POWER", "1")
+                .env("UTI_DEBUG_FAIL", work.join("fail"))
                 .env("UTI_DRY_OPEN", "1")
                 .stdin(Stdio::null());
             command

@@ -3,8 +3,10 @@
 //! Unlike GNOME, Windows asks for no confirmation: apps with unsaved work
 //! can still hold off a log out, restart or power off.
 
+use std::io;
 use std::os::windows::process::CommandExt;
 
+use gtk::{gio, glib};
 use windows_sys::Win32::System::Power::SetSuspendState;
 use windows_sys::Win32::System::Shutdown::{
     ExitWindowsEx, LockWorkStation, EWX_LOGOFF, SHTDN_REASON_FLAG_PLANNED,
@@ -13,21 +15,24 @@ use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::launcher::power::PowerAction;
 
-/// Performs `action`; with `dry_run` only logs it.
-pub fn run(action: PowerAction, dry_run: bool) {
+/// Performs `action`, and calls `failed` if that was refused; with `dry_run`
+/// only logs it.
+pub fn run(action: PowerAction, dry_run: bool, failed: impl FnOnce() + 'static) {
     eprintln!("power: {action:?}");
     if dry_run {
         return;
     }
-    // It returns when the computer wakes up again: uti would seem to hang.
-    if action == PowerAction::Suspend {
-        std::thread::spawn(|| perform(PowerAction::Suspend));
-    } else {
-        perform(action);
-    }
+    glib::spawn_future_local(async move {
+        // Suspending returns when the computer wakes up again: uti would seem
+        // to hang.
+        if let Ok(Err(e)) = gio::spawn_blocking(move || perform(action)).await {
+            eprintln!("power: {action:?} failed: {e}");
+            failed();
+        }
+    });
 }
 
-fn perform(action: PowerAction) {
+fn perform(action: PowerAction) -> io::Result<()> {
     // SAFETY: plain Win32 calls without pointers.
     let ok = unsafe {
         match action {
@@ -38,19 +43,23 @@ fn perform(action: PowerAction) {
             PowerAction::PowerOff => return shutdown("/s"),
         }
     };
-    if !ok {
-        eprintln!("power: {action:?} failed: {}", std::io::Error::last_os_error());
+    if ok {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
     }
 }
 
 /// Runs `shutdown.exe <mode> /t 0`, which also takes the privilege that
 /// `ExitWindowsEx` would need for restart and power off.
-fn shutdown(mode: &str) {
-    let result = std::process::Command::new("shutdown.exe")
+fn shutdown(mode: &str) -> io::Result<()> {
+    let status = std::process::Command::new("shutdown.exe")
         .args([mode, "/t", "0"])
         .creation_flags(CREATE_NO_WINDOW)
-        .spawn();
-    if let Err(e) = result {
-        eprintln!("power: shutdown.exe {mode} failed: {e}");
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("shutdown.exe {mode}: {status}")))
     }
 }

@@ -578,10 +578,18 @@ fn panel(
         } else {
             "launcher.editor.hintKeys"
         }))
-        .hexpand(true)
         .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["dim-label", "caption"])
+        .build();
+    // GTK closes an open popover that suddenly needs more room: a longer text
+    // gets the two lines that the buttons leave it.
+    let hint_room = gtk::ScrolledWindow::builder()
+        .focusable(false)
+        .hexpand(true)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::External)
+        .child(&hint)
         .build();
     let cancel = gtk::Button::builder().label(t("launcher.editor.cancel")).build();
     let save_button = gtk::Button::builder()
@@ -590,7 +598,7 @@ fn panel(
         .sensitive(read().is_some())
         .build();
     let buttons = gtk::Box::builder().spacing(6).build();
-    buttons.append(&hint);
+    buttons.append(&hint_room);
     buttons.append(&cancel);
     buttons.append(&save_button);
     let body = gtk::Box::builder()

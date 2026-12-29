@@ -110,6 +110,8 @@ pub enum Msg {
     /// Re-render the Launcher keeping its open levels (recent files
     /// changed).
     LauncherRefresh,
+    /// The system refused a power action.
+    PowerFailed(PowerAction),
     /// The folder delete confirmation closed; the folder id when confirmed.
     DeleteConfirmed(Option<String>),
     /// A Launcher row at this depth (0: the tab's list) was clicked.
@@ -651,6 +653,31 @@ impl App {
                 root.set_resizable(pinned);
                 self.window.set_pinned(pinned)
             },
+            // New rows would end a drag, a menu or a hover that opens a folder,
+            // and an open level would be another window: a click on it would go
+            // to what is behind. Until then the rows are of the old apps. A
+            // recent file that was removed has to go from its open level.
+            Msg::AppsChanged | Msg::IconsLoaded | Msg::LauncherRefresh
+                if self.drag.is_some()
+                    || self.ui.menu.is_visible()
+                    || self.nav.tree().is_waiting()
+                    || (self.window.is_visible()
+                        && !self.cascade.is_empty()
+                        && !matches!(msg, Msg::LauncherRefresh)) =>
+            {
+                let t = self.tx.clone();
+                glib::timeout_add_local_once(Duration::from_millis(200), move || send(&t, msg));
+                None
+            },
+            // The popup is hidden by then: shown again, to say so.
+            Msg::PowerFailed(action) => {
+                if let Some(command) = self.window.show(Instant::now()) {
+                    self.apply(command);
+                }
+                // Not in Settings, which may be open behind.
+                ui::tell_failed(&self.ui.root, "main.failed.power", action.label());
+                None
+            },
             Msg::LauncherRefresh => {
                 self.rerender_launcher(None);
                 None
@@ -882,19 +909,6 @@ impl App {
                     self.clipboard_read = Some(text.clone());
                     self.add_history(text);
                 }
-                None
-            },
-            // New rows would end a drag, a menu or a hover that opens a folder,
-            // and an open level would be another window: a click on it would go
-            // to what is behind. Until then the rows are of the old apps.
-            Msg::AppsChanged | Msg::IconsLoaded
-                if self.drag.is_some()
-                    || self.ui.menu.is_visible()
-                    || self.nav.tree().is_waiting()
-                    || (self.window.is_visible() && !self.cascade.is_empty()) =>
-            {
-                let t = self.tx.clone();
-                glib::timeout_add_local_once(Duration::from_millis(200), move || send(&t, msg));
                 None
             },
             Msg::AppsChanged => {
@@ -1223,21 +1237,28 @@ impl App {
         track_pointer(&list, d, &self.tx);
         drop_target(&list, DropList::Launcher(d), &self.tx, &self.ui.drop_ok);
         right_click_menu(&list, d, &self.tx);
-        if !point_to_row(&popover, &parent, &row) {
+        if point_to_row(&popover, &parent, &row) {
+            crate::desktop::open_level(&popover);
+        } else {
             // A list that was just filled again has no places for its rows yet.
+            // Opened before, the level would move under a resting pointer, and a
+            // click would go to the row that was there first.
             let (popover, row) = (popover.downgrade(), row.downgrade());
             parent.add_tick_callback(move |parent, _| match (popover.upgrade(), row.upgrade()) {
                 (Some(popover), Some(row))
-                    if row.parent().is_some() && !point_to_row(&popover, parent, &row) =>
+                    if row.parent().is_some() && popover.parent().is_some() =>
                 {
-                    glib::ControlFlow::Continue
+                    if !point_to_row(&popover, parent, &row) {
+                        return glib::ControlFlow::Continue;
+                    }
+                    crate::desktop::open_level(&popover);
+                    glib::ControlFlow::Break
                 },
                 _ => glib::ControlFlow::Break,
             });
         }
         let rows = entries.iter().map(|e| self.sources().row(e)).collect();
         self.nav.tree_mut().push(depth, index, rows, enter);
-        crate::desktop::open_level(&popover);
         self.cascade.push(CascadeLevel {
             popover,
             list,
@@ -2539,7 +2560,7 @@ impl App {
 
     fn save_history(&mut self) {
         if let Err(e) = self.history.save(&ClipboardStore::get_storage_path()) {
-            eprintln!("Failed to save clipboard history: {e}");
+            self.not_saved("clipboard.json", &e);
         }
     }
 
@@ -2675,7 +2696,15 @@ impl App {
 
     /// Performs `action`; only logs it with `UTI_DRY_POWER` (e2e checks).
     fn power(&self, action: PowerAction) {
-        crate::sys::power::run(action, std::env::var_os("UTI_DRY_POWER").is_some());
+        let t = self.tx.clone();
+        // Once the popup is hidden, which would hide it again.
+        let failed = move || {
+            glib::timeout_add_local_once(MENU_SETTLE, move || send(&t, Msg::PowerFailed(action)));
+        };
+        if crate::sys::has_to_fail("power") {
+            return failed();
+        }
+        crate::sys::power::run(action, std::env::var_os("UTI_DRY_POWER").is_some(), failed);
     }
 
     /// Rows come from the tree, installed apps and their recent files.
@@ -3341,7 +3370,8 @@ impl App {
                 .and_downcast::<gtk::Revealer>()
                 .map(|revealer| revealer.is_child_revealed()),
             "told": ui::told(root),
-            "dialog": root.visible_dialog().is_some(),
+            // In a window of its own while the popup is unpinned.
+            "dialog": self.question.upgrade().is_some_and(|question| question.is_mapped()),
             // What the page says instead of rows.
             "message": self.ui.lists.get(&self.nav.tab()).and_then(|list| {
                 let page = list.first_child().and_downcast::<adw::StatusPage>()?;
@@ -4169,6 +4199,9 @@ fn register_actions(app: &adw::Application, tx: &Sender) {
                 Some("menu") => Key::Menu,
                 Some("delete") => Key::Delete,
                 Some("f2") => Key::Rename,
+                // As when the system has removed a recent file, which takes
+                // a moment too short to do anything in.
+                Some("refresh-launcher") => return send(&t, Msg::LauncherRefresh),
                 // The Settings window's close button.
                 Some("close-settings") => return send(&t, Msg::DebugSetting("close".into())),
                 Some("snap-settings") => return send(&t, Msg::DebugSnapshotSettings),
