@@ -91,7 +91,7 @@ fn obs(get: Get, _: &[&str]) -> Option<String> {
     let folder = "https://download.opensuse.org/repositories/home:/noppomario:/uti/Arch/x86_64";
     let database = get(&format!("{folder}/home_noppomario_uti_Arch.db"))?;
     let names = pipe("tar", &["-tz"], &database);
-    Some(regex(r"(?m)^uti-(\d[\d.]*)-\d+/").captures(&names)?[1].to_string())
+    Some(regex(r"(?m)^uti-(\d[\d.]*)-[\d.]+/").captures(&names)?[1].to_string())
 }
 
 fn winget(get: Get, releases: &[&str]) -> Option<String> {
@@ -175,7 +175,7 @@ mod tests {
         let gzip = Command::new("sh").args(["-c", "printf %s \"$0\" | gzip", &packages]).output();
         let build = json!({"source_package": {"version": format!("{version}-1")}});
         let build = json!({"builds": {"latest_succeeded": build}});
-        let database = database(&["uti-daemon-9-1", &format!("uti-{version}-1")]);
+        let database = database(&["uti-daemon-9-1", &format!("uti-{version}-1.1")]);
         let pages: [(&str, Vec<u8>); 6] = [
             ("install.sh", "#!/bin/bash".into()),
             ("uti.json", json!({ "version": version }).to_string().into()),

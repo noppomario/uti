@@ -46,7 +46,7 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     mapfile -t scenarios <<<"$names"
   fi
   # Emptied each time: only what is one of its folders.
-  if [[ $work/ != "$root/target/"* && ! -e $work/.uti-e2e && -n "$(ls -A "$work" 2>/dev/null)" ]]; then
+  if [[ $work != "$root/target/e2e" && ! -e $work/.uti-e2e && -n "$(ls -A "$work" 2>/dev/null)" ]]; then
     echo "E2E_OUT=$work has files that are not from here" >&2
     exit 1
   fi
@@ -61,7 +61,8 @@ if [[ -z "${E2E_INNER:-}" ]]; then
     mkdir -p "$out"
     : >"$work/$name.txt"
     # The config folder also holds the settings of the desktop (dconf), not the user's.
-    XDG_RUNTIME_DIR="$(mktemp -d)" XDG_CONFIG_HOME="$out/config" E2E_INNER=1 E2E_OUT="$out" dbus-run-session -- "$0" "$1" \
+    # The longest takes a minute: one that hangs must not stop the others.
+    XDG_RUNTIME_DIR="$(mktemp -d)" XDG_CONFIG_HOME="$out/config" E2E_INNER=1 E2E_OUT="$out" timeout -k 20 300 dbus-run-session -- "$0" "$1" \
       >>"$work/$name.txt" 2>"$out/stderr.log" || echo "FAIL $name did not pass" >>"$work/$name.txt"
     # `cargo test` is content with a name that no test has.
     [[ -s "$work/$name.txt" ]] || echo "FAIL $name checked nothing" >"$work/$name.txt"
@@ -93,6 +94,8 @@ if [[ -z "${E2E_INNER:-}" ]]; then
       mv "$work/$name.txt" "$work/first-try-$name.log"
       sed 's/^/first try: /' "$work/first-try-$name.log"
       report "$name"
+      rm -rf "$work/first-try-$name"
+      mv "$work/$name" "$work/first-try-$name"
       run_one "$name" || true
       sed -n 's/^FAIL/retry/p' "$work/first-try-$name.log" >>"$work/$name.txt"
     fi
@@ -111,6 +114,9 @@ mkdir -p "$work/config/uti" "$work/data"
 cp -r "$here/fixtures/recently-used.xbel" "$here/fixtures/files.xbel" "$here/fixtures/applications" \
   "$work/data/"
 sed -i "s|@DATA@|$work/data|g" "$work/data/applications/"*.desktop
+# The files of the histories: only those that are there are listed.
+mkdir -p /tmp/e2e
+touch /tmp/e2e/{notes.txt,report.odt,draft.txt}
 printf '{"theme": {"size": "%s"}, "language": "%s"}\n' "${E2E_SIZE:-normal}" "${E2E_LANG:-en}" \
   >"$work/config/uti/config.json"
 # Folders for directory levels: hidden and backup files, a subfolder, and
@@ -134,6 +140,14 @@ start_gnome() {
   shell_home="$work/shell"
   extension="$shell_home/data/gnome-shell/extensions/uti@noppomario.github.io"
   mkdir -p "$extension" "$shell_home/config/glib-2.0/settings"
+  # What the panel button starts once uti has ended.
+  mkdir -p "$shell_home/data/applications"
+  cat >"$shell_home/data/applications/io.github.noppomario.uti.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=uti
+Exec=touch "$work/data/started by the panel"
+EOF
   cp -r "$root/gnome-extension/"{extension.js,metadata.json,schemas} "$extension/"
   glib-compile-schemas "$extension/schemas"
   cat >"$shell_home/config/glib-2.0/settings/keyfile" <<EOF

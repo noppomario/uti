@@ -2,7 +2,7 @@
 //! beside the popup (ADR-043): `launcher.json` and the rows after each edit.
 //! Rows as in launcher.rs.
 
-use uti_e2e::{children, names, Desktop, Key, Point, Uti};
+use uti_e2e::{children, names, wait_for, Desktop, Key, Point, Uti};
 
 /// Room on the left for the editor.
 const POINTER: Point = [600.0, 150.0];
@@ -106,6 +106,12 @@ fn edit() {
     uti.check("a folder with items asks first", || uti.state().dialog);
     let has_office = || names(&items()).iter().any(|n| n == "Office");
     uti.stays("the folder stays until confirmed", has_office);
+    uti.hide();
+    uti.show_launcher(POINTER);
+    uti.check("the question is gone with the popup", || !uti.state().dialog && has_office());
+    uti.menu(uti.entry(0, "Office"));
+    uti.pick("delete");
+    wait_for(|| uti.state().dialog);
     input.key(Key::Enter);
     uti.check("confirming deletes it", || !has_office());
     uti.check("and its row", || !uti.state().levels[0].has("Office") && !uti.state().dialog);

@@ -667,10 +667,19 @@ impl Uti {
 
     /// Ends uti and starts it again with `args`.
     pub fn restart(&self, args: &str) {
+        self.restart_after(args, |_| self.action("quit", ""));
+    }
+
+    /// Starts uti again, hidden, after it was killed, as by a crash.
+    pub fn kill(&self) {
+        self.restart_after("--minimized", os::kill);
+    }
+
+    fn restart_after(&self, args: &str, end: impl FnOnce(&str)) {
         let pid = || read(self.work.join("uti.pid"));
         let old = pid();
         write(self.work.join("restart-uti"), &format!("{args}\n"));
-        self.action("quit", "");
+        end(old.trim());
         assert!(wait_for(|| ![old.as_str(), ""].contains(&pid().as_str())), "uti ends");
         assert!(self.answers(), "uti starts again");
     }

@@ -76,6 +76,10 @@ pub fn running(pid: &str) -> bool {
     Path::new("/proc").join(pid).exists()
 }
 
+pub fn kill(pid: &str) {
+    run("kill", &["-9", pid]);
+}
+
 pub fn in_path(program: &str) -> bool {
     std::env::split_paths(&env("PATH")).any(|folder| folder.join(program).exists())
 }

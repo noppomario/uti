@@ -2,7 +2,7 @@
 //! (directory), 1 Big/ (205 files), 2 b.txt, 3 example.com, 4 Recent Files, 5
 //! ---, 6 Drop/, 7 Settings, 8 a link of the fixtures' own app.
 
-use uti_e2e::{wait_for, Key, Point, Uti};
+use uti_e2e::{wait_for, Desktop, Key, Point, Uti};
 
 const POINTER: Point = [200.0, 150.0];
 
@@ -104,6 +104,9 @@ fn nodes() {
         let mut opened = log.lines().filter(|l| l.contains("open: folder of "));
         opened.any(|l| l.ends_with("/tree/Docs/a.pdf"))
     });
+    if matches!(uti.desktop, Desktop::Sway | Desktop::Hyprland) {
+        uti.check("the popup leaves it the keyboard", || !uti.visible());
+    }
     menu();
     uti.pick("copy-path");
     input.ctrl('f');

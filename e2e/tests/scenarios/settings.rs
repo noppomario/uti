@@ -265,6 +265,17 @@ fn settings() {
         value("launcher.json has errors, so items cannot be edited").is_some()
     });
 
+    // A folder can be neither read nor copied.
+    let file = uti.config_path("snippets.json");
+    uti_e2e::wait_for(|| fs::remove_file(&file).is_ok());
+    fs::create_dir(&file).expect("a folder in its place");
+    fs::write(format!("{file}/inside"), "mine").expect("a file in it");
+    uti.restart("--minimized");
+    uti.check("starts with a file it cannot read", || uti.show(POINTER));
+    uti.hide();
+    uti.expect("and leaves that alone", "mine", || read("snippets.json/inside"));
+    fs::remove_dir_all(&file).expect("the folder goes");
+
     uti.feature("first-start");
     for path in FILES.map(|name| uti.config_path(name)).into_iter().chain([uti.history_path()]) {
         // Windows may still hold one for a moment.
