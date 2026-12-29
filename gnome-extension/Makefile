@@ -42,9 +42,10 @@ logs:
 
 # Development: watch for changes and reinstall
 dev:
+	@command -v inotifywait >/dev/null || { echo "inotifywait is missing: install inotify-tools"; exit 1; }
 	@echo "Watching for changes..."
 	@while true; do \
-		inotifywait -q -e modify extension.js metadata.json; \
-		make reinstall; \
+		inotifywait -q -e modify extension.js metadata.json || exit 1; \
+		$(MAKE) reinstall || exit 1; \
 		echo "Reinstalled. Restart GNOME Shell to apply changes."; \
 	done
