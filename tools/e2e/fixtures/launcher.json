@@ -11,7 +11,7 @@
       "type": "folder",
       "name": "Dev",
       "children": [
-        { "type": "command", "name": "Terminal", "command": "true", "args": ["terminal"] },
+        { "type": "command", "name": "Terminal", "command": "touch", "args": ["@DATA@/started terminal"] },
         { "type": "separator" },
         {
           "type": "folder",

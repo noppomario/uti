@@ -13,7 +13,8 @@
   "general": {
     "autoStart": {
       "label": "Launch at Login",
-      "description": "Automatically start uti when you log in"
+      "description": "Automatically start uti when you log in",
+      "failed": "Could not change Launch at Login"
     },
     "language": {
       "label": "Display Language",
@@ -266,6 +267,12 @@
       "show": "Show uti",
       "settings": "Settings…",
       "quit": "Quit"
+    },
+    "failed": {
+      "start": "Could not start {name}",
+      "open": "Could not open {name}",
+      "save": "Could not save {name}",
+      "load": "Not loaded because of errors: {name}"
     }
   }
 }

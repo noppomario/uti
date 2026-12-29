@@ -12,6 +12,7 @@
 #   uti\share\uti\icons.gresource  Adwaita's symbolic and 16 px icons (sys/icons)
 #   uti\share\glib-2.0\schemas\   compiled GSettings schemas
 #   uti\share\locale\ja\          GTK and libadwaita translations
+#   uti\licenses\                the licenses of those libraries and icons
 #   uti\data\                     settings and history (makes the copy portable;
 #                                 only in the -portable zip)
 param(
@@ -110,6 +111,48 @@ uti keeps its settings and clipboard history in this folder, so this copy of
 uti is portable. Delete the folder to keep them in %APPDATA%\uti instead.
 "@
 Copy-Item "$root\LICENSE" "$app\LICENSE.txt"
+
+# The license of every DLL: in the build of GTK, or in licenses\ here where
+# that has none.
+$licenses = [ordered]@{
+    "adwaita-icon-theme" = @(), "$Gtk\share\licenses\adwaita-icon-theme\COPYING*"
+    "cairo"         = @("cairo-*"), "$Gtk\share\doc\cairo\COPYING", "$Gtk\share\doc\pycairo\COPYING-*"
+    "expat"         = @("libexpat"), "$Gtk\share\doc\expat\COPYING"
+    "fontconfig"    = @("fontconfig-*"), "$Gtk\share\doc\fontconfig\COPYING"
+    "freetype"      = @("freetype-*"), "$PSScriptRoot\licenses\freetype\*"
+    "fribidi"       = @("fribidi-*"), "$Gtk\share\doc\fribidi\COPYING"
+    "gdk-pixbuf"    = @("gdk_pixbuf-*"), "$Gtk\share\doc\gdk-pixbuf\COPYING"
+    "gettext"       = @("intl"), "$Gtk\share\doc\glib\LGPL-2.1-or-later.txt"
+    "glib"          = @("gio-*", "glib-*", "gmodule-*", "gobject-*", "gthread-*"), "$Gtk\share\doc\glib\*.txt"
+    "graphene"      = @("graphene-*"), "$PSScriptRoot\licenses\graphene\*"
+    "gtk4"          = @("gtk-4-*"), "$Gtk\share\doc\gtk4\COPYING"
+    "harfbuzz"      = @("harfbuzz*"), "$Gtk\share\doc\harfbuzz\COPYING"
+    "libadwaita"    = @("adwaita-*"), "$Gtk\share\doc\libadwaita\COPYING"
+    "libepoxy"      = @("epoxy-*"), "$Gtk\share\doc\libepoxy\COPYING"
+    "libffi"        = @("ffi-*"), "$Gtk\share\doc\libffi\LICENSE"
+    "libjpeg-turbo" = @("jpeg*"), "$Gtk\share\doc\libjpeg-turbo\LICENSE.md", "$Gtk\share\doc\libjpeg-turbo\README.ijg"
+    "libpng"        = @("libpng*"), "$Gtk\share\doc\libpng\LICENSE"
+    "ministream"    = @("ministream-*"), "$Gtk\share\doc\ministream\COPYING"
+    "pango"         = @("pango*"), "$Gtk\share\doc\pango\COPYING"
+    "pcre2"         = @("pcre2-*"), "$PSScriptRoot\licenses\pcre2\*"
+    "pixman"        = @("pixman-*"), "$Gtk\share\doc\pixman\COPYING"
+    "tiff"          = @("tiff"), "$Gtk\share\doc\tiff\manual\html\_sources\project\license.rst.txt"
+    "win-iconv"     = @("iconv"), "$Gtk\share\doc\win-iconv\COPYING"
+    "zlib"          = @("zlib*"), "$Gtk\share\doc\zlib\README"
+}
+$covered = @("vcruntime*", "msvcp*", "concrt*", "vccorlib*") # Visual C++: Microsoft lets apps ship them
+foreach ($library in $licenses.Keys) {
+    $dlls, $files = $licenses[$library]
+    $covered += $dlls
+    $to = New-Item -ItemType Directory -Force "$app\licenses\$library"
+    foreach ($file in $files) {
+        if (-not (Test-Path $file)) { throw "No license of $library at $file" }
+        Copy-Item $file $to
+    }
+}
+foreach ($dll in Get-ChildItem $app -Filter *.dll) {
+    if (-not ($covered | Where-Object { $dll.BaseName -like $_ })) { throw "No license for $($dll.Name) in bundle.ps1" }
+}
 
 $base = (Resolve-Path $app).Path
 Get-ChildItem $app -File | Where-Object Length -gt 1MB | Sort-Object Length -Descending |

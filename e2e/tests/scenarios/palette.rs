@@ -69,9 +69,14 @@ fn palette() {
     uti.check("Power and Session", || texts().iter().any(|t| t == "Lock"));
     input.key(Key::Down);
     uti.expect("Down selects Lock", Some(1), selected);
-    [Key::Enter, Key::Down, Key::Enter].into_iter().for_each(|key| input.key(key));
+    input.key(Key::Enter);
+    input.key(Key::Down);
+    // Not a row of the Launcher, where GTK has the focus.
+    input.type_text(" ");
     let added = ["power:lock", "power:suspend", "Settings"];
-    uti.expect("Enter adds before the row it was opened on", added, || labels()[4..7].to_vec());
+    uti.expect("Enter and Space add before the row it was opened on", added, || {
+        labels()[4..7].to_vec()
+    });
     let shown = ["Lock", "Suspend", "Settings"];
     uti.expect("and shows them", shown, || uti.texts(0)[4..7].to_vec());
     uti.stays("the palette stays open", || open() && uti.state().focus == "Palette");

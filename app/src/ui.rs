@@ -115,6 +115,62 @@ pub fn map_key(key: gdk::Key, state: gdk::ModifierType) -> Option<Key> {
     })
 }
 
+/// Space, with which GTK's list activates a row.
+pub fn is_space(key: gdk::Key, state: gdk::ModifierType) -> bool {
+    matches!(key, gdk::Key::space | gdk::Key::KP_Space) && is_plain(state)
+}
+
+/// Says `text` at the bottom of `window`, whose content is a toast overlay,
+/// for some seconds.
+pub fn tell(window: &adw::ApplicationWindow, text: &str) {
+    let Some(overlay) = window.content().and_downcast::<adw::ToastOverlay>() else {
+        return;
+    };
+    // One at a time: the last failure is the one to read.
+    overlay.dismiss_all();
+    overlay.add_toast(adw::Toast::builder().title(text).use_markup(false).build());
+}
+
+/// As [`tell`], that something with `name` failed: text `key`.
+pub fn tell_failed(window: &adw::ApplicationWindow, key: &'static str, name: &str) {
+    tell(window, &crate::i18n::t(key).replace("{name}", name));
+}
+
+/// Says that `name` was not opened, unless the user closed the question which
+/// app to use.
+pub fn not_opened(window: &adw::ApplicationWindow, name: &str, error: &glib::Error) {
+    let closed = error.matches(gtk::DialogError::Dismissed)
+        || error.matches(gtk::DialogError::Cancelled)
+        || error.matches(gio::IOErrorEnum::Cancelled);
+    if !closed {
+        eprintln!("Failed to open {name}: {error}");
+        tell_failed(window, "main.failed.open", name);
+    }
+}
+
+/// The content of a window that [`tell`] is for.
+pub fn toast_overlay(child: &impl IsA<gtk::Widget>) -> adw::ToastOverlay {
+    let overlay = adw::ToastOverlay::new();
+    overlay.set_child(Some(child));
+    overlay
+}
+
+/// What [`tell`] shows in `window` (for e2e tests).
+pub fn told(window: &adw::ApplicationWindow) -> Option<String> {
+    fn label(widget: &gtk::Widget) -> Option<String> {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            return Some(label.text().to_string());
+        }
+        std::iter::successors(widget.first_child(), gtk::Widget::next_sibling)
+            .find_map(|child| label(&child))
+    }
+    let overlay = window.content().and_downcast::<adw::ToastOverlay>()?;
+    // Its other child is the page.
+    std::iter::successors(overlay.first_child(), gtk::Widget::next_sibling)
+        .filter(|child| Some(child) != overlay.child().as_ref())
+        .find_map(|toast| label(&toast))
+}
+
 /// Keys with which GTK's list would select a row that [`map_key`] does not
 /// tell of.
 pub fn moves_selection(key: gdk::Key) -> bool {

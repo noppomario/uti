@@ -40,7 +40,7 @@ This document explains how to configure `~/.config/uti/launcher.json`.
 | `recent`    | `name`                                                  | Recent files of every app (Windows: Explorer's)             |
 
 A command shows the icon of the installed app that runs the same program (and, when several
-do, the same arguments); set `icon` to an icon name or an absolute file path to override it.
+do, the same arguments); set `icon` to an icon name or a file path (absolute, or below `~`) to override it.
 
 Items can also be edited from the launcher itself (right-click, Menu key or F2); uti then
 rewrites the file with an `id` on every item. Items it cannot read (an unknown `type`, invalid

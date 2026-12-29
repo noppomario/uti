@@ -198,11 +198,18 @@ ok "an incomplete installation is refused"
 remove_package uti
 if [[ $system == ubuntu ]]; then
   remove_package gnome-shell-extension-uti
-  in_box bash -c 'rm -f /etc/apt/sources.list.d/noppomario-*; sed -i "s/^ID=.*/ID=debian/; /^ID_LIKE=/d" /etc/os-release'
-  out=$(step script) || fail "script on Debian: $out"
-  for package in uti uti-daemon gnome-shell-extension-uti; do installed "$package" || fail "Debian: $package is missing: $out"; done
-  ! in_box grep -rqi noppomario /etc/apt/sources.list.d || fail "the PPA is added on Debian"
-  ok "Debian gets the files of the release"
+  # The files of the release, where the PPA has nothing.
+  files() {
+    in_box bash -c "rm -f /etc/apt/sources.list.d/noppomario-*; $2"
+    out=$(step script) || fail "script on $1: $out"
+    for package in uti uti-daemon gnome-shell-extension-uti; do installed "$package" || fail "$1: $package is missing: $out"; done
+    ! in_box grep -rqi noppomario /etc/apt/sources.list.d || fail "the PPA is added on $1"
+    ok "$1 gets the files of the release"
+  }
+  files "an Ubuntu newer than uti, with dnf" 'sed -i "s/^\(VERSION\|UBUNTU\)_CODENAME=.*/\1_CODENAME=zany/" /etc/os-release
+    ln -s /bin/false /usr/local/bin/dnf'
+  remove_package uti uti-daemon gnome-shell-extension-uti
+  files Debian 'sed -i "s/^ID=.*/ID=debian/; /^ID_LIKE=/d" /etc/os-release'
 else
   in_box bash -c 'rm -rf /var/cache/pacman/pkg/uti-* /var/cache/libdnf5/*'
   in_box find /standin \( -name 'uti-[0-9]*.rpm' -o -name 'uti-[0-9]*.pkg.tar.*' ! -name '*.sig' \) -exec truncate -s +1 {} +

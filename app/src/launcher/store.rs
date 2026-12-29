@@ -65,7 +65,14 @@ impl LauncherFile {
             Err(e) if self.error == Some(e.to_string()) => return false,
             _ => {},
         }
-        *self = Self::load(path);
+        let read = Self::load(path);
+        if read.editable() {
+            *self = read;
+        } else {
+            // The items stay, and cannot be edited until the file is right.
+            self.error = read.error;
+            self.on_disk = read.on_disk;
+        }
         true
     }
 
@@ -337,7 +344,10 @@ mod tests {
         std::fs::write(&path, "broken").unwrap();
         assert!(matches!(f.edit(&path, push_separator), Err(EditError::Invalid(_))));
         assert!(!f.editable());
+        assert_eq!(f.nodes.len(), 2, "the items are still shown");
         assert!(!f.reload_if_changed(&path), "unchanged since");
+        std::fs::write(&path, r#"{"items": []}"#).unwrap();
+        assert!(f.reload_if_changed(&path) && f.editable() && f.nodes.is_empty());
     }
 
     #[cfg(windows)]

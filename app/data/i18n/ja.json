@@ -13,7 +13,8 @@
   "general": {
     "autoStart": {
       "label": "ログイン時に起動",
-      "description": "ログイン時に uti を自動起動する"
+      "description": "ログイン時に uti を自動起動する",
+      "failed": "ログイン時の自動起動を変更できませんでした"
     },
     "language": {
       "label": "表示言語",
@@ -266,6 +267,12 @@
       "show": "utiを表示",
       "settings": "設定…",
       "quit": "終了"
+    },
+    "failed": {
+      "start": "{name} を起動できませんでした",
+      "open": "{name} を開けませんでした",
+      "save": "{name} を保存できませんでした",
+      "load": "エラーがあるため読み込めませんでした: {name}"
     }
   }
 }
