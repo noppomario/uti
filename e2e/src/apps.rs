@@ -83,18 +83,16 @@ impl DragSource {
         let probe = uti.work.join("probe.json");
         let _ = fs::remove_file(&probe);
         let args = [&items.to_string(), probe.to_str().expect("a path in UTF-8")];
-        let app = uti.spawn("drag-source", &args);
-        let mut origin = None;
+        let mut source = Self {
+            app: uti.spawn("drag-source", &args),
+            log: uti.work.join("drag-source.log"),
+            origin: Point::default(),
+        };
         let found = poll(Duration::from_secs(40), || {
-            origin = Self::find(uti, &probe);
-            origin.is_some()
+            Self::find(uti, &probe).map(|origin| source.origin = origin).is_some()
         });
         assert!(found, "the window to drag from");
-        Self {
-            app,
-            log: uti.work.join("drag-source.log"),
-            origin: origin.unwrap_or_default(),
-        }
+        source
     }
 
     /// Where its rows start, if they are anywhere now.

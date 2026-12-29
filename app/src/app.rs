@@ -653,13 +653,14 @@ impl App {
                 root.set_resizable(pinned);
                 self.window.set_pinned(pinned)
             },
-            // New rows would end a drag or a menu, and an open level would be
-            // another window: a click on it would go to what is behind. Until
-            // then the rows are of the old apps. A recent file that was removed
+            // New rows would end a drag, a menu or a hover that opens a folder,
+            // and an open level would be another window: a click on it would go
+            // to what is behind. Until then the rows are of the old apps. A recent file that was removed
             // has to go from its open level.
             Msg::AppsChanged | Msg::IconsLoaded | Msg::LauncherRefresh
                 if self.drag.is_some()
                     || self.ui.menu.is_visible()
+                    || self.nav.tree().is_waiting()
                     || (self.window.is_visible()
                         && !self.cascade.is_empty()
                         && !matches!(msg, Msg::LauncherRefresh)) =>
@@ -691,12 +692,33 @@ impl App {
                         (self.ui.root.clone(), self.ui.lists.clone(), self.nav.tab());
                     // After the first layout, so rows have their real size.
                     let applied = self.applied_size.clone();
-                    glib::idle_add_local_once(move || {
-                        if let Some(size) = fit_to_rows(&root, &lists, tab) {
+                    // One left over from a show that ended early may come later.
+                    let fit = move |root: &adw::ApplicationWindow| {
+                        if fitted.get() {
+                            return;
+                        }
+                        if let Some(size) = fit_to_rows(root, &lists, tab) {
                             fitted.set(true);
                             applied.set(size);
                             crate::desktop::set_size(root.upcast_ref(), size.0, size.1);
                         }
+                    };
+                    glib::idle_add_local_once(move || {
+                        if root.height() > 0 {
+                            return fit(&root);
+                        }
+                        // Hidden again: the next show does it.
+                        if !root.is_visible() {
+                            return;
+                        }
+                        // Shown, but the compositor has not told its size yet.
+                        root.add_tick_callback(move |root, _| {
+                            if root.height() == 0 {
+                                return glib::ControlFlow::Continue;
+                            }
+                            fit(root);
+                            glib::ControlFlow::Break
+                        });
                     });
                 }
                 debug_snapshot(&self.ui.root, &[]);
@@ -1194,6 +1216,8 @@ impl App {
         };
         self.truncate_cascade(depth);
         self.read_recent_apps();
+        // For the next time, if the popup is pinned.
+        self.look_for_gone_files();
         let entries = self.sources().children(&entry);
         let empty = if self.sources().menu_children(&entry).is_some() {
             crate::i18n::t("main.rows.empty")
@@ -1393,6 +1417,7 @@ impl App {
     fn apply(&mut self, command: WindowCommand) {
         match command {
             WindowCommand::PositionAndPresent(tab) => {
+                self.look_for_gone_files();
                 self.clear_searches();
                 let effect = self.nav.select_tab(tab);
                 self.navigate(effect);
@@ -2692,6 +2717,11 @@ impl App {
         }
     }
 
+    /// Has recent files looked at in the background, for the lists opened next.
+    fn look_for_gone_files(&self) {
+        recent_files::look_for_gone(crate::launcher::history_sources(&self.launcher.nodes));
+    }
+
     /// Reads which apps have recent files (once per level built).
     fn read_recent_apps(&mut self) {
         self.recent_apps = recent_files::get_available_apps().into_iter().collect();
@@ -3305,6 +3335,8 @@ impl App {
             "offset": [root.surface_transform().0, root.surface_transform().1],
             "pinned": self.ui.pin.is_active(),
             "tab": ui::page_name(self.nav.tab()),
+            // The last tab still fades out, and takes the pointer.
+            "fading": self.ui.stack.is_transition_running(),
             "active": tree.active(),
             "levels": levels,
             "menu": self.ui.menu.is_visible(),
@@ -4012,7 +4044,8 @@ fn fit_to_rows(
     lists: &HashMap<Tab, gtk::ListBox>,
     tab: Tab,
 ) -> Option<(i32, i32)> {
-    let listbox = lists.get(&tab)?;
+    // Not one of another tab, which may have other rows.
+    let listbox = lists.get(&tab).filter(|list| list.is_mapped())?;
     // Two rows are needed to know the pitch.
     let a = listbox.row_at_index(0)?.compute_bounds(listbox)?;
     let b = listbox.row_at_index(1)?.compute_bounds(listbox)?;

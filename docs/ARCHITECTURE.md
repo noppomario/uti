@@ -53,7 +53,7 @@ double clicks and right clicks while left is held.
 | Service | `uti-daemon.service` (systemd user) |
 
 A tap is a short Ctrl press with no other key in between; two taps within
-300 ms trigger (`core/src/detector.rs`). Two left presses within 400 ms are a
+300 ms trigger (`core/src/detector.rs`), unless another key is held then. Two left presses within 400 ms are a
 double click (`core/src/click.rs`), wherever the pointer is. Both live in
 `uti-core` (`core/`), which the Windows app shares.
 

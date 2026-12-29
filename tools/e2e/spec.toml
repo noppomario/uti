@@ -90,7 +90,7 @@ hover = "resting on a folder opens it after a delay, its first row level with th
 diagonal = "moving diagonally into an open folder keeps it open"
 hover-sibling = "resting on another row closes the open folder"
 keys = "digits and arrow keys open, enter and leave folders"
-recent = "a command lists its recent files, and Enter opens one"
+recent = "a command lists its recent files without deleted ones, and Enter opens one"
 click = "a click opens a folder and starts a command"
 space = "Space starts the selected item, also in a folder"
 click-level = "clicks inside an open folder keep the popup, pinned or not"
@@ -218,7 +218,7 @@ whole-rows = "the last row is not cut, also if there were no copies at first"
 
 [open]
 double-ctrl = "left, right or one of each Ctrl tapped twice opens and closes it"
-not-double-ctrl = "one tap, slow taps, a held Ctrl, Ctrl+C Ctrl+V and both Ctrls do not open it"
+not-double-ctrl = "one tap, slow taps, a held Ctrl, Ctrl+C Ctrl+V, both Ctrls and Ctrl twice while another key is held do not open it"
 triple-ctrl = "three quick taps open it once"
 command-line = "uti, --toggle, --settings, --minimized and --version with uti running"
 cold-start = "uti, --toggle, --settings and --minimized without uti running"

@@ -48,6 +48,10 @@ fn open() {
                 "both Ctrls held together",
                 vec![(L, true, 40), (R, true, 40), (L, false, 40), (R, false, 0)],
             ),
+            (
+                "two taps while another key is held",
+                [&[(C, true, 60)], &tap(60)[..], &tap(60), &[(C, false, 0)]].concat(),
+            ),
         ] {
             triggers.play(&steps);
             // Also long enough that its taps do not count for the next.

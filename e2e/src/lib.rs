@@ -267,7 +267,9 @@ impl Uti {
         let mut same = 0;
         wait_for(|| {
             let now = self.ask();
-            same = if now == last { same + 1 } else { 0 };
+            // Where frames are slow, a tab fades longer than nothing else moves.
+            let fading = now.as_ref().is_some_and(|state| state.contains(r#""fading":true"#));
+            same = if now == last && !fading { same + 1 } else { 0 };
             last = now;
             sleep(20);
             same == 4
