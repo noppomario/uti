@@ -99,7 +99,7 @@ else
     timeout "$1" docker build --progress plain -t "uti-readme-$system" --build-arg "BASE=$image" \
       --build-arg "SYSTEM=$system" - <"$here/Dockerfile" >&2
   }
-  build 200 || build 200
+  build 240 || build 300
 fi
 trap 'docker rm -f "$box" >/dev/null' EXIT
 docker run -d --name "$box" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp:exec \

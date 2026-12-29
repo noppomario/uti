@@ -1,8 +1,8 @@
 name: Containers
 
 # The ready containers of ci.yml (tools/src/images.rs): when what they install
-# changed, and weekly before the run of everything, for updates of the
-# distributions. Pull requests build them only to try it.
+# changed, and weekly for updates of the distributions, with the run of
+# everything (ci.yml) after it. Pull requests build them only to try it.
 on:
   push:
     branches: [main]
@@ -49,7 +49,7 @@ jobs:
       matrix:
         name: ${{ fromJSON(needs.select.outputs.names) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -70,20 +70,19 @@ jobs:
         if: github.event_name != 'pull_request'
         run: uti-tools images build ${{ matrix.name }} --push
 
-  # Without new containers the weekly run would check last week's packages.
-  report:
-    name: Report the failure
-    needs: [select, build]
-    if: failure() && github.event_name == 'schedule'
+  # Not a schedule of its own: GitHub starts those hours late, in any order.
+  everything:
+    name: Start the weekly run
+    needs: build
+    if: always() && contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read
-      issues: write
+      actions: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/report
-        with:
-          title: Containers for CI cannot be built
+      # Without new containers it installs the packages itself.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          READY: ${{ needs.build.result == 'success' }}
+        run: gh workflow run ci.yml --ref main -f "ready=$READY"

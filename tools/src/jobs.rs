@@ -338,7 +338,7 @@ mod tests {
         let again = selected("push", &["app/src/ui.rs"], false);
         assert_eq!(&everything() - &again, Names::from(["mutants"]));
         assert_eq!(selected("push", &["Cargo.lock"], true), union(&[CACHES, DESKTOPS]));
-        assert!(has(&selected("schedule", &[], false), &["rawhide", "stores", "mutants"]));
+        assert!(has(&selected("workflow_dispatch", &[], false), &["rawhide", "stores", "mutants"]));
     }
 
     #[test]
