@@ -94,8 +94,12 @@ if [[ $image == ghcr.io/* ]]; then
   docker pull -q "$image" >/dev/null
   docker tag "$image" "uti-readme-$system"
 else
-  docker build -q -t "uti-readme-$system" --build-arg "BASE=$image" --build-arg "SYSTEM=$system" \
-    - <"$here/Dockerfile" >/dev/null
+  # A mirror that sends next to nothing: start again, with new connections.
+  build() {
+    timeout "$1" docker build --progress plain -t "uti-readme-$system" --build-arg "BASE=$image" \
+      --build-arg "SYSTEM=$system" - <"$here/Dockerfile" >&2
+  }
+  build 240 || build 300
 fi
 trap 'docker rm -f "$box" >/dev/null' EXIT
 docker run -d --name "$box" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp:exec \
