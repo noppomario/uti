@@ -666,7 +666,11 @@ impl App {
                         (self.ui.root.clone(), self.ui.lists.clone(), self.nav.tab());
                     // After the first layout, so rows have their real size.
                     let applied = self.applied_size.clone();
+                    // One left over from a show that ended early may come later.
                     let fit = move |root: &adw::ApplicationWindow| {
+                        if fitted.get() {
+                            return;
+                        }
                         if let Some(size) = fit_to_rows(root, &lists, tab) {
                             fitted.set(true);
                             applied.set(size);
@@ -4008,7 +4012,8 @@ fn fit_to_rows(
     lists: &HashMap<Tab, gtk::ListBox>,
     tab: Tab,
 ) -> Option<(i32, i32)> {
-    let listbox = lists.get(&tab)?;
+    // Not one of another tab, which may have other rows.
+    let listbox = lists.get(&tab).filter(|list| list.is_mapped())?;
     // Two rows are needed to know the pitch.
     let a = listbox.row_at_index(0)?.compute_bounds(listbox)?;
     let b = listbox.row_at_index(1)?.compute_bounds(listbox)?;
