@@ -102,13 +102,15 @@ fn failures() {
 
     uti.feature("power");
     uti.fail("power");
+    uti.open_settings();
     uti.show_launcher(POINTER);
     uti.click(uti.entry(0, "Suspend"));
     told("Suspend failed");
-    uti.check("in the popup", || uti.visible());
+    uti.check("in the popup, also with Settings open", || uti.visible());
     uti.snapshot("failures-power");
     uti.fail("");
     uti.hide();
+    uti.close_settings();
     uti.show_launcher(POINTER);
     uti.click(uti.entry(0, "Suspend"));
     uti.check("and works once it can", || uti.logged("power: Suspend") && !uti.visible());

@@ -585,6 +585,7 @@ fn panel(
     // GTK closes an open popover that suddenly needs more room: a longer text
     // gets the two lines that the buttons leave it.
     let hint_room = gtk::ScrolledWindow::builder()
+        .focusable(false)
         .hexpand(true)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::External)

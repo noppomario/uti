@@ -655,8 +655,8 @@ impl App {
             },
             // New rows would end a drag, a menu or a hover that opens a folder,
             // and an open level would be another window: a click on it would go
-            // to what is behind. Until then the rows are of the old apps. A recent file that was removed
-            // has to go from its open level.
+            // to what is behind. Until then the rows are of the old apps. A
+            // recent file that was removed has to go from its open level.
             Msg::AppsChanged | Msg::IconsLoaded | Msg::LauncherRefresh
                 if self.drag.is_some()
                     || self.ui.menu.is_visible()
@@ -674,7 +674,8 @@ impl App {
                 if let Some(command) = self.window.show(Instant::now()) {
                     self.apply(command);
                 }
-                self.tell("main.failed.power", action.label());
+                // Not in Settings, which may be open behind.
+                ui::tell_failed(&self.ui.root, "main.failed.power", action.label());
                 None
             },
             Msg::LauncherRefresh => {
