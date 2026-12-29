@@ -8,6 +8,7 @@ set -euo pipefail
 REPO="https://github.com/noppomario/uti"
 EXTENSION="uti@noppomario.github.io"
 PPA="ppa:noppomario/uti"
+PPA_URL="https://ppa.launchpadcontent.net/noppomario/uti/ubuntu"
 # The Open Build Service names the pacman repository after its project.
 PACMAN_NAME="home_noppomario_uti_Arch"
 PACMAN_URL="https://download.opensuse.org/repositories/home:/noppomario:/uti/Arch/x86_64"
@@ -32,7 +33,21 @@ install_fedora() {
     sudo dnf -y upgrade "${pkgs[@]}"
 }
 
-# Ubuntu, Debian and what is based on them.
+# Whether the PPA has uti for the Ubuntu release $1: not for one that came out
+# after uti, and adding it would break every later `apt-get update`.
+ppa_has() {
+    local status
+    status=$(curl -sSL -o "$work/Packages.gz" -w '%{http_code}' "$PPA_URL/dists/$1/main/binary-amd64/Packages.gz") ||
+        die "cannot reach $PPA_URL"
+    case "$status" in
+        200) gzip -dc "$work/Packages.gz" | grep -x 'Package: uti' > /dev/null ;;
+        403 | 404) return 1 ;;
+        *) die "$PPA_URL answers $status" ;;
+    esac
+}
+
+# Ubuntu, Debian and what is based on them: ID and ID_LIKE are $1, the name of
+# the Ubuntu release is $2.
 install_debian() {
     local pkgs=(uti uti-daemon) adwaita version pkg arch files=()
     [ "$(dpkg-query -W -f '${db:Status-Status}' gnome-shell 2> /dev/null)" != installed ] ||
@@ -43,7 +58,7 @@ install_debian() {
     dpkg --compare-versions "${adwaita:-0}" ge 1.9~ ||
         die "uti needs libadwaita 1.9: Ubuntu 26.04 or later"
 
-    if [[ " $1 " == *" ubuntu "* ]]; then
+    if [[ " $1 " == *" ubuntu "* ]] && ppa_has "$2"; then
         echo "Installing ${pkgs[*]} from $PPA (sudo)."
         command -v add-apt-repository > /dev/null || sudo apt-get install -y software-properties-common
         sudo add-apt-repository -y "$PPA"
@@ -92,7 +107,7 @@ install_arch() {
 
 # A function, so that an incomplete download runs nothing.
 main() {
-    local ID="" ID_LIKE=""
+    local ID="" ID_LIKE="" VERSION_CODENAME="" UBUNTU_CODENAME=""
     [ "$(id -u)" != 0 ] || die "run this as yourself, without sudo; it asks for sudo itself"
     [ "$(uname -m)" = x86_64 ] || die "uti is built for x86_64 only"
     [ -d /run/systemd/system ] ||
@@ -103,10 +118,15 @@ main() {
 
     if [ -e /run/ostree-booted ]; then
         die "on Fedora Atomic, follow $REPO#-quick-start"
+    # The distribution first: any of them may have the tool of another one.
+    elif [[ " $ID $ID_LIKE " =~ \ (debian|ubuntu)\  ]] && command -v apt-get > /dev/null; then
+        install_debian "$ID $ID_LIKE" "${UBUNTU_CODENAME:-$VERSION_CODENAME}"
+    elif [[ " $ID $ID_LIKE " == *" arch "* ]] && command -v pacman > /dev/null; then
+        install_arch
     elif command -v dnf > /dev/null; then
         install_fedora
     elif command -v apt-get > /dev/null; then
-        install_debian "$ID $ID_LIKE"
+        install_debian "$ID $ID_LIKE" "${UBUNTU_CODENAME:-$VERSION_CODENAME}"
     elif command -v pacman > /dev/null; then
         install_arch
     else

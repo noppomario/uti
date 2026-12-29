@@ -39,6 +39,7 @@ case "$system" in
     cp /pkgs/*.deb "$ppa/pool/"
     cd "$ppa"
     apt-ftparchive packages pool >"dists/$series/main/binary-amd64/Packages"
+    gzip -k "dists/$series/main/binary-amd64/Packages"
     apt-ftparchive -o "APT::FTPArchive::Release::Suite=$series" -o "APT::FTPArchive::Release::Codename=$series" \
       -o APT::FTPArchive::Release::Components=main -o APT::FTPArchive::Release::Architectures=amd64 \
       release "dists/$series" >/tmp/Release
