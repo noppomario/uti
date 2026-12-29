@@ -239,5 +239,22 @@ fn clipboard() {
     uti.check("copied 12", || copies.iter().all(|text| copy(text)));
     let newest: Vec<String> = copies.into_iter().rev().take(10).collect();
     uti.expect("the oldest go", newest, || uti.history());
+
+    uti.feature("whole-rows");
+    let height = || uti.state().size[1];
+    show();
+    uti.settle();
+    let whole = height();
+    uti.hide();
+    uti.write_history(r#"{"items": []}"#);
+    uti.restart("--minimized");
+    show();
+    uti.settle();
+    let empty = height();
+    uti.check(&format!("another height ({empty}) without rows"), || empty != whole);
+    uti.hide();
+    uti.check("copied", || copy("a") && copy("b"));
+    show();
+    uti.expect("rows that came later are not cut either", whole, height);
     uti.finish();
 }

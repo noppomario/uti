@@ -41,6 +41,8 @@ pub struct State {
     pub drop: Option<Spot>,
     pub editor: Option<Editor>,
     pub palette: Option<Palette>,
+    /// What it says at the bottom for some seconds.
+    pub told: Option<String>,
     /// Whether it asks something.
     pub dialog: bool,
     pub scrollbar: Option<String>,
@@ -127,6 +129,8 @@ pub struct Settings {
     pub page: String,
     /// Titles and values.
     pub rows: Map<String, Value>,
+    /// What it says at the bottom for some seconds.
+    pub told: Option<String>,
     /// Whether it asks something.
     pub dialog: bool,
 }

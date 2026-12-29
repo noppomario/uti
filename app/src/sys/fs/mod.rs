@@ -51,6 +51,13 @@ pub fn read_or_keep(path: &Path) -> Option<String> {
     })
 }
 
+/// Whether [`read_or_keep`] and `serde_json` would read a `T` from `path`: also
+/// if there is no file, but not one with an error in it.
+pub fn holds<T: serde::de::DeserializeOwned>(path: &Path) -> bool {
+    read_if_there(path)
+        .is_ok_and(|text| text.is_none_or(|text| serde_json::from_str::<T>(&text).is_ok()))
+}
+
 /// The file that the symbolic link `path` leads to, also if it is not there.
 fn link_target(path: &Path) -> io::Result<PathBuf> {
     match std::fs::canonicalize(path) {
@@ -126,6 +133,17 @@ pub fn keep_broken(path: &Path) {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn a_file_holds_what_can_be_read_from_it() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("numbers.json");
+        assert!(holds::<Vec<u8>>(&path), "no file is no error");
+        for (text, valid) in [(&b"[1, 2]"[..], true), (b"[1, 2,]", false), (b"\xff", false)] {
+            std::fs::write(&path, text).unwrap();
+            assert_eq!(holds::<Vec<u8>>(&path), valid, "{text:?}");
+        }
+    }
 
     #[test]
     fn keep_broken_copies_beside_the_file() {

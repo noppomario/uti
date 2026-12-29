@@ -17,6 +17,7 @@ use crate::snippets::SnippetsStore;
 use crate::state::scrollbar::Scrollbar;
 use crate::state::settings::SettingsPage;
 use crate::sys::{autostart, update};
+use crate::ui;
 
 /// `theme.size` values, in the order the settings window lists them.
 pub const SIZES: [&str; 3] = ["minimal", "normal", "wide"];
@@ -148,6 +149,7 @@ impl SettingsUi {
             "active": self.window.is_active(),
             "page": self.page().id(),
             "rows": rows,
+            "told": ui::told(&self.window),
             "dialog": self.window.visible_dialog().is_some(),
         })
     }
@@ -234,9 +236,17 @@ pub fn populate(
         .subtitle(t("general.autoStart.description"))
         .active(autostart::is_enabled())
         .build();
-    autostart_row.connect_active_notify(|row| {
-        if let Err(e) = autostart::set_enabled(row.is_active()) {
+    let (w, failed) = (window.clone(), t("general.autoStart.failed"));
+    autostart_row.connect_active_notify(move |row| {
+        let on = row.is_active();
+        if on == autostart::is_enabled() {
+            return;
+        }
+        if let Err(e) = autostart::set_enabled(on) {
             eprintln!("Failed to update autostart: {e}");
+            ui::tell(&w, &failed);
+            // Comes back here, with nothing left to do.
+            row.set_active(!on);
         }
     });
     general.add(&autostart_row);
@@ -402,6 +412,8 @@ pub fn populate(
             let dir = AppConfig::get_config_dir();
             if let Err(e) = std::fs::create_dir_all(&dir) {
                 eprintln!("Failed to create {}: {e}", dir.display());
+                ui::tell_failed(&w, "main.failed.save", &dir.display().to_string());
+                return;
             }
             open_path(&w, &dir);
         },
@@ -488,7 +500,11 @@ pub fn populate(
             .build(),
     ));
     split.set_content(Some(&content));
-    window.set_content(Some(&split));
+    // The overlay stays, with what it tells, when the page is built again.
+    match window.content().and_downcast::<adw::ToastOverlay>() {
+        Some(overlay) => overlay.set_child(Some(&split)),
+        None => window.set_content(Some(&ui::toast_overlay(&split))),
+    }
 
     let ui = SettingsUi {
         window: window.clone(),
@@ -572,6 +588,7 @@ fn open_json(
                 .and_then(|()| crate::sys::fs::write_atomic(&path, default().as_bytes()));
             if let Err(e) = created {
                 eprintln!("Failed to create {}: {e}", path.display());
+                ui::tell_failed(&window, "main.failed.save", &path.display().to_string());
                 return;
             }
         }
@@ -585,9 +602,11 @@ fn open_path(window: &adw::ApplicationWindow, path: &Path) {
     if crate::sys::dry_open(&shown) {
         return;
     }
+    let w = window.clone();
     gtk::FileLauncher::new(Some(&file)).launch(Some(window), None::<&gio::Cancellable>, move |r| {
         if let Err(e) = r {
             eprintln!("Failed to open {shown}: {e}");
+            ui::tell_failed(&w, "main.failed.open", &shown);
         }
     });
 }
@@ -596,9 +615,11 @@ fn open_uri(window: &adw::ApplicationWindow, uri: &'static str) {
     if crate::sys::dry_open(uri) {
         return;
     }
+    let w = window.clone();
     gtk::UriLauncher::new(uri).launch(Some(window), None::<&gio::Cancellable>, move |r| {
         if let Err(e) = r {
             eprintln!("Failed to open {uri}: {e}");
+            ui::tell_failed(&w, "main.failed.open", uri);
         }
     });
 }

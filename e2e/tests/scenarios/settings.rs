@@ -52,6 +52,18 @@ fn settings() {
     });
     uti.check("turned off", || uti.set("Launch at Login", "false"));
     uti.expect("nothing starts uti", None::<String>, || uti.autostart());
+    if uti.desktop != Desktop::Windows {
+        // A file where the folder has to be.
+        let folder = uti.config_path("../autostart");
+        fs::remove_dir(&folder).expect("the empty folder");
+        fs::write(&folder, "").expect("a file");
+        uti.set("Launch at Login", "true");
+        uti.expect("a failure is told", Some("Could not change Launch at Login".into()), || {
+            uti.state().settings.and_then(|s| s.told)
+        });
+        uti.expect("and the switch goes back", Some(json!(false)), || value("Launch at Login"));
+        fs::remove_file(&folder).expect("removed");
+    }
 
     uti.feature("size");
     for (label, id, wide) in [
@@ -170,6 +182,17 @@ fn settings() {
     uti.show(POINTER);
     uti.expect("and applied", 500.0, width);
     uti.hide();
+    let told = || uti.state().settings.and_then(|s| s.told);
+    for name in ["config.json", "snippets.json"] {
+        uti.write_config(name, "{ \"items\": [], }");
+    }
+    uti.set("Reload Configuration", "");
+    let not_loaded = "Not loaded because of errors: config.json, snippets.json";
+    uti.expect("files with errors are named", Some(not_loaded.into()), told);
+    uti.expect("the settings stay", Some(json!("Wide")), || value("Window Size"));
+    uti.expect("the snippets, too", ["edited"], || uti.state().snippets.texts);
+    uti.write_config("config.json", &changed.to_string());
+    uti.write_config("snippets.json", snippets);
 
     uti.feature("reset-launcher");
     let items = || uti.items("launcher.json");

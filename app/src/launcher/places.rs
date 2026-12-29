@@ -40,13 +40,24 @@ pub fn contract(path: &str, home: &Path) -> String {
     }
 }
 
-/// `path` as used: `~` and `~/x` under `home`, else unchanged.
+/// `path` as used: `~` and `~/x` (on Windows also `~\x`) under `home`, else
+/// unchanged.
 pub fn expand(path: &str, home: &Path) -> String {
     match path.strip_prefix('~') {
         Some("") => home.to_string_lossy().into_owned(),
-        Some(rest) if rest.starts_with('/') => format!("{}{rest}", home.to_string_lossy()),
+        Some(rest) if rest.starts_with(std::path::is_separator) => {
+            format!("{}{rest}", home.to_string_lossy())
+        },
         _ => path.to_string(),
     }
+}
+
+/// The file that `icon` of an item is the path of; `None` for the name of an
+/// icon of the theme.
+pub fn icon_file(icon: &str, home: &Path) -> Option<String> {
+    let path = expand(icon, home);
+    // Windows does not call `/x`, on the current drive, absolute.
+    (path.starts_with('/') || Path::new(&path).is_absolute()).then_some(path)
 }
 
 /// `path` is a URI (`trash:///`), not a file path.
@@ -228,6 +239,24 @@ mod tests {
         assert_eq!(base_name("file:///tmp/a%20b"), "a b");
         assert_eq!(base_name("trash:///"), "trash:///");
         assert_eq!(base_name("/"), "/");
+    }
+
+    #[test]
+    fn an_icon_is_a_name_or_a_path() {
+        let home = Path::new("/home/u");
+        let file = |icon: &str| icon_file(icon, home);
+        assert_eq!(file("folder-music"), None);
+        assert_eq!(file("org.gnome.Nautilus"), None);
+        assert_eq!(file("/usr/x.png").as_deref(), Some("/usr/x.png"));
+        assert_eq!(file("~/x.png").as_deref(), Some("/home/u/x.png"));
+        let windows = [
+            (r"C:\icons\x.png", r"C:\icons\x.png"),
+            ("C:/icons/x.png", "C:/icons/x.png"),
+            (r"~\x.png", r"/home/u\x.png"),
+        ];
+        for (icon, path) in windows {
+            assert_eq!(file(icon).as_deref(), cfg!(windows).then_some(path), "{icon}");
+        }
     }
 
     #[test]

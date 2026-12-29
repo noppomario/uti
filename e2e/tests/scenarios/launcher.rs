@@ -80,6 +80,15 @@ fn launcher() {
     uti.check("a click on Writer runs it", || uti.started("started writer"));
     uti.check("and hides the popup", || !uti.visible());
 
+    // GTK has the focus on the first list, whose row it would start.
+    uti.feature("space");
+    uti.show_launcher(POINTER);
+    input.key('2');
+    uti.expect("Terminal is selected in Dev", (2, 1, Some(0)), at);
+    input.type_text(" ");
+    uti.check("Space runs it", || uti.started("started terminal"));
+    uti.check("and hides the popup", || !uti.visible());
+
     // Levels do not grab.
     uti.feature("click-level");
     for pinned in [false, true] {
@@ -104,5 +113,19 @@ fn launcher() {
         uti.texts(0).first().is_some_and(|t| t.starts_with("Calc"))
     });
     uti.snapshot("search");
+    uti.hide();
+
+    uti.feature("failed");
+    let missing =
+        r#"{"items": [{"type": "command", "name": "Typo", "command": "uti-e2e-missing"}]}"#;
+    uti.write_config("launcher.json", missing);
+    uti.restart("--minimized");
+    uti.show_launcher(POINTER);
+    uti.click(uti.entry(0, "Typo"));
+    uti.expect("a missing program is named", Some("Could not start Typo".into()), || {
+        uti.state().told
+    });
+    uti.stays("and the popup stays", || uti.visible());
+    uti.snapshot("launcher-failed");
     uti.finish();
 }

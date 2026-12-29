@@ -301,7 +301,7 @@ struct App {
     /// something is copied meanwhile.
     menu_id: Option<String>,
     /// Window height already trimmed to whole rows.
-    rows_fitted: bool,
+    rows_fitted: Rc<Cell<bool>>,
     /// Window size last set by the app; any other was set by the user.
     applied_size: Rc<Cell<(i32, i32)>>,
     /// Size it had when it was pinned: less than asked for on a small screen.
@@ -521,7 +521,7 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         clipboard_read: None,
         snippets: SnippetsStore::load(&SnippetsStore::get_storage_path()),
         menu_id: None,
-        rows_fitted: false,
+        rows_fitted: Rc::default(),
         applied_size: Rc::new(Cell::new(config.theme.window_size())),
         pinned_size: config.theme.window_size(),
         launcher: LauncherFile::load(&get_launcher_config_path()),
@@ -652,14 +652,15 @@ impl App {
             Msg::Present => {
                 self.desktop.present(self.ui.root.upcast_ref());
                 self.sync_focus();
-                if !self.rows_fitted && !self.config.theme.resized() {
-                    self.rows_fitted = true;
+                if !self.rows_fitted.get() && !self.config.theme.resized() {
+                    let fitted = self.rows_fitted.clone();
                     let (root, lists, tab) =
                         (self.ui.root.clone(), self.ui.lists.clone(), self.nav.tab());
                     // After the first layout, so rows have their real size.
                     let applied = self.applied_size.clone();
                     glib::idle_add_local_once(move || {
                         if let Some(size) = fit_to_rows(&root, &lists, tab) {
+                            fitted.set(true);
                             applied.set(size);
                             crate::desktop::set_size(root.upcast_ref(), size.0, size.1);
                         }
@@ -1696,12 +1697,14 @@ impl App {
                 if crate::sys::dry_open(&format!("folder of {path}")) {
                     return;
                 }
+                let (root, name) = (self.ui.root.clone(), path.to_owned());
                 gtk::FileLauncher::new(Some(&file)).open_containing_folder(
                     Some(&self.ui.root),
                     None::<&gio::Cancellable>,
-                    |r| {
+                    move |r| {
                         if let Err(e) = r {
                             eprintln!("Failed to open the folder: {e}");
+                            ui::tell_failed(&root, "main.failed.open", &name);
                         }
                     },
                 );
@@ -1765,7 +1768,7 @@ impl App {
             Ok(false) if !reloaded => return false,
             Ok(saved) => saved,
             Err(e) => {
-                eprintln!("{e}");
+                self.not_saved("launcher.json", &e);
                 false
             },
         };
@@ -2465,7 +2468,7 @@ impl App {
                     self.snippets = edited;
                     saved = true;
                 },
-                Err(e) => eprintln!("Failed to save snippets: {e}"),
+                Err(e) => self.not_saved("snippets.json", &e),
             }
         }
         if saved || reloaded {
@@ -2519,22 +2522,23 @@ impl App {
     /// Launches Launcher row `index` at `depth` and hides the window.
     fn activate_entry(&mut self, depth: usize, index: usize) -> Option<WindowCommand> {
         let entry = self.level_entries(depth)?.get(index)?.clone();
-        match entry {
+        let started = match &entry {
             Entry::Node(path) => {
                 let src = self.sources();
-                if let Some(a) = src.app_at(&path) {
-                    self.launch_app(a, None);
-                } else if let Some(action) = src.power_at(&path) {
+                if let Some(a) = src.app_at(path) {
+                    self.launch_app(a, None)
+                } else if let Some(action) = src.power_at(path) {
                     self.power(action);
+                    true
                 } else {
-                    match &entry::node_at(&self.launcher.nodes, &path)?.kind {
+                    match &entry::node_at(&self.launcher.nodes, path)?.kind {
                         NodeKind::File { path, .. } => {
                             self.open_uri(&gfile(&places::expand(path, &self.home)).uri())
                         },
                         NodeKind::Url { url, .. } => self.open_uri(url),
                         _ => {
-                            let item = entry::command_at(&self.launcher.nodes, &path)?;
-                            spawn(&item.command, &item.args, None);
+                            let item = entry::command_at(&self.launcher.nodes, path)?;
+                            spawn(&item.command, &item.args, None)
                         },
                     }
                 }
@@ -2544,33 +2548,56 @@ impl App {
                 file,
             } => self.open_uri(&gio::File::for_path(&file.path).uri()),
             Entry::Listed { path, .. } | Entry::OpenDir(path) | Entry::More { dir: path, .. } => {
-                self.open_uri(&gfile(&path).uri())
+                self.open_uri(&gfile(path).uri())
             },
-            Entry::Gap => return None,
+            Entry::Gap | Entry::Category(_) => return None,
             Entry::Recent {
                 opener: Opener::Command(command),
                 file,
             } => {
-                let item = entry::command_at(&self.launcher.nodes, &command)?;
-                spawn(&item.command, &item.args, Some(&file.path));
+                let item = entry::command_at(&self.launcher.nodes, command)?;
+                spawn(&item.command, &item.args, Some(&file.path))
             },
             Entry::Recent {
                 opener: Opener::App(a),
                 file,
-            } => self.launch_app(a, Some(&file.path)),
-            Entry::App(a) => self.launch_app(a, None),
-            Entry::Power(action) => self.power(action),
-            Entry::Category(_) => return None,
+            } => self.launch_app(*a, Some(&file.path)),
+            Entry::App(a) => self.launch_app(*a, None),
+            Entry::Power(action) => {
+                self.power(*action);
+                true
+            },
+        };
+        if !started {
+            // It stays open, to say so.
+            self.tell("main.failed.start", &self.entry_text(&entry, false).0);
+            return None;
         }
         self.close_cascade();
         self.window.hide()
     }
 
+    /// Says in the window in use that something failed: text `key`, about
+    /// `name`.
+    fn tell(&self, key: &'static str, name: &str) {
+        let settings = self.settings.as_ref().map(|s| &s.window);
+        let window = settings
+            .filter(|w| w.is_active() || !self.ui.root.is_visible())
+            .unwrap_or(&self.ui.root);
+        ui::tell_failed(window, key, name);
+    }
+
+    /// Prints why file `name` was not saved and says that it was not.
+    fn not_saved(&self, name: &str, error: &dyn std::fmt::Display) {
+        eprintln!("Failed to save {name}: {error}");
+        self.tell("main.failed.save", name);
+    }
+
     /// Opens `uri` with its default app; only logs it with `UTI_DRY_OPEN`
-    /// (e2e checks).
-    fn open_uri(&self, uri: &str) {
+    /// (e2e checks). `false` if no app could start.
+    fn open_uri(&self, uri: &str) -> bool {
         if crate::sys::dry_open(uri) {
-            return;
+            return true;
         }
         let context = gtk::prelude::WidgetExt::display(&self.ui.root).app_launch_context();
         if dev_sandbox() {
@@ -2580,13 +2607,16 @@ impl App {
         }
         if let Err(e) = gio::AppInfo::launch_default_for_uri(uri, Some(&context)) {
             eprintln!("Failed to open a file or link: {e}");
+            return false;
         }
+        true
     }
 
-    /// Launches installed app `index`, with `file` when given.
-    fn launch_app(&self, index: usize, file: Option<&str>) {
+    /// Launches installed app `index`, with `file` when given; `false` if it
+    /// could not start.
+    fn launch_app(&self, index: usize, file: Option<&str>) -> bool {
         let Some(app) = self.apps.get(index) else {
-            return;
+            return false;
         };
         let context = gtk::prelude::WidgetExt::display(&self.ui.root).app_launch_context();
         if dev_sandbox() {
@@ -2600,7 +2630,9 @@ impl App {
         }
         if let Err(e) = crate::sys::apps::launch(app, &files, context.upcast_ref()) {
             eprintln!("Failed to launch {}: {e}", app.name());
+            return false;
         }
+        true
     }
 
     /// Performs `action`; only logs it with `UTI_DRY_POWER` (e2e checks).
@@ -2736,7 +2768,7 @@ impl App {
                 let path = get_launcher_config_path();
                 self.close_editor();
                 if let Err(e) = self.launcher.reset(&path) {
-                    eprintln!("Failed to reset {}: {e}", path.display());
+                    self.not_saved("launcher.json", &e);
                 }
                 self.rerender_launcher(None);
                 if let Some(ui) = &self.settings {
@@ -2745,14 +2777,33 @@ impl App {
                 return;
             },
             settings::Event::Reload => {
-                self.config = AppConfig::load();
-                self.apply_config();
+                // One with an error changes nothing: the next save would
+                // write the defaults over it.
+                let mut broken = Vec::new();
+                if crate::sys::fs::holds::<AppConfig>(&AppConfig::get_config_path()) {
+                    self.config = AppConfig::load();
+                    self.apply_config();
+                } else {
+                    broken.push("config.json");
+                }
+                let snippets = SnippetsStore::get_storage_path();
+                if crate::sys::fs::holds::<SnippetsStore>(&snippets) {
+                    self.snippets = SnippetsStore::load(&snippets);
+                } else {
+                    broken.push("snippets.json");
+                }
+                // Its items cannot be changed while it has an error.
                 self.launcher = LauncherFile::load(&get_launcher_config_path());
-                self.snippets = SnippetsStore::load(&SnippetsStore::get_storage_path());
+                if !self.launcher.editable() {
+                    broken.push("launcher.json");
+                }
                 for tab in Tab::ALL {
                     self.refresh(tab);
                 }
                 self.repopulate_settings();
+                if !broken.is_empty() {
+                    self.tell("main.failed.load", &broken.join(", "));
+                }
                 return; // Nothing changed on disk.
             },
         }
@@ -2762,7 +2813,7 @@ impl App {
     /// Saves the settings; those `reloaded` from the file take effect too.
     fn save_config(&mut self, reloaded: bool) {
         if let Err(e) = self.config.save() {
-            eprintln!("{e}");
+            self.not_saved("config.json", &e);
         }
         if reloaded {
             self.apply_config();
@@ -2812,7 +2863,7 @@ impl App {
         self.ui.toolbar.set_reveal_bottom_bars(size.show_footer());
         self.sync_search_bar();
         // Trim again on the next show, with the new row height.
-        self.rows_fitted = false;
+        self.rows_fitted.set(false);
         self.sync_window_size_setting();
     }
 
@@ -3061,7 +3112,7 @@ impl App {
                     },
                     Some(NodeKind::App {
                         icon: Some(icon), ..
-                    }) => named_icon(icon),
+                    }) => named_icon(icon, &self.home),
                     Some(NodeKind::App { .. }) => {
                         self.sources().app_at(path).map_or_else(generic, app_icon)
                     },
@@ -3075,7 +3126,7 @@ impl App {
                         | NodeKind::Url {
                             icon: Some(icon), ..
                         },
-                    ) => named_icon(icon),
+                    ) => named_icon(icon, &self.home),
                     Some(NodeKind::File { path, .. }) => file_icon(path),
                     Some(NodeKind::Directory { path, .. }) => {
                         themed(places::dir_icons(path, &self.home, &self.places.user))
@@ -3089,7 +3140,7 @@ impl App {
                     Some(NodeKind::Recent { .. }) => themed(&["document-open-recent-symbolic"]),
                     Some(NodeKind::Command(c)) => {
                         if let Some(icon) = &c.icon {
-                            return named_icon(icon);
+                            return named_icon(icon, &self.home);
                         }
                         match_command(&c.command, &c.args, &self.app_argv)
                             .and_then(|i| crate::sys::apps::icon(self.apps.get(i)?))
@@ -3244,6 +3295,7 @@ impl App {
                 .first_child()
                 .and_downcast::<gtk::Revealer>()
                 .map(|revealer| revealer.is_child_revealed()),
+            "told": ui::told(root),
             "dialog": root.visible_dialog().is_some(),
             // What the page says instead of rows.
             "message": self.ui.lists.get(&self.nav.tab()).and_then(|list| {
@@ -3423,12 +3475,11 @@ fn file_icon(path: &str) -> gio::Icon {
     gio::content_type_get_icon(&content_type)
 }
 
-/// An icon by theme name, or from a file for an absolute path.
-fn named_icon(icon: &str) -> gio::Icon {
-    if icon.starts_with('/') {
-        gio::FileIcon::new(&gio::File::for_path(icon)).upcast()
-    } else {
-        gio::ThemedIcon::new(icon).upcast()
+/// An icon by theme name, or from a file for a path.
+fn named_icon(icon: &str, home: &std::path::Path) -> gio::Icon {
+    match places::icon_file(icon, home) {
+        Some(path) => gio::FileIcon::new(&gio::File::for_path(path)).upcast(),
+        None => gio::ThemedIcon::new(icon).upcast(),
     }
 }
 
@@ -3552,7 +3603,7 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
         // Below AdwWindow's implicit 360x294 minimum, which minimal needs.
         .width_request(200)
         .height_request(200)
-        .content(&toolbar)
+        .content(&ui::toast_overlay(&toolbar))
         .build();
     // add_css_class keeps GTK's own classes (background, csd): replacing them
     // made the window transparent and square.
@@ -3682,11 +3733,17 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
         // `S` adds to the snippets on the Clipboard tab, elsewhere it is a letter.
         let on_clipboard =
             stack_k.visible_child_name().as_deref() == Some(ui::page_name(Tab::Clipboard));
-        let mapped = ui::map_key(key, state).filter(|k| *k != Key::AddSnippet || on_clipboard);
+        let mapped = if on_list && ui::is_space(key, state) {
+            // GTK would start the row of the tab, also with the palette or a
+            // deeper level open.
+            Some(Key::Enter)
+        } else {
+            ui::map_key(key, state).filter(|k| *k != Key::AddSnippet || on_clipboard)
+        };
         let Some(k) = mapped else {
             let starts = in_popup && !in_search && ui::starts_search(key, state);
             // Also Home or Ctrl+V, for the entry that is seen.
-            let edits = on_list && search_bar_k.is_search_mode() && key != gdk::Key::space;
+            let edits = on_list && search_bar_k.is_search_mode();
             return if appearing || starts || edits {
                 type_there()
             } else if on_list && ui::moves_selection(key) {
@@ -3895,17 +3952,20 @@ fn open_uri(parent: &adw::ApplicationWindow, uri: &'static str) {
     if crate::sys::dry_open(uri) {
         return;
     }
+    let window = parent.clone();
     let parent = parent.is_mapped().then_some(parent);
     gtk::UriLauncher::new(uri).launch(parent, None::<&gio::Cancellable>, move |r| {
         if let Err(e) = r {
             eprintln!("Failed to open {uri}: {e}");
+            ui::tell_failed(&window, "main.failed.open", uri);
         }
     });
 }
 
 /// The window size, trimmed so the list ends on a row boundary instead of
 /// showing half of the next row above the footer. Row height depends on the
-/// theme and font, so it is measured rather than hard-coded.
+/// theme and font, so it is measured rather than hard-coded; `None` with too few
+/// rows to do so.
 fn fit_to_rows(
     root: &adw::ApplicationWindow,
     lists: &HashMap<Tab, gtk::ListBox>,
@@ -3927,7 +3987,7 @@ fn fit_to_rows(
     let rows = ((viewport - 2.0 * top + gap) / pitch).floor().max(1.0);
     let fitted = 2.0 * top + rows * pitch - gap;
     let excess = (viewport - fitted).round() as i32;
-    (excess > 0).then(|| (root.width(), root.height() - excess))
+    Some((root.width(), root.height() - excess.max(0)))
 }
 
 /// Origin of `popover` in `root` widget coordinates (popup positions are
