@@ -105,7 +105,7 @@ Main application with Clipboard, Snippets and Launcher tabs, plus a settings win
 
 GNOME Shell extension that provides:
 
-1. **Panel menu** - Show/Hide, Settings, Check for Updates, GitHub, Quit (calls the app's `ActivateAction`)
+1. **Panel menu** - Show/Hide, Settings, Check for Updates, GitHub, Quit (calls the app's `ActivateAction`; starts the app if it does not run)
 2. **Cursor positioning** - Moves the main window to the pointer on its first frame
 3. **Always-on-top** - `Meta.Window.make_above()` (Mutter ignores app-level requests on Wayland)
 4. **Hide from dash / Alt+Tab** - `Meta.Window.hide_from_window_list()`

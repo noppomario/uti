@@ -22,7 +22,7 @@ fn mouse() {
     uti.check("turned on", || uti.set_once("Right-Click While Holding Left to Show", "true"));
     uti.check("opens the popup", || uti.open(POINTER, || triggers.left_right_click()));
     uti.expect("on the Launcher", "launcher", || uti.state().tab);
-    uti.expect("at the pointer, or centered", uti.expected_origin(POINTER), || uti.origin());
+    uti.check("at the pointer, or centered", || uti.is_there());
     uti.stays("and stays", || uti.visible());
     uti.hide();
     uti.check("turned off", || uti.set_once("Right-Click While Holding Left to Show", "false"));

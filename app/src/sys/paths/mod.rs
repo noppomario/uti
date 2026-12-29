@@ -46,7 +46,8 @@ pub fn migrate_file(old: &Path, new: &Path) -> io::Result<bool> {
     if let Some(parent) = new.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    if std::fs::rename(old, new).is_err() {
+    // A relative link would lead nowhere from another folder.
+    if old.is_symlink() || std::fs::rename(old, new).is_err() {
         crate::sys::fs::write_atomic(new, &std::fs::read(old)?)?;
         std::fs::remove_file(old)?;
     }
@@ -70,6 +71,19 @@ mod tests {
 
         assert!(!old.exists());
         assert_eq!(std::fs::read(&new).unwrap(), b"{\"items\":[]}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn moves_what_a_link_leads_to() {
+        let dir = TempDir::new().unwrap();
+        let (old, new) = (dir.path().join("config/c.json"), dir.path().join("a/data/c.json"));
+        std::fs::create_dir(dir.path().join("config")).unwrap();
+        std::fs::write(dir.path().join("dotfile"), b"mine").unwrap();
+        std::os::unix::fs::symlink("../dotfile", &old).unwrap();
+        assert!(migrate_file(&old, &new).unwrap());
+        assert_eq!(std::fs::read(&new).unwrap(), b"mine");
+        assert!(!old.exists());
     }
 
     #[test]

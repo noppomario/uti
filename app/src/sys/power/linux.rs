@@ -57,11 +57,30 @@ impl Session {
 /// Calls the D-Bus method behind `action`; with `dry_run` only logs it.
 pub fn run(action: PowerAction, dry_run: bool) {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    let call = call(action, Session::of(&desktop));
-    eprintln!("power: {} via {}", call.method, call.dest);
+    let first = call(action, Session::of(&desktop));
+    // Without a name for the desktop, it may be one without GNOME's services.
+    let second = desktop.is_empty().then(|| logind(action)).filter(|c| *c != first);
+    eprintln!("power: {} via {}", first.method, first.dest);
     if dry_run {
         return;
     }
+    glib::spawn_future_local(async move {
+        let mut result = perform(&first).await;
+        let absent = |e: &glib::Error| {
+            e.matches(gio::DBusError::ServiceUnknown) || e.matches(gio::DBusError::NameHasNoOwner)
+        };
+        if let (Err(e), Some(second)) = (&result, second) {
+            if absent(e) {
+                result = perform(&second).await;
+            }
+        }
+        if let Err(e) = result {
+            eprintln!("power: {} failed: {e}", first.method);
+        }
+    });
+}
+
+async fn perform(call: &DBusCall) -> Result<(), glib::Error> {
     let args = match call.args {
         CallArgs::None => None,
         CallArgs::Bool(b) => Some((b,).to_variant()),
@@ -72,27 +91,20 @@ pub fn run(action: PowerAction, dry_run: bool) {
     } else {
         gio::BusType::Session
     };
-    glib::spawn_future_local(async move {
-        let result = match gio::bus_get_future(bus).await {
-            Ok(conn) => {
-                conn.call_future(
-                    Some(call.dest),
-                    call.path,
-                    call.interface,
-                    call.method,
-                    args.as_ref(),
-                    None,
-                    gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION,
-                    -1,
-                )
-                .await
-            },
-            Err(e) => Err(e),
-        };
-        if let Err(e) = result {
-            eprintln!("power: {} failed: {e}", call.method);
-        }
-    });
+    gio::bus_get_future(bus)
+        .await?
+        .call_future(
+            Some(call.dest),
+            call.path,
+            call.interface,
+            call.method,
+            args.as_ref(),
+            None,
+            gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION,
+            -1,
+        )
+        .await
+        .map(|_| ())
 }
 
 /// The call that performs `action`. GNOME and Plasma ask before they log out,

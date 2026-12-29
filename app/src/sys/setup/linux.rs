@@ -9,6 +9,8 @@ use gtk::{gio, glib, glib::ExitCode, prelude::*};
 const GROUP: &str = "input";
 const SERVICE: &str = "uti-daemon.service";
 const EXTENSION: &str = "uti@noppomario.github.io";
+/// On the session bus while uti for GNOME runs.
+const EXTENSION_BUS_NAME: &str = "io.github.noppomario.uti.Shell";
 
 /// Run by root with the user as `$1`. Fedora Atomic keeps the group in
 /// /usr/lib/group, where usermod does not find it.
@@ -28,6 +30,25 @@ struct System {
     /// The session is GNOME.
     gnome: bool,
     extension_installed: bool,
+}
+
+/// Whether `name` has an owner on the session bus.
+fn on_bus(name: &str) -> bool {
+    gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .and_then(|bus| {
+            bus.call_sync(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "NameHasOwner",
+                Some(&(name,).to_variant()),
+                None,
+                gio::DBusCallFlags::NONE,
+                1000,
+                gio::Cancellable::NONE,
+            )
+        })
+        .is_ok_and(|answer| answer.get::<(bool,)>() == Some((true,)))
 }
 
 /// What systemd knows of the daemon's service.
@@ -165,6 +186,9 @@ fn systemctl_succeeds(args: &[&str]) -> bool {
 
 fn look(user: &str) -> System {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let extension_installed = std::iter::once(glib::user_data_dir())
+        .chain(glib::system_data_dirs())
+        .any(|dir| dir.join("gnome-shell/extensions").join(EXTENSION).is_dir());
     System {
         member: has_group(&output("id", &["-nG", user])),
         member_now: services_have_group(&output("id", &["-u"]))
@@ -179,10 +203,9 @@ fn look(user: &str) -> System {
         // Unknown from ssh, where the desktop may just not run.
         starts_services: desktop.is_empty()
             || systemctl_succeeds(&["is-active", "graphical-session.target"]),
-        gnome: is_gnome(&desktop),
-        extension_installed: std::iter::once(glib::user_data_dir())
-            .chain(glib::system_data_dirs())
-            .any(|dir| dir.join("gnome-shell/extensions").join(EXTENSION).is_dir()),
+        // From ssh, whoever has the extension uses GNOME.
+        gnome: is_gnome(&desktop) || (desktop.is_empty() && extension_installed),
+        extension_installed,
     }
 }
 
@@ -242,7 +265,9 @@ fn apply(step: Step, user: &str) -> Result<bool, String> {
         },
         Step::EnableExtension => {
             println!("Enabling uti for GNOME.");
-            enable_extension()
+            let changed = enable_extension()?;
+            // The Shell finds what was installed after the login at the next one.
+            Ok(changed || (on_bus("org.gnome.Shell") && !on_bus(EXTENSION_BUS_NAME)))
         },
         Step::DaemonMissing => Err("the uti-daemon package is not installed: \
              install it and run `uti --setup` again"

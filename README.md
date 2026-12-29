@@ -309,13 +309,13 @@ Configuration file: `~/.config/uti/config.json`
 | `clipboardHistoryLimit` | number | `50` | Max clipboard items to store |
 | `language` | string | `en` | Language of the app: `en` (English), `ja` (日本語) |
 | `mouse.desktopDoubleClick` | boolean | `false` | Show the window on a left double click on the desktop background (GNOME with uti for GNOME, KDE Plasma, Hyprland, Windows; touchpad taps are not detected on Linux) |
-| `mouse.leftRightClick` | boolean | `false` | Show the window on a right click while holding left, anywhere. Mice with real buttons only; uti-daemon grabs them and re-emits their events, and the desktop's left long-press menu is disabled |
-| `hotkey` | string | none | Windows only: a shortcut such as `Ctrl+Shift+V` that replaces double Ctrl (read at start) |
+| `mouse.leftRightClick` | boolean | `false` | Show the window on a right click while holding left, anywhere. Mice with real buttons only; uti-daemon grabs them and re-emits their events (left is the left button, also when the desktop swaps them), and the desktop's left long-press menu is disabled |
+| `hotkey` | string | none | Windows only: a shortcut such as `Ctrl+Shift+V` that replaces double Ctrl (read at start); Shift alone is not enough for a letter, digit or Space |
 
 Colors follow the system style (on Omarchy, the theme's accent); `theme.color` and `theme.accentColor` are ignored.
 
-A `config.json` or `snippets.json` that cannot be read is kept beside as `.broken` when uti writes a
-new one.
+A `config.json` or `snippets.json` that cannot be read is kept beside as `.broken` (`.broken-2` and
+so on if there is one already) when uti writes a new one.
 
 ### Snippets Data
 
@@ -329,11 +329,11 @@ Snippets are stored in `~/.config/uti/snippets.json`:
 }
 ```
 
-- `id`: Unique identifier (any string; auto-generated UUID when added via UI)
+- `id`: Optional unique identifier (any string; uti gives one to snippets without)
 - `label`: Optional display name (shows `value` if omitted)
 - `value`: The actual text to copy
 
-To add snippets manually, edit this file with any unique `id` string.
+To add snippets manually, edit this file.
 
 ### Launcher Configuration
 

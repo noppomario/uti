@@ -84,11 +84,12 @@ fn on_desktop(pointer: (i32, i32), clients: &str, monitors: &str) -> bool {
         })
 }
 
-/// Whether a surface of the top or overlay layer (a panel, a notification)
+/// Whether a surface above the wallpaper's layer (a panel, a notification)
 /// contains `pointer`. One as large as its monitor does not count: it lets
 /// clicks through, like the one that uti itself shows behind its popup.
 fn on_panel(pointer: (i32, i32), layers: &str, monitors: &str) -> bool {
-    const TOP_AND_OVERLAY: [&str; 2] = ["2", "3"];
+    // Waybar is on the bottom layer unless told otherwise.
+    const ABOVE_WALLPAPER: [&str; 3] = ["1", "2", "3"];
     let (Ok(layers), Ok(monitors)) = (
         serde_json::from_str::<Value>(layers),
         serde_json::from_str::<Vec<Value>>(monitors),
@@ -107,7 +108,7 @@ fn on_panel(pointer: (i32, i32), layers: &str, monitors: &str) -> bool {
         };
         let scale = number(m, "scale").unwrap_or(1.0);
         let area = number(m, "width").zip(number(m, "height")).map(|(w, h)| w * h / scale / scale);
-        TOP_AND_OVERLAY
+        ABOVE_WALLPAPER
             .iter()
             .filter_map(|l| levels.get(l)?.as_array())
             .flatten()
@@ -204,10 +205,11 @@ mod tests {
     fn a_panel_covers_the_desktop_but_not_the_wallpaper() {
         let layers = r#"{"DP-1":{"levels":{
             "0":[{"x":0,"y":0,"w":1920,"h":1080,"namespace":"hyprpaper"}],
-            "1":[],
+            "1":[{"x":0,"y":1054,"w":1920,"h":26,"namespace":"waybar"}],
             "2":[{"x":0,"y":0,"w":1920,"h":26,"namespace":"waybar"}],
             "3":[{"x":0,"y":0,"w":1920,"h":1080,"namespace":"through"}]}}}"#;
         assert!(on_panel((500, 10), layers, MONITORS));
+        assert!(on_panel((500, 1060), layers, MONITORS));
         assert!(!on_panel((500, 26), layers, MONITORS));
         assert!(!on_panel((500, 10), "unknown request", MONITORS));
     }

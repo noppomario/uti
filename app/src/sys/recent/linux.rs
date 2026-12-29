@@ -3,9 +3,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use gtk::{gio, prelude::*};
+use gtk::prelude::*;
 
-use crate::launcher::recent_files::{get_recent_files_from_xbel, RecentFile};
+use crate::launcher::recent_files::{decode_file_uri, get_recent_files_from_xbel, RecentFile};
 
 /// Recent files of every app, newest first.
 pub fn files() -> Vec<RecentFile> {
@@ -15,9 +15,15 @@ pub fn files() -> Vec<RecentFile> {
 /// Removes `path` from the history and calls `done` once it is written.
 pub fn remove(path: &str, done: impl FnOnce() + 'static) -> Result<(), String> {
     let manager = gtk::RecentManager::default();
-    manager
-        .remove_item(&gio::File::for_path(path).uri())
-        .map_err(|e| e.to_string())?;
+    // By the URI in the history: programs escape characters differently.
+    let uris = manager.items().into_iter().map(|item| item.uri());
+    let found: Vec<_> = uris.filter(|uri| decode_file_uri(uri).as_deref() == Some(path)).collect();
+    if found.is_empty() {
+        return Err("it is not in the history".to_owned());
+    }
+    for uri in found {
+        manager.remove_item(&uri).map_err(|e| e.to_string())?;
+    }
     // The manager collects changes for a while, writes them, then says so.
     let done = Cell::new(Some(done));
     let handler = Rc::new(RefCell::new(None));

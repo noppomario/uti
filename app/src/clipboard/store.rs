@@ -13,6 +13,9 @@ pub struct ClipboardStore {
     pub items: Vec<ClipboardItem>,
     /// Maximum number of items to keep
     pub max_items: usize,
+    /// The file could be neither read nor kept.
+    #[serde(skip)]
+    at_risk: bool,
 }
 
 impl ClipboardStore {
@@ -23,6 +26,7 @@ impl ClipboardStore {
         Self {
             items: Vec::new(),
             max_items: 50,
+            at_risk: false,
         }
     }
 
@@ -36,6 +40,7 @@ impl ClipboardStore {
         Self {
             items: Vec::new(),
             max_items,
+            at_risk: false,
         }
     }
 
@@ -47,14 +52,17 @@ impl ClipboardStore {
     ///
     /// * `path` - Path to the JSON storage file
     pub fn load(path: &Path) -> Self {
-        let Some(content) = crate::sys::fs::read_or_keep(path) else {
-            return Self::new();
-        };
-        serde_json::from_str(&content).unwrap_or_else(|e| {
-            eprintln!("Failed to parse clipboard history: {e}");
-            crate::sys::fs::keep_broken(path);
-            Self::new()
-        })
+        let mut at_risk = false;
+        let content = crate::sys::fs::read_or_keep(path, &mut at_risk);
+        let mut store = content.map_or_else(Self::new, |content| {
+            serde_json::from_str(&content).unwrap_or_else(|e| {
+                eprintln!("Failed to parse clipboard history: {e}");
+                at_risk = !crate::sys::fs::keep_broken(path);
+                Self::new()
+            })
+        });
+        store.at_risk = at_risk;
+        store
     }
 
     /// Saves clipboard store to file
@@ -68,10 +76,9 @@ impl ClipboardStore {
     /// # Errors
     ///
     /// Returns error if file write fails
-    pub fn save(&self, path: &Path) -> Result<(), std::io::Error> {
+    pub fn save(&mut self, path: &Path) -> Result<(), std::io::Error> {
         let json = serde_json::to_string_pretty(self)?;
-        crate::sys::fs::write_atomic(path, json.as_bytes())?;
-        Ok(())
+        crate::sys::fs::replace(path, json.as_bytes(), &mut self.at_risk)
     }
 
     /// Removes the item with `id`; returns whether one was removed.
@@ -98,7 +105,8 @@ impl ClipboardStore {
             eprintln!("Failed to migrate clipboard history: {}", e);
             false
         });
-        let store = Self::load(path);
+        crate::sys::fs::remove_leftovers(path);
+        let mut store = Self::load(path);
         if migrated {
             if let Err(e) = store.save(path) {
                 eprintln!("Failed to save migrated clipboard history: {}", e);
@@ -246,7 +254,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let path = temp_dir.path().join("nested").join("dir").join("clipboard.json");
 
-        let store = ClipboardStore::new();
+        let mut store = ClipboardStore::new();
         store.save(&path).unwrap();
 
         assert!(path.exists());
@@ -261,6 +269,20 @@ mod tests {
 
         let store = ClipboardStore::load(&path);
         assert_eq!(store.items.len(), 0);
+    }
+
+    #[test]
+    fn a_history_that_cannot_be_read_is_not_replaced() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("clipboard.json");
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("inside"), "mine").unwrap();
+        let mut store = ClipboardStore::load(&path);
+        store.add("new".to_string());
+        store.save(&path).unwrap();
+        let kept = dir.path().join("clipboard.json.broken/inside");
+        assert_eq!(fs::read_to_string(kept).unwrap(), "mine");
+        assert_eq!(ClipboardStore::load(&path).items[0].text, "new");
     }
 
     #[test]

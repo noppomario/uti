@@ -1,6 +1,6 @@
 //! The pin: a pinned popup stays, in front, until it is unpinned.
 
-use uti_e2e::{Key, Point, TextApp, Triggers, Uti};
+use uti_e2e::{Desktop, Key, Point, TextApp, Triggers, Uti};
 
 const POINTER: Point = [300.0, 120.0];
 /// On the text app, far from the popup.
@@ -35,7 +35,27 @@ fn pin() {
     uti.stays("double Ctrl keeps the popup too", || uti.visible());
 
     // The maximized other app was clicked: the popup would be behind it.
+    // Levels that close must not take the keyboard back.
+    // By mouse: a pinned popup does not take the keyboard when it is shown.
+    uti.show(POINTER);
+    uti.click_tab(2);
+    uti.on_tab("launcher");
+    uti.click(uti.entry(0, "Dev"));
+    uti.expect("a folder is open", 2, || uti.state().levels.len());
+    click_outside();
+    uti.stays("the popup stays also with a folder open", || uti.visible());
+    other.put("");
+    input.type_text("again");
+    uti.expect("and typing reaches the other app", "again", || other.text());
+
     uti.feature("above");
+    if uti.desktop == Desktop::Gnome {
+        // As the lock screen does.
+        uti.enable_extension(false);
+        uti.enable_extension(true);
+        click_outside();
+        uti.stays("it stays pinned", || uti.visible() && uti.state().pinned);
+    }
     uti.screenshot("pin-above");
     uti.click_tab(1);
     uti.check("it is still in front: a click on its tab arrives", || uti.on_tab("snippets"));
@@ -46,7 +66,7 @@ fn pin() {
 
     uti.feature("pick");
     // Beside the tabs.
-    uti.click([0.0, 0.0, 200.0, 24.0]);
+    uti.click([180.0, 0.0, 60.0, 24.0]);
     uti.shown();
     input.key(Key::Enter);
     uti.check("a pick hides the pinned popup", || !uti.visible());

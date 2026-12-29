@@ -283,6 +283,10 @@ unsafe fn pixels(bitmap: HBITMAP) -> Option<Pixels> {
             DIB_RGB_COLORS,
         );
         ReleaseDC(None, dc);
+        // An icon of old kind has no transparency: all of it would be invisible.
+        if bytes.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
+            bytes.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel[3] = 255);
+        }
         (lines == height).then_some(Pixels {
             width,
             height,

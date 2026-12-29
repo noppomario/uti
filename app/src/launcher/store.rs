@@ -22,7 +22,7 @@ pub struct LauncherFile {
     pub nodes: Vec<LauncherNode>,
     /// Why the file could not be read; editing is off while set.
     pub error: Option<String>,
-    /// Top-level keys other than `items` and `commands`.
+    /// Top-level keys other than `items`, and `commands` that `items` hides.
     extra: Map<String, Value>,
     /// The file as last read or written; `None` when it did not exist.
     on_disk: Option<String>,
@@ -45,7 +45,14 @@ impl LauncherFile {
                 (LauncherConfig::default(), Some(e))
             },
         };
-        let extra = std::mem::take(&mut config.extra);
+        let mut extra = std::mem::take(&mut config.extra);
+        if config.items.is_some() && !config.commands.is_empty() {
+            // Not shown, but written by the user.
+            let commands = read.as_deref().ok().and_then(|text| {
+                serde_json::from_str::<Map<String, Value>>(text).ok()?.remove("commands")
+            });
+            extra.extend(commands.map(|commands| ("commands".to_owned(), commands)));
+        }
         Self {
             nodes: config.into_tree(),
             error,
@@ -307,6 +314,29 @@ mod tests {
         assert_eq!(json["future"], 1);
         assert_eq!(json["items"][0]["id"], "a");
         assert_eq!(json["items"][0]["type"], "command");
+    }
+
+    #[test]
+    fn commands_beside_items_stay_in_the_file() {
+        let dir = TempDir::new().unwrap();
+        let text = r#"{"items": [], "commands": [{"name": "A", "command": "a", "note": 1}]}"#;
+        let path = file(&dir, Some(text));
+        let mut f = LauncherFile::load(&path);
+        assert!(f.edit(&path, push_separator).unwrap());
+        assert_eq!(saved(&path)["commands"][0]["note"], 1);
+        assert_eq!(LauncherFile::load(&path).nodes.len(), 1);
+    }
+
+    #[test]
+    fn after_a_reset_an_edit_finds_its_item() {
+        let dir = TempDir::new().unwrap();
+        let path = file(&dir, None);
+        let mut f = LauncherFile::load(&path);
+        f.reset(&path).unwrap();
+        let last = f.nodes.last().unwrap().clone();
+        assert!(f.edit(&path, |nodes| edit::remove(nodes, &last.id).is_some()).unwrap());
+        assert!(!f.nodes.iter().any(|n| n.kind == last.kind));
+        assert_eq!(f.nodes.len(), crate::launcher::default_tree().len() - 1);
     }
 
     #[test]

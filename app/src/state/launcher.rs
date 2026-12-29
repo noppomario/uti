@@ -7,25 +7,32 @@ pub const MAX_RESULTS: usize = 20;
 pub struct SearchText<'a> {
     pub name: &'a str,
     pub description: &'a str,
+    /// An installed app, not an item of the launcher tree.
+    pub installed: bool,
 }
 
 /// Indices of `items` matching `query` (name or description, case-insensitive
 /// substring), ordered exact name match, then name prefix, then by name;
-/// at most [`MAX_RESULTS`]. Duplicate names keep the first entry, so items
-/// listed first (the launcher tree before installed apps) win.
+/// at most [`MAX_RESULTS`]. An installed app with the name of an item found
+/// before it is left out, and so is what has the same description too.
 pub fn rank(items: &[SearchText<'_>], query: &str) -> Vec<usize> {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
         return Vec::new();
     }
     let mut seen = std::collections::HashSet::new();
+    let mut in_tree = std::collections::HashSet::new();
     let mut hits: Vec<(u8, String, usize)> = items
         .iter()
         .enumerate()
         .filter_map(|(i, app)| {
             let name = app.name.to_lowercase();
             let matched = name.contains(&query) || app.description.to_lowercase().contains(&query);
-            if !matched || !seen.insert(name.clone()) {
+            let twice = app.installed && in_tree.contains(&name);
+            if matched && !app.installed {
+                in_tree.insert(name.clone());
+            }
+            if !matched || twice || !seen.insert((name.clone(), app.description)) {
                 return None;
             }
             let rank = if name == query {
@@ -44,16 +51,18 @@ pub fn rank(items: &[SearchText<'_>], query: &str) -> Vec<usize> {
 
 /// The installed app a launcher command starts, to borrow its icon: the
 /// one whose command line has the same program (by file name), or among
-/// several, the one with the same arguments too. `apps` holds each app's
-/// command line without field codes (`%U`); `None` when unclear.
+/// several or for a program that runs others, the one with the same arguments
+/// too. `apps` holds each app's command line without field codes (`%U`);
+/// `None` when unclear.
 pub fn match_command(command: &str, args: &[String], apps: &[Vec<String>]) -> Option<usize> {
+    const RUN_OTHERS: [&str; 7] = ["flatpak", "snap", "env", "sh", "bash", "python3", "java"];
     let program = |p: &str| p.rsplit('/').next().unwrap_or(p).to_owned();
     let name = program(command);
     let candidates: Vec<usize> = (0..apps.len())
         .filter(|&i| apps[i].first().is_some_and(|p| program(p) == name))
         .collect();
     match candidates.as_slice() {
-        [one] => Some(*one),
+        [one] if !RUN_OTHERS.contains(&name.as_str()) => Some(*one),
         many => {
             let same: Vec<usize> =
                 many.iter().copied().filter(|&i| apps[i][1..] == *args).collect();
@@ -68,7 +77,11 @@ mod tests {
 
     fn apps(list: &[(&'static str, &'static str)]) -> Vec<SearchText<'static>> {
         list.iter()
-            .map(|(name, description)| SearchText { name, description })
+            .map(|(name, description)| SearchText {
+                name,
+                description,
+                installed: false,
+            })
             .collect()
     }
 
@@ -95,6 +108,35 @@ mod tests {
         assert_eq!(match_command("libreoffice", &["--calc".into()], &apps), Some(1));
         assert_eq!(match_command("libreoffice", &[], &apps), None);
         assert_eq!(match_command("flatpak", &["run".into(), "b".into()], &apps), Some(3));
+    }
+
+    #[test]
+    fn a_command_of_a_program_that_runs_others_is_no_app() {
+        let apps = argv(&["flatpak run org.gimp.GIMP"]);
+        assert_eq!(match_command("flatpak", &["update".into()], &apps), None);
+        let run = ["run".into(), "org.gimp.GIMP".into()];
+        assert_eq!(match_command("flatpak", &run, &apps), Some(0));
+    }
+
+    #[test]
+    fn items_of_one_name_that_open_other_things_are_all_found() {
+        let item = |name, description, installed| SearchText {
+            name,
+            description,
+            installed,
+        };
+        let a = [
+            item("README.md", "/work/a/README.md", false),
+            item("README.md", "/work/b/README.md", false),
+            item("Files", "nautilus", false),
+            item("files", "Access files", true),
+            item("Editor", "From the distribution", true),
+            item("Editor", "From Flathub", true),
+        ];
+        assert_eq!(rank(&a, "readme"), [0, 1]);
+        assert_eq!(rank(&a, "files"), [2], "the app of an item is in the tree already");
+        assert_eq!(rank(&a, "access"), [3], "the item is not found by this");
+        assert_eq!(rank(&a, "editor"), [4, 5]);
     }
 
     #[test]
@@ -127,7 +169,7 @@ mod tests {
 
     #[test]
     fn duplicates_are_dropped_and_results_capped() {
-        let mut list: Vec<(&'static str, &'static str)> = vec![("App", "x"), ("App", "y")];
+        let mut list: Vec<(&'static str, &'static str)> = vec![("App", "x"), ("App", "x")];
         let many: Vec<String> = (0..30).map(|i| format!("App {i:02}")).collect();
         let many: Vec<&'static str> =
             many.into_iter().map(|s| &*Box::leak(s.into_boxed_str())).collect();

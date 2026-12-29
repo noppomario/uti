@@ -67,5 +67,11 @@ fn tray() {
     tray.choose("Quit");
     uti.check("Quit ends uti", || !uti.running());
     uti.check("without an error", || uti.ended_well());
+    if gnome {
+        let file = format!("{}/started by the panel", uti.data);
+        uti.stays("and it does not come back", || !std::path::Path::new(&file).exists());
+        tray.choose(menu[0]);
+        uti.check("the menu starts it", || uti.started("started by the panel"));
+    }
     uti.finish();
 }

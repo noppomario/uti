@@ -52,8 +52,10 @@ fn read_open() -> Option<String> {
     // SAFETY: the clipboard is open for this thread until `_open` drops; the
     // handles stay valid until then and are only read.
     unsafe {
-        if let Some(flag) = locked(GetClipboardData(format(HISTORY_FORMAT))) {
-            if flag.bytes() >= 4 && flag.ptr.cast::<u32>().read_unaligned() == 0 {
+        let history = format(HISTORY_FORMAT);
+        if IsClipboardFormatAvailable(history) != 0 {
+            let flag = locked(GetClipboardData(history)).filter(|flag| flag.bytes() >= 4)?;
+            if flag.ptr.cast::<u32>().read_unaligned() == 0 {
                 return None;
             }
         }

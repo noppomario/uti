@@ -171,6 +171,12 @@ fn open() {
     uti.check("the app has the keyboard back", || other.active());
     input.ctrl('v');
     uti.expect("and gets the pick", "Alpha", || other.text());
+    open(POINTER);
+    // Presses right after it opens may belong to the double click.
+    uti.stays("it opens over it again", || uti.visible());
+    input.glide([1300.0, 500.0]);
+    input.click();
+    uti.check("a click on the app hides it", || !uti.visible());
     other.fullscreen(false);
 
     if triggers.are_devices() && uti.desktop != Desktop::Windows {

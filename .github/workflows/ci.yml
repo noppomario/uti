@@ -284,12 +284,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
         run: |
+          # GitHub takes 65,536 characters; the run's page has all of it.
+          text=$(<summary.md)
+          printf '%s' "${text:0:65000}" > comment.md
           id=$(gh api "$COMMENTS?per_page=100" --jq \
             'map(select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- desktop-results -->"))))[0].id // empty')
           if [ -n "$id" ]; then
-            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -F body=@summary.md --silent
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -F body=@comment.md --silent
           else
-            gh api "$COMMENTS" -F body=@summary.md --silent
+            gh api "$COMMENTS" -F body=@comment.md --silent
           fi
       - name: Everything in spec.toml works
         env:

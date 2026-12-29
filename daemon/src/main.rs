@@ -20,7 +20,7 @@ use evdev::{
     Device, EventStream, EventType, InputEvent, KeyCode, RelativeAxisCode, SynchronizationCode,
 };
 use futures_util::StreamExt;
-use inotify::{EventStream as InotifyEvents, Inotify, WatchMask};
+use inotify::{EventMask, EventStream as InotifyEvents, Inotify, WatchMask};
 use log::{debug, error, info, warn};
 use mouse::{ChordFilter, VIRTUAL_MOUSE_NAME};
 use tokio::sync::{mpsc, watch};
@@ -40,6 +40,9 @@ const INPUT_DIR: &str = "/dev/input";
 
 /// Pause before a device that stopped is looked for again.
 const RESCAN_DELAY: Duration = Duration::from_secs(1);
+
+/// Pause before a hotplug watch that failed is started again.
+const HOTPLUG_DELAY: Duration = Duration::from_secs(10);
 
 /// Maps a raw key event to a detector event; `None` for irrelevant events.
 ///
@@ -155,25 +158,25 @@ struct Grab {
 }
 
 impl Grab {
-    /// Creates the mirror, then grabs the device; `None` (not grabbed) on failure.
-    fn start(stream: &mut EventStream, name: &str) -> Option<Self> {
-        let mirror = match mouse::mirror(stream.device()) {
-            Ok(m) => m,
-            Err(e) => {
-                warn!("[{name}] cannot create mirror, not grabbing: {e}");
-                return None;
-            },
-        };
-        if let Err(e) = stream.device_mut().grab() {
-            warn!("[{name}] cannot grab: {e}");
-            return None;
+    /// Creates the mirror, then grabs the device; `None` (not grabbed) if a
+    /// button is held.
+    fn start(stream: &mut EventStream, name: &str) -> io::Result<Option<Self>> {
+        if mouse::is_held(stream.device()) {
+            return Ok(None);
+        }
+        let mirror = mouse::mirror(stream.device())?;
+        stream.device_mut().grab()?;
+        // Pressed since it was looked at.
+        if mouse::is_held(stream.device()) {
+            stream.device_mut().ungrab()?;
+            return Ok(None);
         }
         info!("[{name}] grabbed");
-        Some(Self {
+        Ok(Some(Self {
             mirror,
             filter: ChordFilter::new(),
             batch: Vec::new(),
-        })
+        }))
     }
 
     /// Filters and re-emits `ev`; returns whether it completed the gesture.
@@ -240,14 +243,29 @@ impl Devices {
             let mut stream = stream;
             let mut grab_rx = this.grab.clone();
             let mut grab = None;
-            // Wanted, but not tried yet.
+            // Wanted, but not there yet: a button is held, or it failed and is
+            // tried again.
             let mut pending = grabbable && *grab_rx.borrow_and_update();
+            let mut failed: Option<tokio::time::Instant> = None;
             loop {
-                if pending && !mouse::is_held(stream.device()) {
-                    pending = false;
-                    grab = Grab::start(&mut stream, &name);
+                if pending && failed.is_none_or(|at| at.elapsed() >= RESCAN_DELAY) {
+                    match Grab::start(&mut stream, &name) {
+                        Ok(started) => {
+                            failed = None;
+                            pending = started.is_none();
+                            grab = started;
+                        },
+                        Err(e) => {
+                            if failed.is_none() {
+                                warn!("[{name}] cannot grab, trying again: {e}");
+                            }
+                            failed = Some(tokio::time::Instant::now());
+                        },
+                    }
                 }
+                let retry = failed.map_or_else(tokio::time::Instant::now, |at| at + RESCAN_DELAY);
                 tokio::select! {
+                    () = tokio::time::sleep_until(retry), if pending && failed.is_some() => {},
                     ev = stream.next_event() => {
                         let ev = match ev {
                             Ok(ev) => ev,
@@ -269,6 +287,8 @@ impl Devices {
                                     error!("[{name}] mirror failed, releasing grab: {e}");
                                     let _ = stream.device_mut().ungrab();
                                     grab = None;
+                                    pending = true;
+                                    failed = Some(tokio::time::Instant::now());
                                 },
                             }
                         }
@@ -320,7 +340,11 @@ fn hotplug_events() -> io::Result<InotifyEvents<[u8; 4096]>> {
 /// Monitors the devices that `events` tells of.
 async fn watch_hotplug(devices: Devices, mut events: InotifyEvents<[u8; 4096]>) -> io::Result<()> {
     while let Some(event) = events.next().await {
-        if let Some(name) = event?.name {
+        let event = event?;
+        if event.mask.contains(EventMask::Q_OVERFLOW) {
+            devices.scan();
+        }
+        if let Some(name) = event.name {
             debug!("hotplug: {}", name.to_string_lossy());
             devices.try_add(Path::new(INPUT_DIR).join(name));
         }
@@ -455,15 +479,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         grab: grab_rx,
     };
     // Watched before the scan, so that none is missed in between.
-    let events = hotplug_events();
+    let mut events = hotplug_events();
     devices.scan();
     tokio::spawn(async move {
-        let result = match events {
-            Ok(events) => watch_hotplug(devices, events).await,
-            Err(e) => Err(e),
-        };
-        if let Err(e) = result {
-            error!("hotplug watch failed, new devices will be ignored: {e}");
+        loop {
+            let result = match events {
+                Ok(events) => watch_hotplug(devices.clone(), events).await,
+                Err(e) => Err(e),
+            };
+            error!("hotplug watch stopped, starting it again: {result:?}");
+            tokio::time::sleep(HOTPLUG_DELAY).await;
+            events = hotplug_events();
+            devices.scan();
         }
     });
 

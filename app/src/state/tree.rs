@@ -176,6 +176,20 @@ impl Tree {
         self.active = depth;
     }
 
+    /// As [`Tree::select`], but the next row that can be selected, else the one
+    /// before, in place of one that cannot: a deleted row may have had a
+    /// separator below it.
+    pub fn select_near(&mut self, depth: usize, index: usize) {
+        let near = self.levels.get(depth).and_then(|level| {
+            let selectable = |i: &usize| level.rows[*i].selectable;
+            let len = level.rows.len();
+            (index..len)
+                .find(selectable)
+                .or_else(|| (0..index.min(len)).rev().find(selectable))
+        });
+        self.select(depth, near.unwrap_or(index));
+    }
+
     /// Opens `rows` as the children of row `index` at `depth`, replacing
     /// deeper levels; `enter` makes it the active level with its first row
     /// selected.
@@ -416,6 +430,19 @@ impl Tree {
 mod tests {
     use super::*;
     use TreeAction::*;
+
+    #[test]
+    fn a_neighbor_is_selected_in_place_of_a_separator() {
+        let mut t = Tree::new();
+        t.set_root(vec![Row::LEAF, Row::LEAF, Row::SEPARATOR, Row::LEAF, Row::SEPARATOR]);
+        for (index, near) in [(2, 3), (4, 3), (9, 3), (1, 1)] {
+            t.select_near(0, index);
+            assert_eq!(t.selected(0), Some(near));
+        }
+        t.set_root(vec![Row::SEPARATOR]);
+        t.select_near(0, 0);
+        assert_eq!(t.selected(0), None);
+    }
 
     #[test]
     fn select_keeps_deeper_levels() {

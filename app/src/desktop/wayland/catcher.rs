@@ -16,14 +16,17 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 pub struct Catcher {
     pressed: Rc<dyn Fn()>,
     surfaces: RefCell<Vec<gtk::Window>>,
+    /// Whether a surface shown earlier is below one of the same layer (Sway).
+    stacked: bool,
 }
 
 impl Catcher {
     /// Calls `pressed` for each press outside the popup.
-    pub fn new(pressed: impl Fn() + 'static) -> Self {
+    pub fn new(stacked: bool, pressed: impl Fn() + 'static) -> Self {
         Self {
             pressed: Rc::new(pressed),
             surfaces: RefCell::default(),
+            stacked,
         }
     }
 
@@ -32,10 +35,17 @@ impl Catcher {
         if !self.surfaces.borrow().is_empty() {
             return;
         }
+        // Over a full screen window too, but never over the popup, which is
+        // on the overlay layer.
+        let layer = if self.stacked && !popup.is_visible() {
+            Layer::Overlay
+        } else {
+            Layer::Top
+        };
         let monitors = gtk::prelude::WidgetExt::display(popup).monitors();
         let surfaces = (0..monitors.n_items())
             .filter_map(|i| monitors.item(i).and_downcast::<gdk::Monitor>())
-            .map(|monitor| self.cover(&monitor))
+            .map(|monitor| self.cover(&monitor, layer))
             .collect();
         self.surfaces.replace(surfaces);
     }
@@ -47,12 +57,18 @@ impl Catcher {
         }
     }
 
-    fn cover(&self, monitor: &gdk::Monitor) -> gtk::Window {
+    /// Acts as a press outside the popup, if one would be reported.
+    pub fn press(&self) {
+        if !self.surfaces.borrow().is_empty() {
+            (self.pressed)();
+        }
+    }
+
+    fn cover(&self, monitor: &gdk::Monitor, layer: Layer) -> gtk::Window {
         let window = gtk::Window::builder().decorated(false).css_classes(["uti-catcher"]).build();
         window.init_layer_shell();
         window.set_namespace(Some("uti-catcher"));
-        // The popup is on the overlay layer.
-        window.set_layer(Layer::Top);
+        window.set_layer(layer);
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::None);
         window.set_monitor(Some(monitor));

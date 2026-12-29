@@ -361,7 +361,10 @@ impl<'a> Sources<'a> {
                     }),
                     NodeKind::App { name, .. } => {
                         if let Some(a) = src.app_at(path) {
-                            in_tree.insert(a);
+                            // Under another name, its own finds it too.
+                            if name.as_ref().is_none_or(|n| *n == src.apps[a].name) {
+                                in_tree.insert(a);
+                            }
                             out.push(Searchable {
                                 entry: Entry::Node(path.clone()),
                                 name: Cow::Borrowed(name.as_deref().unwrap_or(&src.apps[a].name)),
@@ -393,7 +396,7 @@ impl Sources<'_> {
     /// is the empty space below the rows).
     pub fn menu_row(&self, level: &[Entry], index: usize, searching: bool) -> LauncherRow {
         match level.get(index) {
-            None => LauncherRow::Empty,
+            None => LauncherRow::Empty { searching },
             Some(Entry::Node(path)) => LauncherRow::Node {
                 separator: matches!(
                     node_at(self.nodes, path).map(|n| &n.kind),
@@ -733,7 +736,7 @@ mod tests {
             let root = s.root_entries();
             let rows: Vec<Row> = root.iter().map(|e| s.row(e)).collect();
             assert_eq!(rows, [Row::LEAF, Row::LEAF, Row::LEAF, Row::FOLDER]);
-            assert_eq!(s.node_name(&[0]).as_deref(), Some("a b.pdf"));
+            assert_eq!(s.node_name(&[0]).as_deref(), Some("a%20b.pdf"));
             assert_eq!(s.node_name(&[1]).as_deref(), Some("example.com"));
             assert_eq!(s.node_name(&[2]).as_deref(), Some("Example"));
             assert_eq!(s.node_name(&[3]).as_deref(), Some("Recent Files"));
@@ -745,7 +748,7 @@ mod tests {
                 .take(3)
                 .map(|c| (c.entry, format!("{} {}", c.name, c.description)))
                 .collect();
-            assert_eq!(found[0].1, "a b.pdf ~/a%20b.pdf");
+            assert_eq!(found[0].1, "a%20b.pdf ~/a%20b.pdf");
             assert_eq!(found[2], (Entry::Node(vec![2]), "Example https://example.com".to_string()));
         });
     }
@@ -781,7 +784,7 @@ mod tests {
                     searching: false
                 }
             );
-            assert_eq!(s.menu_row(&root, 3, false), LauncherRow::Empty);
+            assert_eq!(s.menu_row(&root, 3, false), LauncherRow::Empty { searching: false });
             assert_eq!(s.menu_row(&[Entry::App(0)], 0, true), LauncherRow::Generated);
             let recent = |opener| Entry::Recent {
                 opener,
@@ -1023,6 +1026,17 @@ mod tests {
         with(&n, |s| {
             assert_eq!(s.breadcrumb(&[1, 2, 0]), "Dev › Tools › Calc");
             assert_eq!(s.breadcrumb(&[1, 2, 1]), "Dev › Tools › Editor");
+        });
+    }
+
+    #[test]
+    fn a_renamed_app_is_found_by_both_names() {
+        let n =
+            nodes(r#"{"items": [{"type": "app", "desktopId": "firefox.desktop", "name": "Web"}]}"#);
+        with(&n, |s| {
+            let found: Vec<String> =
+                s.searchable().into_iter().map(|c| c.name.into_owned()).collect();
+            assert!(["Web", "Firefox"].iter().all(|name| found.contains(&(*name).to_string())));
         });
     }
 

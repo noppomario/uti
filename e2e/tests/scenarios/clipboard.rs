@@ -230,6 +230,15 @@ fn clipboard() {
     uti.hide();
     uti.check("and grows", || copy("after the restart"));
 
+    uti.feature("killed");
+    uti.check("copied", || copy("before the crash"));
+    let kept = uti.history();
+    uti.kill();
+    show();
+    uti.expect("the history is the same after a crash", kept, rows);
+    uti.hide();
+    uti.check("and grows", || copy("after the crash"));
+
     uti.feature("limit");
     uti.open_settings();
     uti.check("limited to 10", || uti.set("History Limit", "10"));

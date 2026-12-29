@@ -92,6 +92,10 @@ pub fn running(pid: &str) -> bool {
     run("tasklist", &["/nh", "/fi", &format!("PID eq {pid}")]).contains("uti.exe")
 }
 
+pub fn kill(pid: &str) {
+    run("taskkill", &["/f", "/pid", pid]);
+}
+
 pub fn in_path(_: &str) -> bool {
     false
 }

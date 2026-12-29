@@ -44,8 +44,9 @@ struct Bookmark {
 
 #[derive(Debug, Deserialize)]
 struct BookmarkInfo {
+    /// One for each program that keeps something about the file.
     #[serde(default)]
-    metadata: Option<Metadata>,
+    metadata: Vec<Metadata>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,7 +75,7 @@ fn get_xbel_path() -> PathBuf {
 }
 
 /// Decode a file:// URI to a file path
-fn decode_file_uri(uri: &str) -> Option<String> {
+pub fn decode_file_uri(uri: &str) -> Option<String> {
     if !uri.starts_with("file://") {
         return None;
     }
@@ -139,10 +140,12 @@ pub fn get_recent_files_for_apps(names: &[String]) -> Vec<RecentFile> {
 fn bookmark_apps(b: &Bookmark) -> Vec<&str> {
     b.info
         .as_ref()
-        .and_then(|i| i.metadata.as_ref())
-        .and_then(|m| m.applications.as_ref())
-        .map(|apps| apps.apps.iter().map(|a| a.name.as_str()).collect())
-        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|info| &info.metadata)
+        .filter_map(|m| m.applications.as_ref())
+        .flat_map(|apps| &apps.apps)
+        .map(|a| a.name.as_str())
+        .collect()
 }
 
 /// Files of an XBEL document whose application names pass `keep`, newest
@@ -231,6 +234,9 @@ pub fn get_recent_files_from_vscode(vscdb_path: &str) -> Vec<RecentFile> {
         },
     };
 
+    // VS Code may be writing: rather no files than a popup that hangs.
+    let _ = conn.busy_timeout(std::time::Duration::from_millis(100));
+
     // Query the history.recentlyOpenedPathsList key
     let query_result: Result<String, _> = conn.query_row(
         "SELECT value FROM ItemTable WHERE key = 'history.recentlyOpenedPathsList'",
@@ -263,7 +269,7 @@ pub fn get_recent_files_from_vscode(vscdb_path: &str) -> Vec<RecentFile> {
         },
     };
 
-    let mut files: Vec<RecentFile> = entries
+    entries
         .iter()
         .filter_map(|entry| {
             // Try fileUri first (individual files), then folderUri (folders),
@@ -283,12 +289,8 @@ pub fn get_recent_files_from_vscode(vscdb_path: &str) -> Vec<RecentFile> {
                 timestamp: String::new(), // VSCode doesn't store timestamps
             })
         })
-        .collect();
-
-    // Limit to MAX_FILES_PER_COMMAND
-    files.truncate(MAX_FILES_PER_COMMAND);
-
-    files
+        .take(MAX_FILES_PER_COMMAND)
+        .collect()
 }
 
 #[cfg(test)]
@@ -392,6 +394,37 @@ mod tests {
     }
 
     #[test]
+    fn a_file_may_have_metadata_of_several_programs() {
+        let meta = |app: &str| {
+            format!(
+                r#"<metadata owner="{app}"><applications><application name="{app}"/></applications></metadata>"#
+            )
+        };
+        let sample = format!(
+            r#"<xbel><bookmark href="file:///a"><title>A</title><info>{}{}<metadata owner="c"/></info></bookmark>
+            <bookmark href="file:///b"/></xbel>"#,
+            meta("a"),
+            meta("b")
+        );
+        for app in ["a", "b"] {
+            assert_eq!(files_from_xbel(&sample, |apps| apps.contains(&app)).len(), 1);
+        }
+        assert_eq!(files_from_xbel(&sample, |_| true).len(), 2);
+    }
+
+    #[test]
+    fn a_database_in_use_does_not_hold_uti() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.vscdb");
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch("CREATE TABLE ItemTable (key TEXT, value TEXT); BEGIN EXCLUSIVE;")
+            .unwrap();
+        let start = std::time::Instant::now();
+        assert!(get_recent_files_from_vscode(path.to_str().unwrap()).is_empty());
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+    }
+
+    #[test]
     fn test_expand_tilde() {
         let path = expand_tilde("~/test");
         assert!(path.ends_with("test"));
@@ -414,22 +447,24 @@ mod tests {
         conn.execute("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)", [])
             .expect("Failed to create table");
 
-        let sample_json = r#"{"entries":[{"folderUri":"file:///home/user/project1"},{"fileUri":"file:///home/user/test.txt"},{"workspace":{"configPath":"file:///home/user/workspace.code-workspace"}}]}"#;
+        for name in ["project 1", "test.txt", "x.code-workspace"] {
+            fs::write(temp_dir.path().join(name), "").unwrap();
+        }
+        let base = temp_dir.path().to_string_lossy().replace('\\', "/");
+        let base = base.trim_start_matches('/');
+        let sample_json = format!(
+            r#"{{"entries":[{{"folderUri":"file:///{base}/project%201"}},{{"fileUri":"file:///{base}/test.txt"}},{{"workspace":{{"configPath":"file:///{base}/x.code-workspace"}}}}]}}"#
+        );
         conn.execute(
             "INSERT INTO ItemTable (key, value) VALUES (?1, ?2)",
-            ["history.recentlyOpenedPathsList", sample_json],
+            ["history.recentlyOpenedPathsList", &sample_json],
         )
         .expect("Failed to insert test data");
 
-        let path = db_path.to_str().unwrap();
-        let files = get_recent_files_from_vscode(path);
-        assert_eq!(files.len(), 3);
-        assert_eq!(files[0].path, "/home/user/project1");
-        assert_eq!(files[0].name, "project1");
-        assert_eq!(files[1].path, "/home/user/test.txt");
-        assert_eq!(files[1].name, "test.txt");
-        assert_eq!(files[2].path, "/home/user/workspace.code-workspace");
-        assert_eq!(files[2].name, "workspace.code-workspace");
+        let files = get_recent_files_from_vscode(db_path.to_str().unwrap());
+        let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["project 1", "test.txt", "x.code-workspace"]);
+        assert!(files[1].path.ends_with(&format!("{base}/test.txt")));
     }
 
     #[test]

@@ -115,6 +115,25 @@ function isOwnUi(actor) {
     return false;
 }
 
+/** Popups of the Shell that belong to typing: IBus candidates, accents. */
+const TYPING_POPUPS = ['candidate-popup-boxpointer', 'keyboard-subkeys-boxpointer'];
+
+/**
+ * Whether `actor` is something to type with: the on-screen keyboard or a
+ * popup of an input method.
+ *
+ * @param {Clutter.Actor | null} actor
+ * @returns {boolean}
+ */
+function isForTyping(actor) {
+    if (!actor) return false;
+    if (Main.layoutManager.keyboardBox.contains(actor)) return true;
+    for (let a = actor; a; a = a.get_parent())
+        if (a instanceof St.Widget && TYPING_POPUPS.some(name => a.has_style_class_name(name)))
+            return true;
+    return false;
+}
+
 /**
  * Whether `actor` is (part of) a client window, including its popups.
  *
@@ -174,13 +193,17 @@ function moveWindowToCursor(window, x, y) {
     const spaceBottom = workArea.y + workArea.height - y;
     const spaceTop = y - workArea.y;
 
+    // The pointer may be outside the work area, on the panel or a dock.
+    const maxX = Math.max(workArea.x, workArea.x + workArea.width - rect.width);
+    const maxY = Math.max(workArea.y, workArea.y + workArea.height - rect.height);
+
     let newX;
     if (rect.width <= spaceRight) {
         newX = x;
     } else if (rect.width <= spaceLeft) {
         newX = x - rect.width;
     } else {
-        newX = Math.max(workArea.x, workArea.x + workArea.width - rect.width);
+        newX = maxX;
     }
 
     let newY;
@@ -189,14 +212,15 @@ function moveWindowToCursor(window, x, y) {
     } else if (rect.height <= spaceTop) {
         newY = y - rect.height;
     } else {
-        newY = Math.max(workArea.y, workArea.y + workArea.height - rect.height);
+        newY = maxY;
     }
 
-    window.move_frame(true, newX, newY);
+    window.move_frame(true, Math.clamp(newX, workArea.x, maxX), Math.clamp(newY, workArea.y, maxY));
 }
 
 /**
- * Invoke one of the app's GActions asynchronously.
+ * Invoke one of the app's GActions asynchronously. Starts the app if it does
+ * not run, unless it is to quit.
  *
  * @param {string} action - Action name (toggle, show, hide, settings, check-updates, quit)
  */
@@ -215,10 +239,31 @@ function activateAppAction(action) {
             try {
                 Gio.DBus.session.call_finish(res);
             } catch (e) {
-                console.warn(`[uti] ActivateAction(${action}) failed: ${e.message}`);
+                const absent = e.matches?.(Gio.DBusError, Gio.DBusError.SERVICE_UNKNOWN);
+                if (!absent) console.warn(`[uti] ActivateAction(${action}) failed: ${e.message}`);
+                else if (action !== 'quit') startApp(action);
             }
         }
     );
+}
+
+/**
+ * Start the app: with its settings for `settings`, else with its popup.
+ *
+ * @param {string} action
+ */
+function startApp(action) {
+    const command = Gio.DesktopAppInfo.new(`${APP_ID}.desktop`)?.get_commandline();
+    try {
+        if (!command) throw new Error(`${APP_ID}.desktop not found`);
+        Gio.AppInfo.create_from_commandline(
+            action === 'settings' ? `${command} --settings` : command,
+            'uti',
+            Gio.AppInfoCreateFlags.NONE
+        ).launch([], global.create_app_launch_context(0, -1));
+    } catch (e) {
+        console.warn(`[uti] Failed to start the app: ${e.message}`);
+    }
 }
 
 /**
@@ -232,6 +277,7 @@ class ShellService {
         this._pendingTimeoutId = 0;
         this._watchedActors = new Set();
         this._clipboardText = null;
+        this._clipboardSecret = false;
         this._clipboardChange = 0;
         this._above = false;
         this._pressFilterId = 0;
@@ -251,6 +297,8 @@ class ShellService {
             () => console.warn(`[uti] Lost D-Bus name ${SHELL_BUS_NAME}`)
         );
 
+        // Turned on again while the popup is shown, after the lock screen.
+        findMainWindow()?.hide_from_window_list();
         global.display.connectObject(
             'window-created',
             (_display, win) => this._watchFirstFrame(win),
@@ -261,6 +309,9 @@ class ShellService {
         this._readClipboard(clipboard, text => {
             this._clipboardText = text;
         });
+        this._clipboardSecret = clipboard
+            .get_mimetypes(Meta.SelectionType.SELECTION_CLIPBOARD)
+            .includes(PASSWORD_HINT_MIME);
         clipboard.connectObject(
             'owner-changed',
             (selection, type, source) => this._onSelectionOwnerChanged(selection, type, source),
@@ -274,9 +325,12 @@ class ShellService {
             const touch = event.type() === Clutter.EventType.TOUCH_BEGIN;
             if (!touch && event.type() !== Clutter.EventType.BUTTON_PRESS)
                 return Clutter.EVENT_PROPAGATE;
-            // Keys of the on-screen keyboard are for the app.
-            const typing = actor && Main.layoutManager.keyboardBox.contains(actor);
-            if (!typing && !isOwnUi(actor) && !isClientWindow(actor) && findMainWindow())
+            if (
+                !isForTyping(actor) &&
+                !isOwnUi(actor) &&
+                !isClientWindow(actor) &&
+                findMainWindow()
+            )
                 this._impl?.emit_signal('ShellPressed', new GLib.Variant('()', []));
             // Holding left on the background opens GNOME's long-press menu,
             // which steals focus from a left-held + right click.
@@ -309,6 +363,12 @@ class ShellService {
         if (this._appWatchId) Gio.bus_unwatch_name(this._appWatchId);
         this._appWatchId = 0;
         this._blockBackgroundPress = false;
+        // Nothing of uti for GNOME may stay behind.
+        const win = findMainWindow();
+        if (win) {
+            if (this._above) win.unmake_above();
+            win.show_in_window_list();
+        }
         global.display.disconnectObject(this);
         global.display.get_selection().disconnectObject(this);
         for (const actor of this._watchedActors) actor.disconnectObject(this);
@@ -479,13 +539,15 @@ class ShellService {
     /**
      * Announces a new copy. When its owner goes away, Mutter offers the text
      * again from memory, without the other types: neither a new copy nor, for
-     * a password, still marked as one.
+     * a password, still marked as one. The first may not have been read yet.
      */
     _onSelectionOwnerChanged(selection, type, source) {
         if (type !== Meta.SelectionType.SELECTION_CLIPBOARD) return;
         const mimes = selection.get_mimetypes(Meta.SelectionType.SELECTION_CLIPBOARD);
-        const secret = mimes.includes(PASSWORD_HINT_MIME);
-        const fromMemory = source instanceof Meta.SelectionSourceMemory;
+        const fromMemory = !source || source instanceof Meta.SelectionSourceMemory;
+        this._clipboardSecret =
+            mimes.includes(PASSWORD_HINT_MIME) || (fromMemory && this._clipboardSecret);
+        const secret = this._clipboardSecret;
         this._readClipboard(selection, text => {
             const again = fromMemory && text === this._clipboardText;
             this._clipboardText = text;
