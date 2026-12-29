@@ -23,3 +23,5 @@ mod screens;
 mod settings;
 mod snippet_edit;
 mod tray;
+#[cfg(unix)]
+mod upgrade;

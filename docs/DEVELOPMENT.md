@@ -216,7 +216,7 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | PPA source packages | `packaging/deb/ppa.sh` assembles them, unsigned |
 | Release rehearsal | the files of the two builds and the notes are what a release needs: `tools/src/release.rs`, as `release.yml` before it publishes |
 | Installation (Fedora, Ubuntu, Arch) | the command blocks of `README.md` as they stand there, for a new user with systemd: the script, up to a running daemon after the next login, the removal, the installation by hand (`tools/readme/run.sh`). The hosts are replaced by Caddy with signed repositories of this run's packages. `tools/readme/blocks.toml` lists every block; one without an entry fails |
-| Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04` and used in its GNOME: `tools/e2e/run.sh` |
+| Desktop (ubuntu) | the `.deb` files installed in a fresh `ubuntu:26.04`, over those of 0.11.1, and used in its GNOME: `tools/e2e/run.sh` |
 | Merge gate | the only required check: every job that `Select jobs` picked passed |
 
 `codeql.yml` (Code scanning / CodeQL, all languages) runs on pushes to `main` and weekly. Actions are pinned by commit SHA; Dependabot (cargo, github-actions) opens grouped PRs monthly after a 7-day cooldown and they are merged by hand.

@@ -33,6 +33,7 @@ hotkey = ["windows"]
 look = ["sway", "windows"] # in the others uti draws the same
 screens = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # the runner has one screen,
 scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # at 100%
+upgrade = ["ubuntu"] # where a released package can be installed as it is
 
 # Operations of the app: enums, by what the app logs before the variant's name.
 # Some scenario has to use each variant, in one environment at least.
@@ -73,6 +74,7 @@ screens = 8
 settings = 13
 snippet-edit = 11
 tray = 6
+upgrade = 9
 
 [basics]
 start = "starts hidden and answers"
@@ -274,3 +276,11 @@ open = "on a scaled monitor it opens at the pointer, in its size"
 click = "on a scaled monitor clicks hit what is shown"
 levels = "on a scaled monitor Launcher folders open"
 drag = "on a scaled monitor rows drop where they are dragged"
+
+[upgrade]
+settings = "settings changed in 0.11.1 are the same after the upgrade"
+history = "so are the copies, in their order"
+snippets = "and the snippets"
+launcher = "and the items of the Launcher"
+autostart = "and Launch at Login still starts uti"
+save = "the new uti saves on top of them, and nothing is lost"

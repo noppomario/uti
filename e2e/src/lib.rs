@@ -677,6 +677,21 @@ impl Uti {
         self.restart_after("--minimized", os::kill);
     }
 
+    /// Replaces the program with the uti of the last releases (`E2E_OLD`), or
+    /// with the one under test again, and starts that.
+    #[cfg(unix)]
+    pub fn replace(&self, old: bool) {
+        let link = self.work.join("uti");
+        let kept = self.work.join("uti-new");
+        if old {
+            fs::rename(&link, &kept).expect("the new uti is kept");
+            std::os::unix::fs::symlink(env("E2E_OLD"), &link).expect("a link to the old uti");
+        } else {
+            fs::rename(&kept, &link).expect("the new uti is back");
+        }
+        self.restart("--minimized");
+    }
+
     fn restart_after(&self, args: &str, end: impl FnOnce(&str)) {
         let pid = || read(self.work.join("uti.pid"));
         let old = pid();

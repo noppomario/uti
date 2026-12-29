@@ -446,7 +446,15 @@ jobs:
           tools/ci/setup.sh ubuntu-gnome
           gh run download ${{ github.run_id }} -n release-deb -D dist
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb
+          export DEBIAN_FRONTEND=noninteractive
+          # Over the first release that had them, as an upgrade does. The new
+          # ones may have the same version until the next release.
+          gh release download v0.11.1 -p '*_0.11.1_*.deb' -D old
+          (cd old && sha256sum -c ../tools/e2e/old-debs.sha256)
+          apt-get install -y ./old/*.deb
+          cp /usr/bin/uti old/uti
+          apt-get install -y --reinstall ./dist/*.deb
+          if cmp /usr/bin/uti old/uti; then exit 1; fi
           uti --version
           gh run download ${{ github.run_id }} -n e2e-ubuntu -D dist
           chmod +x dist/scenarios
@@ -455,6 +463,7 @@ jobs:
         run: tools/e2e/run.sh ${{ matrix.scenarios }}
         env:
           E2E_BIN: /usr/bin/uti
+          E2E_OLD: ${{ github.workspace }}/old/uti
           E2E_DAEMON: /usr/bin/uti-daemon
           E2E_JOBS: 3
           E2E_REPEAT: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 3 || 1 }}
