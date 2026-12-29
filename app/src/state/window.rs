@@ -35,6 +35,9 @@ pub struct WindowState {
     /// Open popovers that take keyboard focus from the window (context
     /// menus, possibly opened from inside other popovers).
     grabbing_popovers: usize,
+    /// Those that the window was hidden with: they tell only later that they
+    /// closed.
+    hidden_popovers: usize,
 }
 
 /// How long before a press on the tray icon is reported it may already have
@@ -137,6 +140,7 @@ impl WindowState {
             return None;
         }
         self.visible = false;
+        self.hidden_popovers += std::mem::take(&mut self.grabbing_popovers);
         Some(WindowCommand::Hide)
     }
 
@@ -170,6 +174,10 @@ impl WindowState {
     /// again (not when the click that closed it went to another window).
     /// Nothing happens before the last one is closed.
     pub fn popover_closed(&mut self, active: bool) -> Option<WindowCommand> {
+        if self.hidden_popovers > 0 {
+            self.hidden_popovers -= 1;
+            return None;
+        }
         self.grabbing_popovers = self.grabbing_popovers.saturating_sub(1);
         if active {
             None
@@ -288,6 +296,19 @@ mod tests {
         s.popover_opened();
         assert_eq!(s.popover_closed(false), None);
         assert_eq!(s.focus_lost(), None);
+        assert_eq!(s.popover_closed(false), Some(Hide));
+    }
+
+    #[test]
+    fn a_menu_that_was_hidden_with_the_window_does_not_hide_it_again() {
+        let mut s = WindowState::new();
+        s.toggle(at(0));
+        s.popover_opened();
+        assert_eq!(s.hide(), Some(Hide));
+        s.toggle(at(0));
+        // That it closed is told late.
+        assert_eq!(s.popover_closed(false), None);
+        s.popover_opened();
         assert_eq!(s.popover_closed(false), Some(Hide));
     }
 
