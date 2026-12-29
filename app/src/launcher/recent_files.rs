@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
 
-use crate::sys::recent::is_there;
+use crate::sys::recent::first_there;
 
 /// Maximum number of files to return per command
 pub const MAX_FILES_PER_COMMAND: usize = 10;
@@ -123,10 +123,11 @@ pub fn get_recent_files_from_xbel(
         },
     };
 
-    match app_name {
-        Some(name) => files_from_xbel(&content, |apps| apps.contains(&name), is_there),
-        None => files_from_xbel(&content, |_| true, is_there),
-    }
+    let files = match app_name {
+        Some(name) => files_from_xbel(&content, |apps| apps.contains(&name)),
+        None => files_from_xbel(&content, |_| true),
+    };
+    first_there(files, MAX_FILES_PER_COMMAND)
 }
 
 /// Recent files of the system XBEL recorded under any of `names`, newest
@@ -135,7 +136,8 @@ pub fn get_recent_files_for_apps(names: &[String]) -> Vec<RecentFile> {
     let Ok(content) = fs::read_to_string(get_xbel_path()) else {
         return Vec::new();
     };
-    files_from_xbel(&content, |apps| apps.iter().any(|a| names.iter().any(|n| n == a)), is_there)
+    let files = files_from_xbel(&content, |apps| apps.iter().any(|a| names.iter().any(|n| n == a)));
+    first_there(files, MAX_FILES_PER_COMMAND)
 }
 
 /// Application names of a bookmark.
@@ -150,13 +152,8 @@ fn bookmark_apps(b: &Bookmark) -> Vec<&str> {
         .collect()
 }
 
-/// Files of an XBEL document whose application names pass `keep` and that
-/// are still there, newest first, at most [`MAX_FILES_PER_COMMAND`].
-fn files_from_xbel(
-    content: &str,
-    keep: impl Fn(&[&str]) -> bool,
-    is_there: impl Fn(&str) -> bool,
-) -> Vec<RecentFile> {
+/// Files of an XBEL document whose application names pass `keep`, newest first.
+fn files_from_xbel(content: &str, keep: impl Fn(&[&str]) -> bool) -> Vec<RecentFile> {
     let xbel: Xbel = match from_str(content) {
         Ok(x) => x,
         Err(e) => {
@@ -179,12 +176,7 @@ fn files_from_xbel(
         })
         .collect();
     files.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
-    // No more of them asked for than are shown.
     files
-        .into_iter()
-        .filter(|f| is_there(&f.path))
-        .take(MAX_FILES_PER_COMMAND)
-        .collect()
 }
 
 /// Application names in the system `recently-used.xbel`.
@@ -279,7 +271,7 @@ pub fn get_recent_files_from_vscode(vscdb_path: &str) -> Vec<RecentFile> {
         },
     };
 
-    entries
+    let files = entries
         .iter()
         .filter_map(|entry| {
             // Try fileUri first (individual files), then folderUri (folders),
@@ -299,9 +291,8 @@ pub fn get_recent_files_from_vscode(vscdb_path: &str) -> Vec<RecentFile> {
                 timestamp: String::new(), // VSCode doesn't store timestamps
             })
         })
-        .filter(|f| is_there(&f.path))
-        .take(MAX_FILES_PER_COMMAND)
-        .collect()
+        .collect();
+    first_there(files, MAX_FILES_PER_COMMAND)
 }
 
 #[cfg(test)]
@@ -399,21 +390,9 @@ mod tests {
         let xbel: Xbel = from_str(sample).expect("Failed to parse sample XBEL");
         assert_eq!(xbel.bookmarks.len(), 1);
         assert_eq!(xbel.bookmarks[0].href, "file:///home/user/test.txt");
-        let files =
-            files_from_xbel(sample, |apps| apps.contains(&"org.gnome.TextEditor"), |_| true);
+        let files = files_from_xbel(sample, |apps| apps.contains(&"org.gnome.TextEditor"));
         assert_eq!(files[0].name, "test.txt");
-        assert!(files_from_xbel(sample, |apps| apps.contains(&"loupe"), |_| true).is_empty());
-    }
-
-    #[test]
-    fn deleted_files_leave_their_place_to_others() {
-        let marks: String = (10..30)
-            .map(|i| format!(r#"<bookmark href="file:///{i}" visited="2025-01-01T12:00:{i}Z"/>"#))
-            .collect();
-        let sample = format!("<xbel>{marks}</xbel>");
-        let files = files_from_xbel(&sample, |_| true, |path| path < "/20");
-        let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["19", "18", "17", "16", "15", "14", "13", "12", "11", "10"]);
+        assert!(files_from_xbel(sample, |apps| apps.contains(&"loupe")).is_empty());
     }
 
     #[test]
@@ -430,9 +409,9 @@ mod tests {
             meta("b")
         );
         for app in ["a", "b"] {
-            assert_eq!(files_from_xbel(&sample, |apps| apps.contains(&app), |_| true).len(), 1);
+            assert_eq!(files_from_xbel(&sample, |apps| apps.contains(&app)).len(), 1);
         }
-        assert_eq!(files_from_xbel(&sample, |_| true, |_| true).len(), 2);
+        assert_eq!(files_from_xbel(&sample, |_| true).len(), 2);
     }
 
     #[test]

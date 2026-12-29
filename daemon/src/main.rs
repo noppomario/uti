@@ -68,7 +68,7 @@ fn other_key_held(keys: &HashSet<KeyCode>) -> bool {
 }
 
 /// The keys held on `device`. The kernel then forgets the key events not read
-/// yet: only for a start.
+/// yet: only for a start, or when they do not matter.
 fn held_keys(device: &Device) -> HashSet<KeyCode> {
     device.get_key_state().map(|keys| keys.iter().collect()).unwrap_or_default()
 }
@@ -321,6 +321,11 @@ impl Devices {
                             && ev.event_type() == EventType::KEY
                             && classify(KeyCode::new(ev.code()), ev.value())
                                 == Some(KeyEvent::CtrlDown);
+                        if ctrl && other_key_held(&held) {
+                            // Its release is not seen while another program
+                            // has the device to itself.
+                            held = held_keys(stream.device());
+                        }
                         if ctrl && other_key_held(&held) {
                             continue;
                         }
