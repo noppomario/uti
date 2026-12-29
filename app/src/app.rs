@@ -666,12 +666,29 @@ impl App {
                         (self.ui.root.clone(), self.ui.lists.clone(), self.nav.tab());
                     // After the first layout, so rows have their real size.
                     let applied = self.applied_size.clone();
-                    glib::idle_add_local_once(move || {
-                        if let Some(size) = fit_to_rows(&root, &lists, tab) {
+                    let fit = move |root: &adw::ApplicationWindow| {
+                        if let Some(size) = fit_to_rows(root, &lists, tab) {
                             fitted.set(true);
                             applied.set(size);
                             crate::desktop::set_size(root.upcast_ref(), size.0, size.1);
                         }
+                    };
+                    glib::idle_add_local_once(move || {
+                        if root.height() > 0 {
+                            return fit(&root);
+                        }
+                        // Hidden again: the next show does it.
+                        if !root.is_visible() {
+                            return;
+                        }
+                        // Shown, but the compositor has not told its size yet.
+                        root.add_tick_callback(move |root, _| {
+                            if root.height() == 0 {
+                                return glib::ControlFlow::Continue;
+                            }
+                            fit(root);
+                            glib::ControlFlow::Break
+                        });
                     });
                 }
                 debug_snapshot(&self.ui.root, &[]);
@@ -3985,16 +4002,12 @@ fn open_uri(parent: &adw::ApplicationWindow, uri: &'static str) {
 /// The window size, trimmed so the list ends on a row boundary instead of
 /// showing half of the next row above the footer. Row height depends on the
 /// theme and font, so it is measured rather than hard-coded; `None` with too few
-/// rows to do so, or if the window is hidden.
+/// rows to do so.
 fn fit_to_rows(
     root: &adw::ApplicationWindow,
     lists: &HashMap<Tab, gtk::ListBox>,
     tab: Tab,
 ) -> Option<(i32, i32)> {
-    // Hidden again already: its height is 0, that of the list is not.
-    if !root.is_mapped() || root.height() == 0 {
-        return None;
-    }
     let listbox = lists.get(&tab)?;
     // Two rows are needed to know the pitch.
     let a = listbox.row_at_index(0)?.compute_bounds(listbox)?;
