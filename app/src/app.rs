@@ -3277,6 +3277,8 @@ impl App {
             "offset": [root.surface_transform().0, root.surface_transform().1],
             "pinned": self.ui.pin.is_active(),
             "tab": ui::page_name(self.nav.tab()),
+            // The last tab still fades out, and takes the pointer.
+            "fading": self.ui.stack.is_transition_running(),
             "active": tree.active(),
             "levels": levels,
             "menu": self.ui.menu.is_visible(),
