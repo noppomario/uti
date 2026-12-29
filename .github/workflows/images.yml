@@ -69,3 +69,21 @@ jobs:
       - name: Build and publish
         if: github.event_name != 'pull_request'
         run: uti-tools images build ${{ matrix.name }} --push
+
+  # Without new containers the weekly run would check last week's packages.
+  report:
+    name: Report the failure
+    needs: [select, build]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/report
+        with:
+          title: Containers for CI cannot be built

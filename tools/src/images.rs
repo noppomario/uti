@@ -127,6 +127,9 @@ pub fn list(all: bool) -> bool {
     true
 }
 
+/// How long to wait for one, in seconds: they take up to 3 minutes.
+const TIME: &str = "360";
+
 /// Builds a ready container.
 pub fn build(name: &str, push: bool) -> bool {
     let (_, base, files) = IMAGES
@@ -134,8 +137,8 @@ pub fn build(name: &str, push: bool) -> bool {
         .find(|(n, ..)| *n == name)
         .unwrap_or_else(|| panic!("no container {name}"));
     let image = image(name, base, files);
-    let run = |args: &[&str]| {
-        Command::new("docker")
+    let run = |program: &str, args: &[&str]| {
+        Command::new(program)
             .args(args)
             .current_dir(root())
             .status()
@@ -148,10 +151,14 @@ pub fn build(name: &str, push: bool) -> bool {
     ];
     // Links the package to the repository, whose visibility it gets.
     let label = "org.opencontainers.image.source=https://github.com/noppomario/uti";
-    let mut command = vec!["build", "--pull", "-t", &image, "--label", label, "-f", files[0]];
+    let mut command = vec![
+        TIME, "docker", "build", "--pull", "-t", &image, "--label", label, "-f", files[0],
+    ];
     command.extend(arguments.iter().flat_map(|argument| ["--build-arg", argument]));
     command.push(".");
-    run(&command) && (!push || run(&["push", &image]))
+    // Now and then a mirror sends next to nothing: start again, with new connections.
+    let built = run("timeout", &command) || run("timeout", &command);
+    built && (!push || run("docker", &["push", &image]))
 }
 
 #[cfg(test)]

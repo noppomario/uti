@@ -42,8 +42,9 @@ jobs:
       - id: select
         env:
           EVENT: ${{ github.event_name }}
-          # Weekly and for a release, installing the packages is tried too.
-          READY: ${{ !contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && !startsWith(github.head_ref, 'release/') }}
+          # For a release, installing the packages is tried too; weekly
+          # images.yml has done that shortly before.
+          READY: ${{ !startsWith(github.head_ref, 'release/') }}
         run: |
           uti-tools select > "$RUNNER_TEMP/jobs"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/jobs"
@@ -714,17 +715,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
     steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TITLE: CI fails on main
-          BODY: "${{ github.event_name }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-        run: |
-          issue=$(gh issue list --state open --limit 100 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
-          if [ -n "$issue" ]; then
-            gh issue comment "$issue" --body "$BODY"
-          else
-            gh issue create --title "$TITLE" --body "$BODY"
-          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/report
+        with:
+          title: CI fails on main
