@@ -118,7 +118,8 @@ pub fn listed(files: impl IntoIterator<Item = RecentFile>) -> Vec<RecentFile> {
 pub fn look_for_gone(sources: Vec<HistorySource>) {
     static LOOKER: LazyLock<Sender<Vec<HistorySource>>> = LazyLock::new(|| {
         let (tx, rx) = channel::<Vec<HistorySource>>();
-        std::thread::spawn(move || {
+        // Without the thread, nothing is known to be gone.
+        let _ = std::thread::Builder::new().spawn(move || {
             while let Ok(first) = rx.recv() {
                 // Asked several times since the last look: once is enough.
                 let sources = rx.try_iter().last().unwrap_or(first);

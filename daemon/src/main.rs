@@ -64,14 +64,17 @@ fn has_other_key(keys: &AttributeSetRef<KeyCode>) -> bool {
     let is_ctrl = |key| key == KeyCode::KEY_LEFTCTRL || key == KeyCode::KEY_RIGHTCTRL;
     // As far as the keys to type and to move with. Some keyboards never tell
     // that a key for brightness or sound was released.
-    const HOLDABLE: [RangeInclusive<KeyCode>; 7] = [
+    const HOLDABLE: [RangeInclusive<KeyCode>; 10] = [
         KeyCode::KEY_ESC..=KeyCode::KEY_SPACE, // letters, digits, Shift, Alt
         KeyCode::KEY_F1..=KeyCode::KEY_F10,
         KeyCode::KEY_KP7..=KeyCode::KEY_KPDOT,
-        KeyCode::KEY_102ND..=KeyCode::KEY_F12,
+        KeyCode::KEY_102ND..=KeyCode::KEY_RO,
+        KeyCode::KEY_HENKAN..=KeyCode::KEY_HENKAN,
+        KeyCode::KEY_MUHENKAN..=KeyCode::KEY_MUHENKAN,
         KeyCode::KEY_KPENTER..=KeyCode::KEY_KPSLASH,
         KeyCode::KEY_RIGHTALT..=KeyCode::KEY_DELETE, // arrows
-        KeyCode::KEY_LEFTMETA..=KeyCode::KEY_RIGHTMETA,
+        KeyCode::KEY_KPCOMMA..=KeyCode::KEY_KPCOMMA,
+        KeyCode::KEY_YEN..=KeyCode::KEY_RIGHTMETA,
     ];
     keys.iter()
         .any(|key| !is_ctrl(key) && HOLDABLE.iter().any(|keys| keys.contains(&key)))
@@ -581,7 +584,7 @@ mod tests {
         let held = |keys: &[KeyCode]| has_other_key(&keys.iter().collect::<AttributeSet<_>>());
         assert!(!held(&[KeyCode::KEY_LEFTCTRL, KeyCode::KEY_RIGHTCTRL]));
         assert!(!held(&[KeyCode::BTN_LEFT, KeyCode::KEY_BRIGHTNESSUP, KeyCode::KEY_CAPSLOCK]));
-        for key in [KeyCode::KEY_W, KeyCode::KEY_LEFTSHIFT, KeyCode::KEY_UP, KeyCode::KEY_KP5] {
+        for key in [KeyCode::KEY_W, KeyCode::KEY_LEFTSHIFT, KeyCode::KEY_UP, KeyCode::KEY_YEN] {
             assert!(held(&[KeyCode::KEY_LEFTCTRL, key]), "{key:?}");
         }
     }
