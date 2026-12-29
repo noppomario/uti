@@ -863,12 +863,13 @@ impl App {
                 }
                 None
             },
-            // New rows would end a drag or a menu, and an open level would be
-            // another window: a click on it would go to what is behind. Until
-            // then the rows are of the old apps.
+            // New rows would end a drag, a menu or a hover that opens a folder,
+            // and an open level would be another window: a click on it would go
+            // to what is behind. Until then the rows are of the old apps.
             Msg::AppsChanged | Msg::IconsLoaded
                 if self.drag.is_some()
                     || self.ui.menu.is_visible()
+                    || self.nav.tree().is_waiting()
                     || (self.window.is_visible() && !self.cascade.is_empty()) =>
             {
                 let t = self.tx.clone();
