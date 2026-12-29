@@ -16,3 +16,5 @@ paths:
 - `snapshot` takes the pictures that are compared with main's: a new widget or state gets one, in
   `e2e/tests/scenarios/look.rs` if size, color or language matter to it. Nothing in them may depend on the time.
 - What opens apps or links goes through `sys::dry_open`, so that scenarios can see it.
+- Whatever new opens in or beside the popup gets a line in `SITUATIONS` of
+  `e2e/tests/scenarios/interruptions.rs`: copies, apps and services come and go while it is open.

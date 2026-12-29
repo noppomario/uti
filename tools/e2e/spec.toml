@@ -22,6 +22,8 @@ windows = "Windows"
 "apps-power.category" = "does not exist: the Start menu has no categories"
 "apps-power.installed" = "not offered: Windows does not tell uti what the Start menu gets"
 "external.app" = "does not exist: Windows has no desktop files"
+"interruptions.apps" = "not offered: Windows does not tell uti what the Start menu gets"
+"interruptions.reconnect" = "does not exist: uti needs no extension or daemon"
 "palette.panels" = "does not exist: GNOME Settings"
 "open.daemon-restart" = "does not exist: uti detects double Ctrl itself"
 
@@ -56,6 +58,7 @@ dnd = 18
 edit = 21
 external = 14
 hotkey = 7
+interruptions = 52
 launcher = 15
 look = 49
 mouse = 7
@@ -145,6 +148,15 @@ listed-file = "a listed file can be added, its folder opened and its path copied
 search = "search finds files and links by name"
 editors = "files, links and folder links have editors of their own"
 chooser = "the file chooser keeps the unpinned popup and the editor"
+
+# While something is open: each kind is in SITUATIONS of the scenario.
+[interruptions]
+copy = "a copy in another app changes nothing in what is open or selected"
+apps = "nor does an app that is installed or removed"
+recent = "nor does a recent file that goes"
+reconnect = "nor does the extension or uti-daemon that comes back"
+act = "after all of these the next key or click still does what it was going to, to the same item"
+hide = "hidden from outside, it opens again with nothing left open, and nothing is changed"
 
 [look]
 popup = "each tab and an open folder in every window size, light and dark, in English and Japanese, with short and long texts"

@@ -93,7 +93,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '["0/1"]' || '["0/3", "1/3", "2/3"]') }}
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '["0/2", "1/2"]' || '["0/3", "1/3", "2/3"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container: ${{ fromJSON(needs.changes.outputs.images)['fedora44-gnome'] }}
@@ -127,7 +127,7 @@ jobs:
         run: |
           git config --global --add safe.directory "$PWD"
           git diff HEAD^1 HEAD > /tmp/change.diff
-          just mutants --in-diff /tmp/change.diff
+          just mutants --in-diff /tmp/change.diff --shard ${{ matrix.shard }}
       - name: Break everything
         if: github.event_name != 'pull_request'
         run: just mutants --shard ${{ matrix.shard }}

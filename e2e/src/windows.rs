@@ -3,9 +3,10 @@
 use crate::input::{press, Backend, BTN_LEFT, BTN_RIGHT};
 use crate::{env, run, sleep, try_run, wait_for, Desktop, Key, Point, Uti};
 use std::fs;
+use std::io::Write;
 use std::mem::size_of;
 use std::path::Path;
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 use std::ptr::{null, null_mut};
 use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::{HWND, RECT};
@@ -126,6 +127,17 @@ pub fn set_dark(dark: bool) {
 pub fn autostart(_: &Path) -> Option<String> {
     let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     try_run("reg", &["query", key, "/v", "uti"]).ok()
+}
+
+/// Sets the clipboard, by a program without a window.
+pub fn copy(_: Desktop, text: &str) {
+    let mut clip = Command::new("clip").stdin(Stdio::piped()).spawn().expect("clip");
+    clip.stdin
+        .take()
+        .expect("its input")
+        .write_all(text.as_bytes())
+        .expect("a text");
+    assert!(clip.wait().expect("clip").success(), "clip");
 }
 
 /// uti itself does what the daemon does elsewhere.

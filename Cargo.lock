@@ -1608,6 +1608,7 @@ dependencies = [
  "serde_json",
  "wayland-backend",
  "wayland-client",
+ "wayland-protocols",
  "wayland-protocols-wlr",
  "wayland-scanner",
  "windows-sys 0.101.0",

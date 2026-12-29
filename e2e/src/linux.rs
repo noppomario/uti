@@ -7,6 +7,7 @@ use evdev::{AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode};
 use gio::glib::variant::{ObjectPath, ToVariant, Variant};
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::io::Write;
 use std::path::Path;
 use std::process::{Child, Command};
 use std::rc::Rc;
@@ -15,7 +16,18 @@ use std::time::Instant;
 use wayland_client::globals::{registry_queue_init, GlobalListContents};
 use wayland_client::protocol::wl_pointer::ButtonState;
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
-use wayland_client::{delegate_noop, Connection, Dispatch, EventQueue, QueueHandle};
+use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_client::{
+    delegate_noop, event_created_child, Connection, Dispatch, EventQueue, QueueHandle,
+};
+use wayland_protocols::ext::data_control::v1::client::ext_data_control_device_v1::{
+    self, ExtDataControlDeviceV1,
+};
+use wayland_protocols::ext::data_control::v1::client::ext_data_control_manager_v1::ExtDataControlManagerV1;
+use wayland_protocols::ext::data_control::v1::client::ext_data_control_offer_v1::ExtDataControlOfferV1;
+use wayland_protocols::ext::data_control::v1::client::ext_data_control_source_v1::{
+    self, ExtDataControlSourceV1,
+};
 use wayland_protocols_wlr::virtual_pointer::v1::client::zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1;
 use wayland_protocols_wlr::virtual_pointer::v1::client::zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1;
 
@@ -95,6 +107,17 @@ pub fn autostart(work: &Path) -> Option<String> {
 }
 
 pub fn restart_daemon(work: &Path) {
+    if std::env::var_os("E2E_DAEMON").is_none() {
+        // The name that `Devices` has in its place.
+        let dbus = "org.freedesktop.DBus";
+        for (method, args) in [
+            ("ReleaseName", (DAEMON,).to_variant()),
+            ("RequestName", (DAEMON, 0u32).to_variant()),
+        ] {
+            call(dbus, "/org/freedesktop/DBus", dbus, method, Some(args)).expect(method);
+        }
+        return;
+    }
     let opened = || read(work.join("daemon.log")).matches("] monitoring").count();
     let before = opened();
     write(work.join("restart-daemon"), "\n");
@@ -129,6 +152,89 @@ pub fn enable_extension(on: bool) {
     let _: bool =
         shell_eval(&format!("(Main.extensionManager.{turn}Extension('{EXTENSION}'), true)"));
 }
+
+/// Sets the clipboard, without a window: GNOME does it itself, elsewhere a
+/// clipboard manager may.
+pub fn copy(desktop: Desktop, text: &str) {
+    if desktop == Desktop::Gnome {
+        let text = serde_json::to_string(text).expect("JSON");
+        return shell_eval(&format!(
+            "(imports.gi.St.Clipboard.get_default()
+            .set_text(imports.gi.St.ClipboardType.CLIPBOARD, {text}), null)"
+        ));
+    }
+    let connection = Connection::connect_to_env().expect("a compositor");
+    let (globals, mut queue) = registry_queue_init::<Copied>(&connection).expect("its globals");
+    let handle = queue.handle();
+    let seat: WlSeat = globals.bind(&handle, 1..=1, ()).expect("a seat");
+    let manager: ExtDataControlManagerV1 = globals.bind(&handle, 1..=1, ()).expect("data control");
+    let source = manager.create_data_source(&handle, ());
+    source.offer("text/plain;charset=utf-8".into());
+    manager.get_data_device(&seat, &handle, ()).set_selection(Some(&source));
+    let mut copied = Copied {
+        text: text.into(),
+        replaced: false,
+    };
+    queue.roundtrip(&mut copied).expect("the compositor answers");
+    // It gives the text to who asks, until something else is copied.
+    std::thread::spawn(
+        move || {
+            while !copied.replaced && queue.blocking_dispatch(&mut copied).is_ok() {}
+        },
+    );
+}
+
+/// A text in the clipboard.
+struct Copied {
+    text: String,
+    replaced: bool,
+}
+impl Dispatch<WlRegistry, GlobalListContents> for Copied {
+    fn event(
+        _: &mut Self,
+        _: &WlRegistry,
+        _: wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+impl Dispatch<ExtDataControlSourceV1, ()> for Copied {
+    fn event(
+        copied: &mut Self,
+        _: &ExtDataControlSourceV1,
+        event: ext_data_control_source_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            ext_data_control_source_v1::Event::Send { fd, .. } => {
+                // Who asked may have gone.
+                let _ = std::fs::File::from(fd).write_all(copied.text.as_bytes());
+            },
+            _ => copied.replaced = true,
+        }
+    }
+}
+delegate_noop!(Copied: ignore WlSeat);
+delegate_noop!(Copied: ExtDataControlManagerV1);
+impl Dispatch<ExtDataControlDeviceV1, ()> for Copied {
+    fn event(
+        _: &mut Self,
+        _: &ExtDataControlDeviceV1,
+        _: ext_data_control_device_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+    event_created_child!(Copied, ExtDataControlDeviceV1, [
+        ext_data_control_device_v1::EVT_DATA_OFFER_OPCODE => (ExtDataControlOfferV1, ()),
+    ]);
+}
+delegate_noop!(Copied: ignore ExtDataControlOfferV1);
 
 pub fn show_tray_icon(on: bool) {
     let _: bool = shell_eval(&format!(

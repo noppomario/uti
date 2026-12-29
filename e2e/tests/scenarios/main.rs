@@ -8,6 +8,7 @@ mod dnd;
 mod edit;
 mod external;
 mod hotkey;
+mod interruptions;
 mod launcher;
 mod look;
 mod mouse;

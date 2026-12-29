@@ -700,6 +700,27 @@ impl Uti {
         os::run_uti(args)
     }
 
+    /// What uti shows now, all that it tells: to compare.
+    pub fn look(&self) -> Value {
+        self.ask()
+            .and_then(|answer| serde_json::from_str(&answer).ok())
+            .expect("uti answers debug-state")
+    }
+
+    /// Waits until uti got the message `msg` while `how` makes it come.
+    pub fn told(&self, msg: &str, how: impl FnOnce()) -> bool {
+        let line = format!("DEBUG msg={msg} ");
+        let count = || self.log().matches(&line).count();
+        let before = count();
+        how();
+        wait_for(|| count() > before)
+    }
+
+    /// Copies `text` as another app does that has no window in front.
+    pub fn copy_elsewhere(&self, text: &str) {
+        os::copy(self.desktop, text);
+    }
+
     /// Ends uti-daemon and starts it again.
     pub fn restart_daemon(&self) {
         os::restart_daemon(&self.work);
