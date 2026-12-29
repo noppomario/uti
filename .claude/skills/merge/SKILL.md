@@ -16,7 +16,7 @@ description: Review and merge a pull request of uti. Use before every merge into
    in a container, a new language)? Without the user's yes to that very one, stop and ask.
 
 4. Decide each finding as in "What gets fixed" of `REVIEW.md`: fixed, wrong, left, moved or minor,
-   with the reason.
+   with the reason. One that is left or minor gets its closed issue, unless it has one.
    Check it in the code or in a run first; a finding is a claim. To fix one:
 
    - Search all of uti for the same kind of problem, and fix that too. What `main` already had and the

@@ -29,32 +29,36 @@ Every finding ends in one of five ways, so that a review comes to an end:
 - **Fixed**, if it is real. The default, also for a small one.
 - **Wrong**: the code or a run shows that it cannot happen.
 - **Left**: real, but clearly rare, and handling it would make the code complicated. Both have to be
-  true. If a later review would find it again, it gets a line below.
+  true. Closed at once as an issue, see below.
 - **Moved**: real, but `main` already had it and the change does not touch it, or it cannot be fixed
   here yet, such as a bug of GTK. It gets a pull request of its own or an issue.
 - **Minor**: `main` already had it, and all three are true: nothing is lost, no wrong thing starts, no
   security or setting of the system is at stake; it takes rare timing or an unusual use; and doing it
-  again puts it right. Neither fixed nor an issue. When in doubt, it is not minor. What a change brings
-  in itself is never minor.
+  again puts it right. Closed at once as an issue, see below. When in doubt, it is not minor.
+  What a change brings in itself is never minor.
 
 Lost data, a leak or a crash is left, or moved to an issue, only if the user agrees.
 
 A security problem that a released uti has is not described in public before its fix is released: not in
 a pull request, a commit, an issue or this file. Tell the user, who decides how it is fixed.
 
-### Left as it is
+### Known and not fixed
 
-Not findings. What the threat model accepts is in [SECURITY](SECURITY.md).
+What is left or minor is a closed issue with the labels `bug` and `wontfix`. It says what a user sees,
+where in the code (file and function), why it is not fixed, and what would change that. One bug per issue.
 
-Each is rare, and a fix would be complicated:
+Before a finding gets an issue, or is reported as new, read all open issues and all of these, whole: a
+search for words misses the same bug in other words.
 
-- A menu of a folder on a server that does not answer blocks uti until the system gives up.
-- A virtual mouse with its own DPI, a monitor plugged in while the popup is open, a slow clipboard
-  read that a newer copy overtakes, and a clipboard watch that the desktop ends while uti runs.
-- On Sway, the palette opened from Settings gets no keys until Settings is closed (see `README.md`).
-- A mouse with swapped buttons: the mouse triggers go by the physical buttons.
-- On Windows, recent files keep a deleted file of a network folder: asking the server could block uti.
+```bash
+gh api 'repos/noppomario/uti/issues?state=closed&labels=wontfix&per_page=100&page=1' \
+  --jq '.[] | "#\(.number) \(.title)\n\(.body)\n"'   # and page=2, until nothing comes
+```
 
+A bug that is there is not reported or filed again. Reopen it only if it turns out to be worse than the
+issue says, or if a user reports it, and fix it then.
+
+What the threat model accepts is in [SECURITY](SECURITY.md), and is no finding either.
 `uti --setup` turns the GNOME extension on again on purpose.
 
 ## Tests
