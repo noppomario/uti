@@ -11,6 +11,7 @@ mod mouse;
 
 use std::collections::HashSet;
 use std::io;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -61,8 +62,19 @@ fn classify(code: KeyCode, value: i32) -> Option<KeyEvent> {
 /// Whether a key other than Ctrl is among `keys`, the ones held on a device.
 fn has_other_key(keys: &AttributeSetRef<KeyCode>) -> bool {
     let is_ctrl = |key| key == KeyCode::KEY_LEFTCTRL || key == KeyCode::KEY_RIGHTCTRL;
-    // From BTN_MISC on they are buttons.
-    keys.iter().any(|key| key.code() < 0x100 && !is_ctrl(key))
+    // As far as the keys to type and to move with. Some keyboards never tell
+    // that a key for brightness or sound was released.
+    const HOLDABLE: [RangeInclusive<KeyCode>; 7] = [
+        KeyCode::KEY_ESC..=KeyCode::KEY_SPACE, // letters, digits, Shift, Alt
+        KeyCode::KEY_F1..=KeyCode::KEY_F10,
+        KeyCode::KEY_KP7..=KeyCode::KEY_KPDOT,
+        KeyCode::KEY_102ND..=KeyCode::KEY_F12,
+        KeyCode::KEY_KPENTER..=KeyCode::KEY_KPSLASH,
+        KeyCode::KEY_RIGHTALT..=KeyCode::KEY_DELETE, // arrows
+        KeyCode::KEY_LEFTMETA..=KeyCode::KEY_RIGHTMETA,
+    ];
+    keys.iter()
+        .any(|key| !is_ctrl(key) && HOLDABLE.iter().any(|keys| keys.contains(&key)))
 }
 
 /// Longest delay taken for one; more is a changed system clock.
@@ -532,7 +544,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             ctrl.feed(KeyEvent::OtherDown, at);
         }
         match input {
-            Input::Key(event) if ctrl.feed(event, at) && !keyboards.other_key_held() => {
+            Input::Key(event) if ctrl.feed(event, at) => {
+                if keyboards.other_key_held() {
+                    debug!("double Ctrl ignored: another key is held");
+                    continue;
+                }
                 info!("double Ctrl detected");
                 announce(&conn, Signal::Triggered).await;
             },
@@ -561,10 +577,13 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_and_buttons_are_no_other_keys() {
+    fn only_keys_to_type_and_move_with_are_held() {
         let held = |keys: &[KeyCode]| has_other_key(&keys.iter().collect::<AttributeSet<_>>());
-        assert!(!held(&[KeyCode::KEY_LEFTCTRL, KeyCode::KEY_RIGHTCTRL, KeyCode::BTN_LEFT]));
-        assert!(held(&[KeyCode::KEY_LEFTCTRL, KeyCode::KEY_W]));
+        assert!(!held(&[KeyCode::KEY_LEFTCTRL, KeyCode::KEY_RIGHTCTRL]));
+        assert!(!held(&[KeyCode::BTN_LEFT, KeyCode::KEY_BRIGHTNESSUP, KeyCode::KEY_CAPSLOCK]));
+        for key in [KeyCode::KEY_W, KeyCode::KEY_LEFTSHIFT, KeyCode::KEY_UP, KeyCode::KEY_KP5] {
+            assert!(held(&[KeyCode::KEY_LEFTCTRL, key]), "{key:?}");
+        }
     }
 
     #[test]

@@ -16,16 +16,14 @@ use windows::Win32::UI::Shell::{
 use crate::launcher::recent_files::RecentFile;
 
 /// Recent files of every app, newest first.
-pub fn files() -> Vec<RecentFile> {
-    shortcuts()
-        .map(|(_, path)| RecentFile {
-            name: Path::new(&path)
-                .file_name()
-                .map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned()),
-            path,
-            timestamp: String::new(),
-        })
-        .collect()
+pub fn files() -> impl Iterator<Item = RecentFile> {
+    shortcuts().map(|(_, path)| RecentFile {
+        name: Path::new(&path)
+            .file_name()
+            .map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned()),
+        path,
+        timestamp: String::new(),
+    })
 }
 
 /// Removes `path` from the history (deletes its shortcuts), then calls
@@ -59,7 +57,7 @@ fn shortcuts() -> impl Iterator<Item = (PathBuf, String)> {
 
 /// The Recent folder.
 fn folder() -> Option<PathBuf> {
-    // SAFETY: COM for the GTK thread (accepted if GTK did it already); the
+    // SAFETY: COM for this thread (accepted if GTK did it already); the
     // shell allocates the string, which is freed after copying.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -76,7 +74,7 @@ fn target(shortcut: &Path) -> Option<String> {
     let mut path = [0u16; 1024];
     // As it was when the shortcut was made.
     let mut found = WIN32_FIND_DATAW::default();
-    // SAFETY: COM calls on the GTK thread; `path` takes at most its length.
+    // SAFETY: COM calls on the thread of `folder`; `path` takes at most its length.
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
         let file: IPersistFile = link.cast().ok()?;

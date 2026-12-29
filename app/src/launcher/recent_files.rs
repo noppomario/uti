@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Sender};
 use std::sync::{LazyLock, Mutex};
 
 use quick_xml::de::from_str;
@@ -101,8 +101,9 @@ fn get_filename(path: &str) -> String {
 /// Files of the histories that were not there when [`look_for_gone`] looked.
 static GONE: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
 
-/// What to list of a history: not the files known to be gone.
-pub fn listed(files: Vec<RecentFile>) -> Vec<RecentFile> {
+/// What to list of a history: not the files known to be gone. Takes no more
+/// of `files` than that needs.
+pub fn listed(files: impl IntoIterator<Item = RecentFile>) -> Vec<RecentFile> {
     let gone = GONE.lock().unwrap();
     files
         .into_iter()
@@ -115,31 +116,32 @@ pub fn listed(files: Vec<RecentFile>) -> Vec<RecentFile> {
 /// `sources` are gone. A list only uses what was found before: a server that
 /// does not answer holds a file for minutes, and must not hold uti.
 pub fn look_for_gone(sources: Vec<HistorySource>) {
-    static LOOKING: AtomicBool = AtomicBool::new(false);
-    if LOOKING.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    let look = move || {
-        note_gone(&crate::sys::recent::files());
-        for source in &sources {
-            note_gone(&source.recent_files());
-        }
-        LOOKING.store(false, Ordering::Release);
-    };
-    if std::thread::Builder::new().spawn(look).is_err() {
-        LOOKING.store(false, Ordering::Release);
-    }
+    static LOOKER: LazyLock<Sender<Vec<HistorySource>>> = LazyLock::new(|| {
+        let (tx, rx) = channel::<Vec<HistorySource>>();
+        std::thread::spawn(move || {
+            while let Ok(first) = rx.recv() {
+                // Asked several times since the last look: once is enough.
+                let sources = rx.try_iter().last().unwrap_or(first);
+                note_gone(crate::sys::recent::files());
+                for source in &sources {
+                    note_gone(source.recent_files());
+                }
+            }
+        });
+        tx
+    });
+    let _ = LOOKER.send(sources);
 }
 
-fn note_gone(files: &[RecentFile]) {
+fn note_gone(files: impl IntoIterator<Item = RecentFile>) {
     for RecentFile { path, .. } in files {
         // Not locked while the file system is asked.
-        let is_gone = matches!(Path::new(path).try_exists(), Ok(false));
+        let is_gone = matches!(Path::new(&path).try_exists(), Ok(false));
         let mut gone = GONE.lock().unwrap();
         if is_gone {
-            gone.insert(path.clone());
+            gone.insert(path);
         } else {
-            gone.remove(path);
+            gone.remove(&path);
         }
     }
 }
@@ -475,10 +477,10 @@ mod tests {
             fs::write(&f.path, "").unwrap();
         }
         assert_eq!(listed(files.clone())[0].name, "0", "not looked at yet");
-        note_gone(&files);
+        note_gone(files.clone());
         assert_eq!(listed(files.clone()), files[2..MAX_FILES_PER_COMMAND + 2]);
         fs::write(&files[1].path, "").unwrap();
-        note_gone(&files);
+        note_gone(files.clone());
         assert_eq!(listed(files.clone())[0].name, "1", "it is back");
     }
 
