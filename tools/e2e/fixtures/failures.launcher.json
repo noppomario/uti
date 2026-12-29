@@ -1,0 +1,7 @@
+{
+  "items": [
+    { "type": "url", "url": "utitest-none:open", "name": "Nobody's Link" },
+    { "type": "command", "name": "Settings", "command": "true", "args": ["settings"] },
+    { "type": "power", "action": "suspend" }
+  ]
+}

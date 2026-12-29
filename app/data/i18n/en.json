@@ -131,7 +131,7 @@
         "vscode": "state.vscdb path"
       },
       "save": "Save",
-      "notSaved": "Not saved: the file cannot be written, or the item is gone from it",
+      "notSaved": "Not saved: file or item not available",
       "delete": "Delete",
       "cancel": "Cancel",
       "deleteFolder": "Delete “{name}”?",
@@ -271,6 +271,7 @@
     "failed": {
       "start": "Could not start {name}",
       "open": "Could not open {name}",
+      "power": "{name} failed",
       "save": "Could not save {name}",
       "load": "Not loaded because of errors: {name}"
     }

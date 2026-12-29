@@ -7,6 +7,7 @@ mod clipboard;
 mod dnd;
 mod edit;
 mod external;
+mod failures;
 mod hotkey;
 mod interruptions;
 mod launcher;

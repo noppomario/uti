@@ -2,7 +2,7 @@
 //! stays as it is, and the next key or click still goes to the same item.
 
 use serde_json::Value;
-use uti_e2e::{children, names, wait_for, Desktop, Key, Point, Uti};
+use uti_e2e::{children, names, wait_for, Desktop, Key, Point, Triggers, Uti};
 
 /// Room on the left for the editor and the palette.
 const POINTER: Point = [600.0, 150.0];
@@ -135,6 +135,8 @@ fn saved(uti: &Uti) -> [Value; 2] {
 #[ignore = "needs a desktop: just e2e interruptions"]
 fn interruptions() {
     let uti = Uti::start("interruptions");
+    // Devices for uti-daemon, which opens them again after it was restarted.
+    let _triggers = Triggers::new();
     let input = &uti.input;
     let windows = uti.desktop == Desktop::Windows;
     let items = || uti.items("launcher.json");
@@ -147,21 +149,25 @@ fn interruptions() {
     assert!((0..3).all(|_| copy()), "copies of other apps are recorded");
 
     for situation in SITUATIONS {
-        uti.feature("hide");
-        let before = saved(&uti);
-        open(&uti, situation);
-        uti.hide();
-        if situation == "drag" {
-            input.button(false);
+        // Windows gives a drag all keys and buttons: nothing can hide uti then.
+        if !(windows && situation == "drag") {
+            uti.feature("hide");
+            let before = saved(&uti);
+            open(&uti, situation);
+            uti.hide();
+            if situation == "drag" {
+                input.button(false);
+            }
+            uti.check(&format!("{situation}: hidden"), || !uti.visible());
+            uti.show(POINTER);
+            uti.check(&format!("{situation}: nothing is open when shown again"), || {
+                let s = uti.state();
+                let open =
+                    s.menu || s.drag || s.dialog || s.editor.is_some() || s.palette.is_some();
+                s.visible && !open && s.levels.len() == 1 && s.query.is_empty()
+            });
+            uti.expect(&format!("{situation}: nothing is changed"), before, || saved(&uti));
         }
-        uti.check(&format!("{situation}: hidden"), || !uti.visible());
-        uti.show(POINTER);
-        uti.check(&format!("{situation}: nothing is open when shown again"), || {
-            let s = uti.state();
-            let open = s.menu || s.drag || s.dialog || s.editor.is_some() || s.palette.is_some();
-            s.visible && !open && s.levels.len() == 1 && s.query.is_empty()
-        });
-        uti.expect(&format!("{situation}: nothing is changed"), before, || saved(&uti));
 
         open(&uti, situation);
         let before = look(&uti);

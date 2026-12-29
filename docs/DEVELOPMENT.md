@@ -110,7 +110,7 @@ reason why it cannot be checked. It also names the enums of the app's operations
 entries, keys): the logs of the scenarios have to show each variant at least once. Each scenario
 gets a desktop and app of its own and `fixtures/<scenario>.launcher.json` if present; double Ctrl is
 the daemon's signal, sent by the scenario; power actions and opened files and links only log
-(`UTI_DRY_POWER`, `UTI_DRY_OPEN`). Drops from other apps come from `drag-source.js`.
+(`UTI_DRY_POWER`, `UTI_DRY_OPEN`), and what the file `UTI_DEBUG_FAIL` lists fails. Drops from other apps come from `drag-source.js`.
 `e2e/src/lib.rs` is the same everywhere; `linux.rs` and `windows.rs` do what depends on the system.
 Windows has no D-Bus: actions go to the file that `UTI_DEBUG_COMMANDS` names.
 

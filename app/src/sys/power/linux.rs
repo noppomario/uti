@@ -54,8 +54,9 @@ impl Session {
     }
 }
 
-/// Calls the D-Bus method behind `action`; with `dry_run` only logs it.
-pub fn run(action: PowerAction, dry_run: bool) {
+/// Calls the D-Bus method behind `action`, and `failed` if that was refused;
+/// with `dry_run` only logs it.
+pub fn run(action: PowerAction, dry_run: bool, failed: impl FnOnce() + 'static) {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let first = call(action, Session::of(&desktop));
     // Without a name for the desktop, it may be one without GNOME's services.
@@ -76,8 +77,19 @@ pub fn run(action: PowerAction, dry_run: bool) {
         }
         if let Err(e) = result {
             eprintln!("power: {} failed: {e}", first.method);
+            if was_refused(&e) {
+                failed();
+            }
         }
     });
+}
+
+/// Whether nothing happens after `error`. GNOME answers only once its question
+/// is, also with an error if the user cancels.
+fn was_refused(error: &glib::Error) -> bool {
+    use gio::IOErrorEnum::{Cancelled, Closed, TimedOut};
+    ![Cancelled, Closed, TimedOut].iter().any(|kind| error.matches(*kind))
+        && !error.matches(gio::DBusError::NoReply)
 }
 
 async fn perform(call: &DBusCall) -> Result<(), glib::Error> {
@@ -234,5 +246,17 @@ mod tests {
             (suspend.system, suspend.interface, suspend.method, suspend.args),
             (true, "org.freedesktop.login1.Manager", "Suspend", CallArgs::Bool(true))
         );
+    }
+
+    #[test]
+    fn a_cancelled_question_is_no_failure() {
+        let answered = |kind| was_refused(&glib::Error::new(kind, ""));
+        assert!(!answered(gio::IOErrorEnum::Cancelled));
+        assert!(!answered(gio::IOErrorEnum::TimedOut));
+        assert!(answered(gio::IOErrorEnum::PermissionDenied));
+        assert!(was_refused(&glib::Error::new(gio::DBusError::ServiceUnknown, "")));
+        // As GNOME's session manager sends it.
+        let name = "org.gtk.GDBus.UnmappedGError.Quark._g_2dio_2derror_2dquark.Code19";
+        assert!(!was_refused(&gio::DBusError::new_for_dbus_error(name, "")));
     }
 }

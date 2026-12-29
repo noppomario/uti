@@ -131,7 +131,7 @@
         "vscode": "state.vscdb のパス"
       },
       "save": "保存",
-      "notSaved": "保存できませんでした。ファイルに書き込めないか、項目がファイルからなくなっています",
+      "notSaved": "保存できません。項目を確認",
       "delete": "削除",
       "cancel": "キャンセル",
       "deleteFolder": "「{name}」を削除しますか？",
@@ -271,6 +271,7 @@
     "failed": {
       "start": "{name} を起動できませんでした",
       "open": "{name} を開けませんでした",
+      "power": "{name} に失敗しました",
       "save": "{name} を保存できませんでした",
       "load": "エラーがあるため読み込めませんでした: {name}"
     }

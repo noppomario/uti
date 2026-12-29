@@ -314,7 +314,7 @@ cp "$here/fixtures/snippets.json" "$work/config/uti/"
 # Also what uti gets when a scenario starts it once more
 # (no portal: dark and light then come from dconf).
 uti_env=(XDG_CURRENT_DESKTOP="$current" GDK_BACKEND=wayland GTK_A11Y=none ADW_DISABLE_PORTAL=1 UTI_DEV_SANDBOX=1
-  UTI_DEBUG_KEYS=1 UTI_DRY_POWER=1 UTI_DRY_OPEN=1 UTI_DEBUG_SNAPSHOT="$work/last.png"
+  UTI_DEBUG_KEYS=1 UTI_DRY_POWER=1 UTI_DRY_OPEN=1 UTI_DEBUG_FAIL="$work/fail" UTI_DEBUG_SNAPSHOT="$work/last.png"
   WAYLAND_DEBUG="$([[ $desktop != hyprland ]] || echo client)"
   XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data")
 uti=("${E2E_BIN:-$root/target/debug/uti}")

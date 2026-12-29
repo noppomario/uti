@@ -115,6 +115,9 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> io::Result<()> {
     let file_name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?;
+    if crate::sys::has_to_fail(&file_name.to_string_lossy()) {
+        return Err(io::Error::other("asked to fail"));
+    }
     let tmp = dir.join(format!(
         ".{}.tmp-{}-{}",
         file_name.to_string_lossy(),

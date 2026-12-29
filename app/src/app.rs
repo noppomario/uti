@@ -110,6 +110,8 @@ pub enum Msg {
     /// Re-render the Launcher keeping its open levels (recent files
     /// changed).
     LauncherRefresh,
+    /// The system refused a power action.
+    PowerFailed(PowerAction),
     /// The folder delete confirmation closed; the folder id when confirmed.
     DeleteConfirmed(Option<String>),
     /// A Launcher row at this depth (0: the tab's list) was clicked.
@@ -664,6 +666,14 @@ impl App {
             {
                 let t = self.tx.clone();
                 glib::timeout_add_local_once(Duration::from_millis(200), move || send(&t, msg));
+                None
+            },
+            // The popup is hidden by then: shown again, to say so.
+            Msg::PowerFailed(action) => {
+                if let Some(command) = self.window.show(Instant::now()) {
+                    self.apply(command);
+                }
+                self.tell("main.failed.power", action.label());
                 None
             },
             Msg::LauncherRefresh => {
@@ -2524,7 +2534,7 @@ impl App {
 
     fn save_history(&mut self) {
         if let Err(e) = self.history.save(&ClipboardStore::get_storage_path()) {
-            eprintln!("Failed to save clipboard history: {e}");
+            self.not_saved("clipboard.json", &e);
         }
     }
 
@@ -2660,7 +2670,15 @@ impl App {
 
     /// Performs `action`; only logs it with `UTI_DRY_POWER` (e2e checks).
     fn power(&self, action: PowerAction) {
-        crate::sys::power::run(action, std::env::var_os("UTI_DRY_POWER").is_some());
+        let t = self.tx.clone();
+        // Once the popup is hidden, which would hide it again.
+        let failed = move || {
+            glib::timeout_add_local_once(MENU_SETTLE, move || send(&t, Msg::PowerFailed(action)));
+        };
+        if crate::sys::has_to_fail("power") {
+            return failed();
+        }
+        crate::sys::power::run(action, std::env::var_os("UTI_DRY_POWER").is_some(), failed);
     }
 
     /// Rows come from the tree, installed apps and their recent files.

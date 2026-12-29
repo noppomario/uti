@@ -57,6 +57,7 @@ clipboard = 26
 dnd = 18
 edit = 21
 external = 14
+failures = 15
 hotkey = 7
 interruptions = 52
 launcher = 15
@@ -137,6 +138,14 @@ app = "a dropped desktop file becomes an app row"
 link = "a dropped link becomes a link row"
 several = "several files are dropped at once into a folder opened by holding over it"
 text = "plain text is not taken"
+
+[failures]
+settings = "settings that cannot be saved are named, the file stays as it is, and the next change is saved"
+snippet = "nor does a snippet that cannot be saved get lost: its editor stays open until it can"
+launcher = "a Launcher item whose change cannot be saved stays"
+history = "copies that cannot be saved are there to pick, and are saved with the next one; a failure to delete is told"
+link = "a link that no app opens is named, and the popup stays"
+power = "a power action that is refused is named in the popup"
 
 [nodes]
 names = "files, folders and links are named after what they point to"

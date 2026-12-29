@@ -716,6 +716,12 @@ impl Uti {
         wait_for(|| count() > before)
     }
 
+    /// Lets uti fail to do `what`, such as "power" or saving the file of that
+    /// name, until it is empty.
+    pub fn fail(&self, what: &str) {
+        write(self.work.join("fail"), what);
+    }
+
     /// Copies `text` as another app does that has no window in front.
     pub fn copy_elsewhere(&self, text: &str) {
         os::copy(self.desktop, text);
