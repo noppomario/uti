@@ -136,6 +136,18 @@ pub fn tell_failed(window: &adw::ApplicationWindow, key: &'static str, name: &st
     tell(window, &crate::i18n::t(key).replace("{name}", name));
 }
 
+/// Says that `name` was not opened, unless the user closed the question which
+/// app to use.
+pub fn not_opened(window: &adw::ApplicationWindow, name: &str, error: &glib::Error) {
+    let closed = error.matches(gtk::DialogError::Dismissed)
+        || error.matches(gtk::DialogError::Cancelled)
+        || error.matches(gio::IOErrorEnum::Cancelled);
+    if !closed {
+        eprintln!("Failed to open {name}: {error}");
+        tell_failed(window, "main.failed.open", name);
+    }
+}
+
 /// The content of a window that [`tell`] is for.
 pub fn toast_overlay(child: &impl IsA<gtk::Widget>) -> adw::ToastOverlay {
     let overlay = adw::ToastOverlay::new();

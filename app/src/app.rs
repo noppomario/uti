@@ -1703,8 +1703,7 @@ impl App {
                     None::<&gio::Cancellable>,
                     move |r| {
                         if let Err(e) = r {
-                            eprintln!("Failed to open the folder: {e}");
-                            ui::tell_failed(&root, "main.failed.open", &name);
+                            ui::not_opened(&root, &name, &e);
                         }
                     },
                 );
@@ -2792,8 +2791,7 @@ impl App {
                 } else {
                     broken.push("snippets.json");
                 }
-                // Its items cannot be changed while it has an error.
-                self.launcher = LauncherFile::load(&get_launcher_config_path());
+                self.launcher.reload_if_changed(&get_launcher_config_path());
                 if !self.launcher.editable() {
                     broken.push("launcher.json");
                 }
@@ -3956,8 +3954,7 @@ fn open_uri(parent: &adw::ApplicationWindow, uri: &'static str) {
     let parent = parent.is_mapped().then_some(parent);
     gtk::UriLauncher::new(uri).launch(parent, None::<&gio::Cancellable>, move |r| {
         if let Err(e) = r {
-            eprintln!("Failed to open {uri}: {e}");
-            ui::tell_failed(&window, "main.failed.open", uri);
+            ui::not_opened(&window, uri, &e);
         }
     });
 }

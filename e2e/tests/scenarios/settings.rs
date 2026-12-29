@@ -183,14 +183,24 @@ fn settings() {
     uti.expect("and applied", 500.0, width);
     uti.hide();
     let told = || uti.state().settings.and_then(|s| s.told);
-    for name in ["config.json", "snippets.json"] {
+    let rows = uti.texts(0);
+    let launcher = fs::read_to_string(uti.config_path("launcher.json")).expect("the items");
+    uti.write_config("launcher.json", &launcher.replacen("\"Files\"", "\"My own\"", 1));
+    uti.set("Reload Configuration", "");
+    let own = || uti.texts(0).first().is_some_and(|text| text == "My own");
+    uti.check("launcher.json is read", own);
+    for name in FILES {
         uti.write_config(name, "{ \"items\": [], }");
     }
     uti.set("Reload Configuration", "");
-    let not_loaded = "Not loaded because of errors: config.json, snippets.json";
+    let not_loaded = "Not loaded because of errors: config.json, snippets.json, launcher.json";
     uti.expect("files with errors are named", Some(not_loaded.into()), told);
     uti.expect("the settings stay", Some(json!("Wide")), || value("Window Size"));
     uti.expect("the snippets, too", ["edited"], || uti.state().snippets.texts);
+    uti.check("and the items of the Launcher", own);
+    uti.write_config("launcher.json", &launcher);
+    uti.set("Reload Configuration", "");
+    uti.expect("corrected, it is read again", rows, || uti.texts(0));
     uti.write_config("config.json", &changed.to_string());
     uti.write_config("snippets.json", snippets);
 

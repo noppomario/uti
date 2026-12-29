@@ -605,8 +605,7 @@ fn open_path(window: &adw::ApplicationWindow, path: &Path) {
     let w = window.clone();
     gtk::FileLauncher::new(Some(&file)).launch(Some(window), None::<&gio::Cancellable>, move |r| {
         if let Err(e) = r {
-            eprintln!("Failed to open {shown}: {e}");
-            ui::tell_failed(&w, "main.failed.open", &shown);
+            ui::not_opened(&w, &shown, &e);
         }
     });
 }
@@ -618,8 +617,7 @@ fn open_uri(window: &adw::ApplicationWindow, uri: &'static str) {
     let w = window.clone();
     gtk::UriLauncher::new(uri).launch(Some(window), None::<&gio::Cancellable>, move |r| {
         if let Err(e) = r {
-            eprintln!("Failed to open {uri}: {e}");
-            ui::tell_failed(&w, "main.failed.open", uri);
+            ui::not_opened(&w, uri, &e);
         }
     });
 }
