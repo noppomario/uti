@@ -19,6 +19,8 @@ pub struct State {
     pub offset: [f64; 2],
     pub pinned: bool,
     pub tab: String,
+    /// The last tab still fades out, and takes the pointer.
+    pub fading: bool,
     /// All tab buttons together.
     pub tabs: Rect,
     pub tab_tips: Vec<String>,
