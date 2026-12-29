@@ -64,7 +64,9 @@ fn launcher() {
     uti.feature("recent");
     input.key(Key::Up);
     input.key(Key::Right);
-    uti.expect("Right on Files lists its two recent files", 2, || uti.texts(1).len());
+    uti.expect("Right on Files lists its two recent files, not the deleted one", 2, || {
+        uti.texts(1).len()
+    });
     uti.snapshot("recent-files");
     input.key(Key::Enter);
     let opened = r#"/started files", "/tmp/e2e/notes.txt""#;

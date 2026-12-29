@@ -58,6 +58,18 @@ impl HistorySource {
     }
 }
 
+/// The histories of the commands in `nodes`, also in folders.
+pub fn history_sources(nodes: &[LauncherNode]) -> Vec<HistorySource> {
+    nodes
+        .iter()
+        .flat_map(|node| match &node.kind {
+            NodeKind::Command(command) => command.history_source.iter().cloned().collect(),
+            NodeKind::Folder { children, .. } => history_sources(children),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
 /// A command to start: `command args..` (plus a recent file when opened
 /// from its children).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -570,5 +582,17 @@ mod tests {
             path: None,
         };
         assert!(source.recent_files().is_empty());
+    }
+
+    #[test]
+    fn histories_are_found_in_folders() {
+        let nodes: Vec<LauncherNode> = serde_json::from_str(
+            r#"[{"type": "command", "name": "A", "command": "a"},
+                {"type": "folder", "name": "F", "children": [
+                {"type": "command", "name": "B", "command": "b",
+                 "historySource": {"type": "vscode", "path": "/db"}}]}]"#,
+        )
+        .unwrap();
+        assert_eq!(history_sources(&nodes), [HistorySource::Vscode { path: "/db".into() }]);
     }
 }

@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use uti_core::click::DoubleClickDetector;
 use uti_core::detector::{DoubleTapDetector, KeyEvent};
-use uti_core::vk::TapFilter;
+use uti_core::vk::{is_holdable, TapFilter};
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -125,6 +125,15 @@ fn clicked() -> bool {
         > 0
 }
 
+/// Whether a key other than Ctrl is held: Ctrl pressed twice then belongs to
+/// that key, as in a game.
+fn other_key_held() -> bool {
+    (0..=0xFF)
+        .filter(|vk| is_holdable(*vk))
+        // SAFETY: a plain query. The highest bit means held.
+        .any(|vk| unsafe { GetAsyncKeyState(vk as i32) } < 0)
+}
+
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
         // SAFETY: for WH_KEYBOARD_LL with HC_ACTION, lparam points to a KBDLLHOOKSTRUCT.
@@ -143,7 +152,7 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
                     .classify(info.vkCode, down)
                     .is_some_and(|e| detector.feed(e, Instant::now()))
             });
-            if fired {
+            if fired && !other_key_held() {
                 emit(DesktopEvent::Toggle);
             }
         }

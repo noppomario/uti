@@ -201,7 +201,9 @@ impl<'a> Sources<'a> {
                 Some(NodeKind::Directory { path, .. }) => {
                     return self.dir_children(&places::expand(path, self.home));
                 },
-                Some(NodeKind::Recent { .. }) => (Opener::Default, crate::sys::recent::files()),
+                Some(NodeKind::Recent { .. }) => {
+                    (Opener::Default, recent_files::listed(crate::sys::recent::files()))
+                },
                 _ => self.node_recent(path),
             },
             Entry::Listed { path, dir: true } => return self.dir_children(path),
@@ -223,7 +225,9 @@ impl<'a> Sources<'a> {
             return (Opener::App(app), self.app_recent(app));
         }
         match command_at(self.nodes, path).and_then(|c| c.history_source.as_ref()) {
-            Some(source) => (Opener::Command(path.to_vec()), source.recent_files()),
+            Some(source) => {
+                (Opener::Command(path.to_vec()), recent_files::listed(source.recent_files()))
+            },
             None => (Opener::Default, Vec::new()),
         }
     }
@@ -253,7 +257,9 @@ impl<'a> Sources<'a> {
         if !self.has_recent(app) {
             return Vec::new();
         }
-        recent_files::get_recent_files_for_apps(&apps::xbel_names(&self.apps[app]))
+        recent_files::listed(recent_files::get_recent_files_for_apps(&apps::xbel_names(
+            &self.apps[app],
+        )))
     }
 
     /// What a row can do.
