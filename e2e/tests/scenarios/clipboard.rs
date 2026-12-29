@@ -265,6 +265,12 @@ fn clipboard() {
     uti.check("another height without rows", || differs);
     uti.hide();
     uti.check("copied", || copy("a") && copy("b"));
+    // Hidden before, while and after the rows are measured.
+    for wait in 0..30 {
+        uti.action("show", "");
+        std::thread::sleep(std::time::Duration::from_millis(wait));
+        uti.action("hide", "");
+    }
     show();
     uti.expect("rows that came later are not cut either", whole, height);
     uti.finish();

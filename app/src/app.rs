@@ -666,12 +666,33 @@ impl App {
                         (self.ui.root.clone(), self.ui.lists.clone(), self.nav.tab());
                     // After the first layout, so rows have their real size.
                     let applied = self.applied_size.clone();
-                    glib::idle_add_local_once(move || {
-                        if let Some(size) = fit_to_rows(&root, &lists, tab) {
+                    // One left over from a show that ended early may come later.
+                    let fit = move |root: &adw::ApplicationWindow| {
+                        if fitted.get() {
+                            return;
+                        }
+                        if let Some(size) = fit_to_rows(root, &lists, tab) {
                             fitted.set(true);
                             applied.set(size);
                             crate::desktop::set_size(root.upcast_ref(), size.0, size.1);
                         }
+                    };
+                    glib::idle_add_local_once(move || {
+                        if root.height() > 0 {
+                            return fit(&root);
+                        }
+                        // Hidden again: the next show does it.
+                        if !root.is_visible() {
+                            return;
+                        }
+                        // Shown, but the compositor has not told its size yet.
+                        root.add_tick_callback(move |root, _| {
+                            if root.height() == 0 {
+                                return glib::ControlFlow::Continue;
+                            }
+                            fit(root);
+                            glib::ControlFlow::Break
+                        });
                     });
                 }
                 debug_snapshot(&self.ui.root, &[]);
@@ -1182,6 +1203,8 @@ impl App {
         };
         self.truncate_cascade(depth);
         self.read_recent_apps();
+        // For the next time, if the popup is pinned.
+        self.look_for_gone_files();
         let entries = self.sources().children(&entry);
         let empty = if self.sources().menu_children(&entry).is_some() {
             crate::i18n::t("main.rows.empty")
@@ -1374,6 +1397,7 @@ impl App {
     fn apply(&mut self, command: WindowCommand) {
         match command {
             WindowCommand::PositionAndPresent(tab) => {
+                self.look_for_gone_files();
                 self.clear_searches();
                 let effect = self.nav.select_tab(tab);
                 self.navigate(effect);
@@ -2663,6 +2687,11 @@ impl App {
             list_dir: &read_dir,
             home: &self.home,
         }
+    }
+
+    /// Has recent files looked at in the background, for the lists opened next.
+    fn look_for_gone_files(&self) {
+        recent_files::look_for_gone(crate::launcher::history_sources(&self.launcher.nodes));
     }
 
     /// Reads which apps have recent files (once per level built).
@@ -3986,7 +4015,8 @@ fn fit_to_rows(
     lists: &HashMap<Tab, gtk::ListBox>,
     tab: Tab,
 ) -> Option<(i32, i32)> {
-    let listbox = lists.get(&tab)?;
+    // Not one of another tab, which may have other rows.
+    let listbox = lists.get(&tab).filter(|list| list.is_mapped())?;
     // Two rows are needed to know the pitch.
     let a = listbox.row_at_index(0)?.compute_bounds(listbox)?;
     let b = listbox.row_at_index(1)?.compute_bounds(listbox)?;

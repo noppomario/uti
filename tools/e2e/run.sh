@@ -114,6 +114,10 @@ mkdir -p "$work/config/uti" "$work/data"
 cp -r "$here/fixtures/recently-used.xbel" "$here/fixtures/files.xbel" "$here/fixtures/applications" \
   "$work/data/"
 sed -i "s|@DATA@|$work/data|g" "$work/data/applications/"*.desktop
+# The files of the histories: only those that are there are listed.
+mkdir -p /tmp/e2e
+touch /tmp/e2e/{notes.txt,report.odt,draft.txt}
+rm -f /tmp/e2e/gone.txt # opening it would create it
 printf '{"theme": {"size": "%s"}, "language": "%s"}\n' "${E2E_SIZE:-normal}" "${E2E_LANG:-en}" \
   >"$work/config/uti/config.json"
 # Folders for directory levels: hidden and backup files, a subfolder, and
