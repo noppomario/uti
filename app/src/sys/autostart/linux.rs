@@ -34,9 +34,17 @@ pub fn set_enabled(enabled: bool) -> io::Result<()> {
     set_enabled_in(&default_dir(), enabled)
 }
 
-/// Whether the autostart entry exists in `dir`.
+/// Whether the autostart entry exists in `dir` and no tool of the desktop has
+/// turned it off.
 fn is_enabled_in(dir: &Path) -> bool {
-    dir.join(FILE_NAME).exists()
+    std::fs::read_to_string(dir.join(FILE_NAME)).is_ok_and(|entry| {
+        !entry.lines().filter_map(|line| line.split_once('=')).any(|(key, value)| {
+            matches!(
+                (key.trim(), value.trim()),
+                ("Hidden", "true") | ("X-GNOME-Autostart-enabled", "false")
+            )
+        })
+    })
 }
 
 /// Creates or removes the autostart entry in `dir`.
@@ -75,6 +83,12 @@ mod tests {
         assert!(is_enabled_in(&dir));
         let entry = std::fs::read_to_string(dir.join(FILE_NAME)).unwrap();
         assert!(entry.contains("Exec=uti --minimized"));
+        for off in ["Hidden=true", "X-GNOME-Autostart-enabled=false"] {
+            std::fs::write(dir.join(FILE_NAME), format!("[Desktop Entry]\n{off}\n")).unwrap();
+            assert!(!is_enabled_in(&dir), "{off}");
+            set_enabled_in(&dir, true).unwrap();
+            assert!(is_enabled_in(&dir));
+        }
         set_enabled_in(&dir, false).unwrap();
         assert!(!is_enabled_in(&dir));
         std::fs::remove_dir_all(&dir).unwrap();

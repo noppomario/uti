@@ -67,8 +67,16 @@ fn windows_path(path: &str) -> String {
     }
 }
 
-/// The path of what follows `file://`; `None` if it is not UTF-8.
+/// The path of what follows `file://`; `None` if it is not UTF-8 or, except on
+/// Windows, on another computer.
 pub fn decode_local(path: &str) -> Option<String> {
+    let path = path
+        .strip_prefix("localhost")
+        .filter(|rest| rest.starts_with('/'))
+        .unwrap_or(path);
+    if !cfg!(windows) && !path.starts_with('/') {
+        return None;
+    }
     let path = percent_encoding::percent_decode_str(path).decode_utf8().ok()?;
     Some(if cfg!(windows) {
         windows_path(&path)
@@ -203,6 +211,8 @@ mod tests {
             "not an installed app"
         );
         assert_eq!(node("file:///tmp/gone.txt"), None);
+        assert_eq!(node("file://localhost/tmp/a.txt"), node("file:///tmp/a.txt"));
+        assert_eq!(decode_local("server/x").is_some(), cfg!(windows));
     }
 
     #[test]

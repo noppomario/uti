@@ -300,6 +300,8 @@ struct App {
     /// The history item or snippet that the menu is of: its row moves when
     /// something is copied meanwhile.
     menu_id: Option<String>,
+    /// The dialog that asks before a folder is deleted, while it is open.
+    question: glib::WeakRef<adw::AlertDialog>,
     /// Window height already trimmed to whole rows.
     rows_fitted: Rc<Cell<bool>>,
     /// Window size last set by the app; any other was set by the user.
@@ -521,6 +523,7 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         clipboard_read: None,
         snippets: SnippetsStore::load(&SnippetsStore::get_storage_path()),
         menu_id: None,
+        question: glib::WeakRef::new(),
         rows_fitted: Rc::default(),
         applied_size: Rc::new(Cell::new(config.theme.window_size())),
         pinned_size: config.theme.window_size(),
@@ -614,6 +617,11 @@ impl App {
             Msg::LeftRightClicked => self.window.left_right_clicked(Instant::now()),
             Msg::ServicesAppeared => {
                 self.sync_mouse_triggers();
+                // Lost with the extension, which GNOME turns off while the
+                // screen is locked.
+                if self.ui.pin.is_active() {
+                    self.desktop.set_above(self.ui.root.upcast_ref(), true);
+                }
                 None
             },
             Msg::FocusChanged(true) => {
@@ -1377,6 +1385,10 @@ impl App {
             },
             WindowCommand::Hide => {
                 self.ui.menu.popdown();
+                // Its answer is no: shown again, the popup takes the keys.
+                if let Some(question) = self.question.upgrade() {
+                    question.force_close();
+                }
                 self.close_editor();
                 self.nav.close_palette();
                 self.palette_pending = false;
@@ -1694,6 +1706,7 @@ impl App {
         let file = gfile(path);
         match item {
             MenuItem::OpenFolder => {
+                self.desktop.leaving();
                 if crate::sys::dry_open(&format!("folder of {path}")) {
                     return;
                 }
@@ -1747,6 +1760,7 @@ impl App {
         self.nav.menu_opened();
         self.window.popover_opened();
         dialog.present(Some(&self.ui.root));
+        self.question = dialog.downgrade();
     }
 
     /// Applies `edit` to the launcher tree and saves it, then re-renders
@@ -2369,7 +2383,7 @@ impl App {
                 let len = self.level_entries(d).map_or(0, <[Entry]>::len);
                 (d, at.1.min(len.saturating_sub(1)))
             });
-        self.nav.tree_mut().select(active.0, active.1);
+        self.nav.tree_mut().select_near(active.0, active.1);
         self.sync_tree();
         self.sync_more();
     }
@@ -2498,7 +2512,7 @@ impl App {
         (shown && row > 0).then(|| self.row_id(Tab::Clipboard, row))?
     }
 
-    fn save_history(&self) {
+    fn save_history(&mut self) {
         if let Err(e) = self.history.save(&ClipboardStore::get_storage_path()) {
             eprintln!("Failed to save clipboard history: {e}");
         }
@@ -3027,6 +3041,7 @@ impl App {
                 .map(|c| SearchText {
                     name: &c.name,
                     description: c.description,
+                    installed: matches!(c.entry, Entry::App(_)),
                 })
                 .collect();
             rank(&texts, &query).into_iter().map(|i| candidates[i].entry.clone()).collect()

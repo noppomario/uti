@@ -163,11 +163,12 @@ impl Wayland {
             },
             _ => hyprland::Hyprland::connect().map(|h| Box::new(h) as Box<dyn CursorLocator>),
         };
+        let sway = sway::Sway::connect().map(Rc::new);
         Self {
             daemon: conn.as_ref().map(|c| Daemon::connect(c, events.clone())),
             catcher: (!kwin).then(|| {
                 let events = events.clone();
-                catcher::Catcher::new(move || events(DesktopEvent::ShellPressed))
+                catcher::Catcher::new(sway.is_some(), move || events(DesktopEvent::ShellPressed))
             }),
             tray: conn.as_ref().and_then(|c| tray::Tray::start(c, events)),
             locator,
@@ -175,7 +176,7 @@ impl Wayland {
             compositor,
             pinned: Rc::default(),
             clipboard,
-            sway: sway::Sway::connect().map(Rc::new),
+            sway,
             _theme: omarchy::Theme::follow(),
         }
     }
@@ -235,9 +236,11 @@ thread_local! {
     /// Whether the popup's own surface, not one of its popovers, has the
     /// keyboard (`watch_keyboard`).
     static HAS_KEYBOARD: Cell<bool> = const { Cell::new(false) };
+    /// Whether the popup or one of its popovers has it.
+    static IN_UTI: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Keeps `HAS_KEYBOARD`. `is_active` does not tell: it stays set when a
+/// Keeps `HAS_KEYBOARD` and `IN_UTI`. `is_active` does not tell: it stays set when a
 /// popover that has the keyboard closes. The window also sees the focus events
 /// of its popovers.
 fn watch_keyboard(window: &gtk::Window) {
@@ -246,6 +249,7 @@ fn watch_keyboard(window: &gtk::Window) {
         if let Some(focus) = event.downcast_ref::<gdk::FocusEvent>() {
             let window = controller.widget().and_then(|w| w.native()).and_then(|n| n.surface());
             let own = focus.surface() == window;
+            IN_UTI.set(focus.is_in());
             if own || focus.is_in() {
                 HAS_KEYBOARD.set(own && focus.is_in());
             }
@@ -269,6 +273,10 @@ pub fn return_keyboard(popover: &gtk::Popover) {
         let Some(window) = popover.root().and_downcast::<gtk::Window>() else {
             return;
         };
+        // It closes because the user went to another window.
+        if !popover.is_autohide() && !IN_UTI.get() {
+            return;
+        }
         // GTK says that the keyboard is back when an autohide popover closes,
         // whether it is or not.
         let known = !popover.is_autohide();
@@ -391,6 +399,18 @@ impl Desktop for Wayland {
             // Read now: opening the item palette pins right after showing.
             w.set_keyboard_mode(compositor.keyboard_when_shown(pinned.get()));
         });
+    }
+
+    /// A popup that holds the keyboard exclusively would keep it.
+    fn raise(&self, window: &gtk::Window) {
+        self.leaving();
+        window.present();
+    }
+
+    fn leaving(&self) {
+        if let Some(catcher) = &self.catcher {
+            catcher.press();
+        }
     }
 
     /// Sway and Hyprland take the focus from the popup for a click in its own

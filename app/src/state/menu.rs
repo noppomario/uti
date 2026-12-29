@@ -138,8 +138,9 @@ pub enum LauncherRow {
     Listed,
     /// A row of a generated level without actions ("open this folder").
     Fixed,
-    /// A folder without rows.
-    Empty,
+    /// A folder without rows, or the space below the rows; `searching` below
+    /// search results, where a new item would not show up.
+    Empty { searching: bool },
 }
 
 /// The section that adds items before a launcher row.
@@ -160,7 +161,7 @@ pub fn launcher_menu(row: LauncherRow, editable: bool) -> Sections {
             }
             return sections;
         },
-        LauncherRow::Fixed => return Vec::new(),
+        LauncherRow::Fixed | LauncherRow::Empty { searching: true } => return Vec::new(),
         LauncherRow::Listed if !editable => return vec![vec![OpenFolder, CopyPath]],
         _ => {},
     }
@@ -189,7 +190,7 @@ pub fn launcher_menu(row: LauncherRow, editable: bool) -> Sections {
         },
         LauncherRow::Generated => vec![vec![AddToLauncher]],
         LauncherRow::Listed => vec![vec![OpenFolder, CopyPath], vec![AddToLauncher]],
-        LauncherRow::Empty => vec![ADD.to_vec()],
+        LauncherRow::Empty { .. } => vec![ADD.to_vec()],
         LauncherRow::Recent { .. } | LauncherRow::Fixed => unreachable!("handled above"),
     }
 }
@@ -256,7 +257,8 @@ mod tests {
             searching: false,
         };
         assert_eq!(launcher_menu(separator, true), [ADD.to_vec(), vec![Delete]]);
-        assert_eq!(launcher_menu(LauncherRow::Empty, true), [ADD.to_vec()]);
+        assert_eq!(launcher_menu(LauncherRow::Empty { searching: false }, true), [ADD.to_vec()]);
+        assert!(launcher_menu(LauncherRow::Empty { searching: true }, true).is_empty());
     }
 
     #[test]
@@ -295,7 +297,7 @@ mod tests {
 
     #[test]
     fn an_invalid_file_only_offers_to_fix_it() {
-        for row in [node(0, 2), LauncherRow::Generated, LauncherRow::Empty] {
+        for row in [node(0, 2), LauncherRow::Generated, LauncherRow::Empty { searching: false }] {
             assert_eq!(launcher_menu(row, false), [vec![FixConfig]]);
         }
     }

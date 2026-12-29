@@ -297,11 +297,7 @@ pub fn default_tree() -> Vec<LauncherNode> {
     [apps, NodeKind::Separator]
         .into_iter()
         .chain(power)
-        .map(|kind| LauncherNode {
-            id: String::new(),
-            kind,
-            extra: serde_json::Map::new(),
-        })
+        .map(LauncherNode::new)
         .collect()
 }
 
@@ -367,6 +363,13 @@ mod tests {
         };
         assert_eq!(nodes[0].id, "a");
         assert!(!children[0].id.is_empty() && children[0].id != "a");
+    }
+
+    #[test]
+    fn default_items_have_ids_of_their_own() {
+        let ids: HashSet<String> = default_tree().into_iter().map(|n| n.id).collect();
+        assert_eq!(ids.len(), default_tree().len());
+        assert!(!ids.contains(""));
     }
 
     #[test]

@@ -77,8 +77,10 @@ fn last_component(path: &str, backslashes: bool) -> String {
     let last = trimmed.rsplit(separator).next().unwrap_or(trimmed);
     if last.is_empty() || trimmed.ends_with(':') {
         path.to_string()
-    } else {
+    } else if is_uri(path) {
         percent_encoding::percent_decode_str(last).decode_utf8_lossy().into_owned()
+    } else {
+        last.to_string()
     }
 }
 
@@ -237,6 +239,7 @@ mod tests {
         assert_eq!(base_name("/home/u/report.pdf"), "report.pdf");
         assert_eq!(base_name("~/Documents/"), "Documents");
         assert_eq!(base_name("file:///tmp/a%20b"), "a b");
+        assert_eq!(base_name("/tmp/a%20b"), "a%20b", "a name, not a URI");
         assert_eq!(base_name("trash:///"), "trash:///");
         assert_eq!(base_name("/"), "/");
     }

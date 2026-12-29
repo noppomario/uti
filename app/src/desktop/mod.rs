@@ -125,6 +125,10 @@ pub trait Desktop {
         gtk::prelude::GtkWindowExt::present(window);
     }
 
+    /// Another program's window is about to open: the main window must not
+    /// keep the keyboard from it.
+    fn leaving(&self) {}
+
     /// Whether `window` losing the focus means the user went elsewhere.
     fn left(&self, _window: &gtk::Window) -> bool {
         true

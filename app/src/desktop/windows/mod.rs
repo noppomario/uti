@@ -26,13 +26,13 @@ use windows_sys::Win32::Foundation::{
 };
 use windows_sys::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
+use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, MOD_NOREPEAT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW,
-    GetMessageW, GetWindowThreadProcessId, KillTimer, PostMessageW, PostThreadMessageW,
-    RegisterClassW, SetTimer, TranslateMessage, MSG, WM_APP, WM_CLIPBOARDUPDATE, WM_HOTKEY,
-    WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+    AllowSetForegroundWindow, ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW,
+    DispatchMessageW, FindWindowW, GetMessageW, GetWindowThreadProcessId, KillTimer, PostMessageW,
+    RegisterClassW, SetTimer, TranslateMessage, MSG, MSGFLT_ALLOW, WM_APP, WM_CLIPBOARDUPDATE,
+    WM_HOTKEY, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 use super::{Desktop, DesktopEvent};
@@ -68,7 +68,7 @@ const WM_APP_SHOW: u32 = WM_APP + 1;
 const WM_APP_SETTINGS: u32 = WM_APP + 4;
 /// Sent by a second uti started with `--toggle`.
 const WM_APP_TOGGLE: u32 = WM_APP + 5;
-/// Posted to the thread: re-read the mouse trigger flags.
+/// Posted to the hidden window: re-read the mouse trigger flags.
 const WM_APP_MOUSE: u32 = WM_APP + 2;
 /// Tray icon notifications.
 const WM_APP_TRAY: u32 = WM_APP + 3;
@@ -160,7 +160,10 @@ fn signal_window(request: Request) -> bool {
         let mut pid = 0;
         GetWindowThreadProcessId(hwnd, &mut pid);
         AllowSetForegroundWindow(pid);
-        PostMessageW(hwnd, message, 0, 0);
+        if PostMessageW(hwnd, message, 0, 0) == 0 {
+            let error = std::io::Error::last_os_error();
+            eprintln!("The running uti cannot be reached: {error}");
+        }
     }
     true
 }
@@ -175,7 +178,6 @@ pub fn shutdown() {
 
 /// The Win32 desktop: the hidden window's thread plus per-show state.
 pub struct Win32 {
-    thread_id: u32,
     /// Pointer position when the show was requested.
     pointer: Cell<Option<POINT>>,
     /// Window that had the focus before uti was shown.
@@ -208,20 +210,17 @@ impl Win32 {
         if let Err(e) = watch.spawn(watch_clipboard) {
             eprintln!("Clipboard thread failed to start: {e}");
         }
-        let (id_tx, id_rx) = std::sync::mpsc::channel();
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
         let spawned = std::thread::Builder::new()
             .name("uti-desktop".into())
-            .spawn(move || run(hotkey, &id_tx));
-        let thread_id = match spawned {
-            Ok(_) => id_rx.recv().unwrap_or(0),
-            Err(e) => {
-                eprintln!("Desktop thread failed to start: {e}");
-                0
-            },
-        };
+            .spawn(move || run(hotkey, &ready_tx));
+        match spawned {
+            // Messages for the hidden window get there from now on.
+            Ok(_) => _ = ready_rx.recv(),
+            Err(e) => eprintln!("Desktop thread failed to start: {e}"),
+        }
         emit(DesktopEvent::ServicesAppeared);
         Self {
-            thread_id,
             pointer: Cell::new(None),
             previous: Cell::new(std::ptr::null_mut()),
             above: Cell::new(false),
@@ -315,27 +314,35 @@ impl Desktop for Win32 {
 
     fn set_mouse_triggers(&self, desktop_double_click: bool, left_right_click: bool) {
         hook::set_mouse_triggers(desktop_double_click, left_right_click);
-        if self.thread_id != 0 {
-            // SAFETY: posting to our own thread's queue.
-            unsafe { PostThreadMessageW(self.thread_id, WM_APP_MOUSE, 0, 0) };
+        // To the window, not the thread: the loop of the tray icon's menu drops
+        // what is for no window.
+        let hwnd = HIDDEN_WINDOW.load(Ordering::Acquire);
+        if !hwnd.is_null() {
+            // SAFETY: posting to our own window.
+            unsafe { PostMessageW(hwnd, WM_APP_MOUSE, 0, 0) };
         }
     }
 }
 
 /// Body of the desktop thread: creates the hidden window, hooks and tray
 /// icon, then runs the message loop the hooks need.
-fn run(hotkey: Option<Hotkey>, id_tx: &std::sync::mpsc::Sender<u32>) {
+fn run(hotkey: Option<Hotkey>, ready: &std::sync::mpsc::Sender<()>) {
     // SAFETY: Win32 calls on this thread with valid arguments; the window
     // procedure only runs inside this thread's message loop.
     unsafe {
         let hwnd = create_hidden_window(WINDOW_CLASS, window_proc);
-        // The window created this thread's message queue: posts work now.
-        let _ = id_tx.send(GetCurrentThreadId());
+        if !hwnd.is_null() {
+            HIDDEN_WINDOW.store(hwnd, Ordering::Release);
+        }
+        let _ = ready.send(());
         if hwnd.is_null() {
             eprintln!("Hidden window failed: {}", std::io::Error::last_os_error());
             return;
         }
-        HIDDEN_WINDOW.store(hwnd, Ordering::Release);
+        // A second start without administrator rights may ask one with them.
+        for message in [WM_APP_SHOW, WM_APP_SETTINGS, WM_APP_TOGGLE] {
+            ChangeWindowMessageFilterEx(hwnd, message, MSGFLT_ALLOW, std::ptr::null_mut());
+        }
         match hotkey {
             Some(k) => {
                 if RegisterHotKey(hwnd, 1, k.modifiers | MOD_NOREPEAT, k.vk) == 0 {
@@ -352,10 +359,6 @@ fn run(hotkey: Option<Hotkey>, id_tx: &std::sync::mpsc::Sender<u32>) {
         window::watch_foreground();
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
-            if msg.hwnd.is_null() && msg.message == WM_APP_MOUSE {
-                hook::sync_mouse_hook();
-                continue;
-            }
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
@@ -469,6 +472,10 @@ unsafe extern "system" fn window_proc(
         },
         WM_APP_SETTINGS => {
             emit(DesktopEvent::OpenSettings);
+            0
+        },
+        WM_APP_MOUSE => {
+            hook::sync_mouse_hook();
             0
         },
         WM_APP_TRAY => {

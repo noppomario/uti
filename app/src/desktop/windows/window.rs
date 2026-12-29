@@ -62,11 +62,30 @@ static LAST_APP: AtomicPtr<std::ffi::c_void> = AtomicPtr::new(std::ptr::null_mut
 pub fn focused_app() -> HWND {
     // SAFETY: no arguments.
     let focused = unsafe { GetForegroundWindow() };
-    if focused.is_null() || is_taskbar(focused) {
+    if focused.is_null() || is_taskbar(focused) || is_helper(focused) {
         LAST_APP.load(Ordering::Acquire)
     } else {
         focused
     }
+}
+
+/// Whether `hwnd` is a window of uti that nobody goes back to: the popup, or
+/// the hidden window that the menu of the tray icon gives the focus.
+fn is_helper(hwnd: HWND) -> bool {
+    // SAFETY: plain queries.
+    unsafe {
+        is_own(hwnd)
+            && (IsWindowVisible(hwnd) == 0
+                || GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW as isize != 0)
+    }
+}
+
+/// Whether `hwnd` is a window of this process.
+fn is_own(hwnd: HWND) -> bool {
+    let mut pid = 0;
+    // SAFETY: writes the owner of `hwnd` to `pid`.
+    unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+    pid == std::process::id()
 }
 
 /// Class name of `hwnd`.
@@ -406,9 +425,20 @@ pub fn activate(hwnd: HWND) {
     }
 }
 
-/// Gives the focus back to `previous` after uti hid, unless the user has
-/// already moved on to another window.
+/// Gives the focus back after uti hid, unless the user has already moved on to
+/// another window: to `previous`, or to the app used last if the popup was
+/// pinned meanwhile.
 pub fn restore_focus(previous: HWND) {
+    let last = LAST_APP.load(Ordering::Acquire);
+    // SAFETY: plain queries.
+    let use_last = unsafe {
+        !previous.is_null()
+            && !is_own(previous)
+            && !last.is_null()
+            && IsWindow(last) != 0
+            && IsWindowVisible(last) != 0
+    };
+    let previous = if use_last { last } else { previous };
     // SAFETY: plain queries; `previous` is checked to still exist.
     unsafe {
         if previous.is_null() || IsWindow(previous) == 0 {
@@ -448,7 +478,12 @@ pub fn pointer_on_desktop() -> bool {
         let mut selected = 0;
         if class_name(under) == "SysListView32" {
             let (flags, limit) = (SMTO_ABORTIFHUNG, EXPLORER_TIMEOUT);
-            SendMessageTimeoutW(under, LVM_GETSELECTEDCOUNT, 0, 0, flags, limit, &mut selected);
+            let answered =
+                SendMessageTimeoutW(under, LVM_GETSELECTEDCOUNT, 0, 0, flags, limit, &mut selected);
+            // Maybe on an icon, which then opens.
+            if answered == 0 {
+                return false;
+            }
         }
         selected == 0
     }
@@ -458,6 +493,11 @@ pub fn pointer_on_desktop() -> bool {
 /// outside (desktop thread). GTK sees focus loss only if the window had the
 /// focus; this also covers a click on the taskbar or the desktop.
 pub fn watch_foreground() {
+    // SAFETY: no arguments.
+    let focused = unsafe { GetForegroundWindow() };
+    if !focused.is_null() && !is_own(focused) && !is_taskbar(focused) {
+        LAST_APP.store(focused, Ordering::Release);
+    }
     // SAFETY: an out-of-context hook delivered through this thread's message
     // loop; the callback is a valid `extern "system"` function.
     let hook = unsafe {

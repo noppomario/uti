@@ -44,6 +44,10 @@ pub struct ThemeConfig {
         skip_serializing_if = "Option::is_none"
     )]
     pub accent_color: Option<String>,
+
+    /// Keys this version does not know, kept when saving.
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 fn default_color() -> String {
@@ -70,6 +74,7 @@ impl Default for ThemeConfig {
             scrollbar: default_scrollbar(),
             window_sizes: BTreeMap::new(),
             accent_color: None,
+            extra: serde_json::Map::new(),
         }
     }
 }
@@ -132,6 +137,10 @@ pub struct MouseConfig {
     /// Show the window on a right click while left is held (grabs mice)
     #[serde(default)]
     pub left_right_click: bool,
+
+    /// Keys this version does not know, kept when saving.
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Application configuration
@@ -162,6 +171,14 @@ pub struct AppConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hotkey: Option<String>,
 
+    /// Keys this version does not know, kept when saving.
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
+
+    /// The file could be neither read nor kept.
+    #[serde(skip)]
+    at_risk: bool,
+
     /// The file as last read or written; `None` when it did not exist.
     #[serde(skip)]
     on_disk: Option<String>,
@@ -179,6 +196,8 @@ impl Default for AppConfig {
             language: default_language(),
             mouse: MouseConfig::default(),
             hotkey: None,
+            extra: serde_json::Map::new(),
+            at_risk: false,
             on_disk: None,
         }
     }
@@ -228,7 +247,8 @@ impl AppConfig {
     /// If the file doesn't exist or can't be read, returns default config.
     pub fn load() -> Self {
         let path = Self::get_config_path();
-        let on_disk = crate::sys::fs::read_or_keep(&path);
+        let mut at_risk = false;
+        let on_disk = crate::sys::fs::read_or_keep(&path, &mut at_risk);
         let mut config = match on_disk.as_deref().map(serde_json::from_str::<Self>) {
             Some(Ok(mut config)) => {
                 println!("Loaded config from: {:?}", path);
@@ -237,7 +257,7 @@ impl AppConfig {
             },
             Some(Err(e)) => {
                 eprintln!("Failed to parse config file: {}", e);
-                crate::sys::fs::keep_broken(&path);
+                at_risk = !crate::sys::fs::keep_broken(&path);
                 Self::default()
             },
             None => {
@@ -246,6 +266,7 @@ impl AppConfig {
             },
         };
         config.on_disk = on_disk;
+        config.at_risk = at_risk;
         config
     }
 
@@ -259,7 +280,7 @@ impl AppConfig {
 
     fn reload_from(&mut self, path: &std::path::Path) -> bool {
         // One that cannot be read is kept each time: a save may follow.
-        let now = crate::sys::fs::read_or_keep(path);
+        let now = crate::sys::fs::read_or_keep(path, &mut self.at_risk);
         if now == self.on_disk {
             return false;
         }
@@ -273,7 +294,7 @@ impl AppConfig {
                 true
             },
             Some(Err(_)) => {
-                crate::sys::fs::keep_broken(path);
+                self.at_risk = !crate::sys::fs::keep_broken(path);
                 false
             },
             None => false,
@@ -296,7 +317,7 @@ impl AppConfig {
         let contents = serde_json::to_string_pretty(self)
             .map_err(|e| format!("Failed to serialize config: {}", e))?;
 
-        crate::sys::fs::write_atomic(&path, contents.as_bytes())
+        crate::sys::fs::replace(&path, contents.as_bytes(), &mut self.at_risk)
             .map_err(|e| format!("Failed to write config file: {}", e))?;
 
         println!("Config saved to: {:?}", path);
@@ -317,11 +338,13 @@ mod tests {
             clipboard_history_limit: 7,
             ..Default::default()
         };
-        for broken in [&b"{ oops"[..], b"{\0}\0\xff"] {
+        for (kept, broken) in
+            [("config.json.broken", &b"{ oops"[..]), ("config.json.broken-2", b"{\0}\0\xff")]
+        {
             std::fs::write(&path, broken).unwrap();
             assert!(!config.reload_from(&path));
             assert_eq!(config.clipboard_history_limit, 7);
-            assert_eq!(std::fs::read(dir.path().join("config.json.broken")).unwrap(), broken);
+            assert_eq!(std::fs::read(dir.path().join(kept)).unwrap(), broken);
         }
     }
 
@@ -365,6 +388,20 @@ mod tests {
         theme.scrollbar = "nope".to_string();
         theme.validate();
         assert_eq!(theme.scrollbar, "overlay");
+    }
+
+    #[test]
+    fn keys_this_version_does_not_know_stay() {
+        let text =
+            r#"{"theme": {"size": "wide", "font": "x"}, "mouse": {"wheel": 1}, "future": {}}"#;
+        let config: AppConfig = serde_json::from_str(text).unwrap();
+        let saved = serde_json::to_value(&config).unwrap();
+        assert_eq!(
+            (&saved["theme"]["font"], &saved["theme"]["size"]),
+            (&"x".into(), &"wide".into())
+        );
+        assert_eq!(saved["mouse"]["wheel"], 1);
+        assert!(saved["future"].is_object());
     }
 
     #[test]

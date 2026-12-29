@@ -22,7 +22,7 @@ pub fn when_free<T>(access: impl Fn() -> io::Result<T>) -> io::Result<T> {
 
 #[cfg(test)]
 mod tests {
-    use crate::sys::fs::write_atomic;
+    use crate::sys::fs::{keep_broken, write_atomic};
     use std::os::unix::fs::PermissionsExt;
     use tempfile::TempDir;
 
@@ -50,6 +50,17 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"new");
         let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
+    }
+
+    #[test]
+    fn a_kept_file_has_mode_0600() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("clipboard.json");
+        std::fs::write(&path, b"{ oops").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(keep_broken(&path));
+        let kept = std::fs::metadata(dir.path().join("clipboard.json.broken")).unwrap();
+        assert_eq!(kept.permissions().mode() & 0o777, 0o600);
     }
 
     #[test]

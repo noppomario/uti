@@ -13,13 +13,17 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SnippetItem {
-    /// Unique identifier (UUID v4)
+    /// Unique identifier (UUID v4); generated at load when missing or used twice
+    #[serde(default)]
     pub id: String,
     /// Display label (optional, uses value if empty/missing)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     /// The actual text content
     pub value: String,
+    /// Keys this version does not know, kept when saving.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl SnippetItem {
@@ -29,6 +33,7 @@ impl SnippetItem {
             id: uuid::Uuid::new_v4().to_string(),
             label,
             value,
+            extra: serde_json::Map::new(),
         }
     }
 }

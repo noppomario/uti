@@ -11,8 +11,10 @@ pub fn omarchy_accent(colors_toml: &str) -> Option<String> {
         if key.trim() != "accent" {
             return None;
         }
-        let value = value.trim().strip_prefix('"')?;
-        let value = &value[..value.find('"')?];
+        let value = value.trim();
+        let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+        let value = &value[1..];
+        let value = &value[..value.find(quote)?];
         parse_hex(value).map(|_| value.to_ascii_lowercase())
     })
 }
@@ -68,6 +70,12 @@ pub fn accent_css(color: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toml_has_two_quotes() {
+        assert_eq!(omarchy_accent("accent = '#89B4FA' # blue").as_deref(), Some("#89b4fa"));
+        assert_eq!(omarchy_accent("accent = '#89b4fa\""), None);
+    }
 
     const CATPPUCCIN: &str = "mode = \"dark\"\n\naccent = \"#89B4FA\"\nselection = \"#45475a\"\n";
 

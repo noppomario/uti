@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use windows::core::{Interface, HSTRING};
-use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, WIN32_FIND_DATAW};
+use windows::Win32::Storage::FileSystem::{
+    GetDriveTypeW, FILE_ATTRIBUTE_DIRECTORY, WIN32_FIND_DATAW,
+};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER,
     COINIT_APARTMENTTHREADED, STGM_READ,
@@ -30,10 +32,21 @@ pub fn files() -> Vec<RecentFile> {
         .collect()
 }
 
-/// Whether the file is there. Not asked of another computer: one that does
-/// not answer would hold uti for many seconds.
-fn is_there(target: &str) -> bool {
-    target.starts_with(r"\\") || Path::new(target).is_file()
+/// Whether the file is there. Not asked of another computer, also one with a
+/// drive letter: one that does not answer would hold uti for many seconds.
+pub fn is_there(target: &str) -> bool {
+    target.starts_with(r"\\")
+        || target.starts_with("//")
+        || is_on_network_drive(target)
+        || Path::new(target).exists()
+}
+
+fn is_on_network_drive(target: &str) -> bool {
+    /// `winbase.h`; the crate has it only with one more feature.
+    const DRIVE_REMOTE: u32 = 4;
+    let root: String = target.chars().take(2).chain(['\\']).collect();
+    // SAFETY: a NUL-terminated string.
+    unsafe { GetDriveTypeW(&HSTRING::from(root)) == DRIVE_REMOTE }
 }
 
 /// Removes `path` from the history (deletes its shortcuts), then calls

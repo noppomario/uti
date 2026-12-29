@@ -19,6 +19,15 @@ pub fn run(action: PowerAction, dry_run: bool) {
     if dry_run {
         return;
     }
+    // It returns when the computer wakes up again: uti would seem to hang.
+    if action == PowerAction::Suspend {
+        std::thread::spawn(|| perform(PowerAction::Suspend));
+    } else {
+        perform(action);
+    }
+}
+
+fn perform(action: PowerAction) {
     // SAFETY: plain Win32 calls without pointers.
     let ok = unsafe {
         match action {

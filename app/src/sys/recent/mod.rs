@@ -3,8 +3,8 @@
 #[cfg(unix)]
 mod linux;
 #[cfg(unix)]
-pub use linux::{files, remove};
+pub use linux::{files, is_there, remove};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{files, remove};
+pub use windows::{files, is_there, remove};

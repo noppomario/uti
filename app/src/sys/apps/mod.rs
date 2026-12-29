@@ -15,7 +15,9 @@ pub use windows::{categories, icon, id, launch, load};
 fn is_app(name: &str, parsing: &str) -> bool {
     const DOCUMENTS: [&str; 11] =
         ["url", "txt", "chm", "htm", "html", "pdf", "rtf", "ini", "log", "md", "website"];
-    let extension = parsing.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    // The end of an AppUserModelID (`Vendor.Log`) is no extension.
+    let file = parsing.rsplit_once('\\').map(|(_, file)| file);
+    let extension = file.and_then(|f| f.rsplit_once('.')).map(|(_, e)| e.to_ascii_lowercase());
     let document = extension.is_some_and(|e| DOCUMENTS.contains(&e.as_str()));
     // As a word: "Revo Uninstaller" is an app.
     let uninstalls = name.split_whitespace().any(|w| w.eq_ignore_ascii_case("uninstall"));
@@ -35,6 +37,7 @@ mod tests {
         ));
         assert!(is_app("Revo Uninstaller", "{GUID}\\VS Revo Group\\RevoUnin.exe"));
         assert!(is_app("Word", "Microsoft.Office.WINWORD.EXE.15"));
+        assert!(is_app("Log Viewer", "Vendor.Log"));
     }
 
     #[test]

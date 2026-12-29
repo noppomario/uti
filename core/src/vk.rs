@@ -16,6 +16,11 @@ pub const MOD_CONTROL: u32 = 0x2;
 pub const MOD_SHIFT: u32 = 0x4;
 pub const MOD_WIN: u32 = 0x8;
 
+/// Whether virtual-key `vk` is a Ctrl key.
+pub fn is_ctrl(vk: u32) -> bool {
+    matches!(vk, VK_CONTROL | VK_LCONTROL | VK_RCONTROL)
+}
+
 /// Turns low-level keyboard hook events into detector events, dropping Ctrl
 /// auto-repeat (which the hook reports as more key-downs).
 #[derive(Debug, Default)]
@@ -51,8 +56,8 @@ pub struct Hotkey {
 
 impl Hotkey {
     /// Parses a shortcut such as `Ctrl+Shift+V` or `Alt+Space`
-    /// (case-insensitive). At least one modifier is required, so a plain key
-    /// is never taken from other apps.
+    /// (case-insensitive). At least one modifier is required, and more than
+    /// Shift for a key that types, so none is taken from other apps.
     pub fn parse(text: &str) -> Option<Self> {
         let mut modifiers = 0;
         let mut vk = None;
@@ -72,7 +77,9 @@ impl Hotkey {
                 return None;
             }
         }
-        (modifiers != 0).then_some(Self { modifiers, vk: vk? })
+        let vk = vk?;
+        let types = vk == 0x20 || matches!(vk, 0x30..=0x39 | 0x41..=0x5A);
+        (modifiers != 0 && !(modifiers == MOD_SHIFT && types)).then_some(Self { modifiers, vk })
     }
 }
 
@@ -117,6 +124,16 @@ mod tests {
         assert_eq!(f.classify(VK_RCONTROL, true), Some(CtrlDown));
         assert_eq!(f.classify(VK_RCONTROL, false), Some(CtrlUp));
         assert_eq!(f.classify(VK_CONTROL, true), Some(CtrlDown));
+    }
+
+    #[test]
+    fn shift_alone_leaves_the_keys_that_type() {
+        for text in ["Shift+A", "Shift+1", "shift+space"] {
+            assert_eq!(Hotkey::parse(text), None, "{text}");
+        }
+        for text in ["Shift+F1", "Shift+Insert", "Ctrl+Shift+A"] {
+            assert!(Hotkey::parse(text).is_some(), "{text}");
+        }
     }
 
     #[test]
