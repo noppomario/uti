@@ -211,6 +211,12 @@ impl Tree {
         self.pending = None;
     }
 
+    /// Whether the pointer rests on a row that will soon open or close a level.
+    /// New rows would drop that, and the pointer has to move to start it again.
+    pub fn is_waiting(&self) -> bool {
+        self.pending.is_some()
+    }
+
     /// Closes every child level.
     pub fn close_all(&mut self) {
         self.close_from(1);
@@ -638,6 +644,21 @@ mod tests {
             })
         );
         assert_eq!(t.hover_elapsed(tok), None);
+    }
+
+    #[test]
+    fn it_waits_from_the_hover_until_the_delay_has_passed() {
+        let mut t = tree(&[L, F]);
+        t.hover(0, 0);
+        assert!(!t.is_waiting(), "nothing to open");
+        let token = t.hover(0, 1).unwrap();
+        assert!(t.is_waiting());
+        t.hover_elapsed(token);
+        assert!(!t.is_waiting());
+        t.hover(0, 0);
+        t.hover(0, 1);
+        t.leave(0);
+        assert!(!t.is_waiting(), "the pointer left");
     }
 
     #[test]

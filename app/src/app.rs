@@ -863,12 +863,13 @@ impl App {
                 }
                 None
             },
-            // New rows would end a drag or a menu, and an open level would be
-            // another window: a click on it would go to what is behind. Until
-            // then the rows are of the old apps.
+            // New rows would end a drag, a menu or a hover that opens a folder,
+            // and an open level would be another window: a click on it would go
+            // to what is behind. Until then the rows are of the old apps.
             Msg::AppsChanged | Msg::IconsLoaded
                 if self.drag.is_some()
                     || self.ui.menu.is_visible()
+                    || self.nav.tree().is_waiting()
                     || (self.window.is_visible() && !self.cascade.is_empty()) =>
             {
                 let t = self.tx.clone();
@@ -3277,6 +3278,8 @@ impl App {
             "offset": [root.surface_transform().0, root.surface_transform().1],
             "pinned": self.ui.pin.is_active(),
             "tab": ui::page_name(self.nav.tab()),
+            // The last tab still fades out, and takes the pointer.
+            "fading": self.ui.stack.is_transition_running(),
             "active": tree.active(),
             "levels": levels,
             "menu": self.ui.menu.is_visible(),

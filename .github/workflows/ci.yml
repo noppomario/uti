@@ -6,7 +6,7 @@ on:
     branches: [main]
   workflow_dispatch:
   # Weekly full run: new advisories (cargo-deny) and desktop updates that
-  # break uti while nothing changes here.
+  # break uti while nothing changes here. One by hand is the same.
   schedule:
     - cron: "0 6 * * 1"
 
@@ -43,7 +43,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           # Weekly and for a release, installing the packages is tried too.
-          READY: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
+          READY: ${{ !contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && !startsWith(github.head_ref, 'release/') }}
         run: |
           uti-tools select > "$RUNNER_TEMP/jobs"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/jobs"
@@ -330,7 +330,7 @@ jobs:
     timeout-minutes: 15
     container: ${{ fromJSON(needs.changes.outputs.images)[format('rpm-{0}', matrix.fedora)] }}
     env:
-      FAST: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
+      FAST: ${{ !contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && !startsWith(github.head_ref, 'release/') }}
     steps:
       - name: Install git (checkout keeps the history with it)
         run: command -v git || dnf install -y --setopt=install_weak_deps=False --setopt=minrate=100k --setopt=timeout=10 git
@@ -389,7 +389,7 @@ jobs:
     with:
       version: ${{ needs.changes.outputs.version }}
       image: ${{ fromJSON(needs.changes.outputs.images).deb }}
-      fast: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
+      fast: ${{ !contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && !startsWith(github.head_ref, 'release/') }}
       scenarios: true
 
   # The source packages of the PPA. release.yml signs and sends them.
@@ -537,7 +537,7 @@ jobs:
     uses: ./.github/workflows/build-windows.yml
     with:
       version: ${{ needs.changes.outputs.version }}
-      fast: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
+      fast: ${{ !contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && !startsWith(github.head_ref, 'release/') }}
       scenarios: true
 
   # What release.yml checks before it publishes, with the files of this change.
@@ -620,7 +620,7 @@ jobs:
       image: ${{ fromJSON(needs.changes.outputs.images).arch }}
       options: --cap-add SYS_ADMIN # unshare: a build without network
     env:
-      FAST: ${{ github.event_name != 'schedule' && !startsWith(github.head_ref, 'release/') }}
+      FAST: ${{ !contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && !startsWith(github.head_ref, 'release/') }}
     steps:
       - name: Install git (checkout keeps the history with it)
         run: command -v git || pacman -Syu --noconfirm --needed git
