@@ -3985,12 +3985,16 @@ fn open_uri(parent: &adw::ApplicationWindow, uri: &'static str) {
 /// The window size, trimmed so the list ends on a row boundary instead of
 /// showing half of the next row above the footer. Row height depends on the
 /// theme and font, so it is measured rather than hard-coded; `None` with too few
-/// rows to do so.
+/// rows to do so, or if the window is hidden.
 fn fit_to_rows(
     root: &adw::ApplicationWindow,
     lists: &HashMap<Tab, gtk::ListBox>,
     tab: Tab,
 ) -> Option<(i32, i32)> {
+    // Hidden again already: its height is 0, that of the list is not.
+    if !root.is_mapped() || root.height() == 0 {
+        return None;
+    }
     let listbox = lists.get(&tab)?;
     // Two rows are needed to know the pitch.
     let a = listbox.row_at_index(0)?.compute_bounds(listbox)?;
