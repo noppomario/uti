@@ -12,11 +12,11 @@ use std::time::Instant;
 
 use uti_core::click::DoubleClickDetector;
 use uti_core::detector::{DoubleTapDetector, KeyEvent};
-use uti_core::vk::{is_ctrl, TapFilter};
+use uti_core::vk::{is_holdable, TapFilter};
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VK_BACK, VK_LBUTTON, VK_MBUTTON, VK_OEM_CLEAR, VK_RBUTTON,
+    GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, SetWindowsHookExW, UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT,
@@ -128,11 +128,10 @@ fn clicked() -> bool {
 /// Whether a key other than Ctrl is held: Ctrl pressed twice then belongs to
 /// that key, as in a game.
 fn other_key_held() -> bool {
-    (VK_BACK..=VK_OEM_CLEAR).any(|vk| {
-        !is_ctrl(u32::from(vk))
-            // SAFETY: a plain query. The highest bit means held.
-            && unsafe { GetAsyncKeyState(i32::from(vk)) } < 0
-    })
+    (0..=0xFF)
+        .filter(|vk| is_holdable(*vk))
+        // SAFETY: a plain query. The highest bit means held.
+        .any(|vk| unsafe { GetAsyncKeyState(vk as i32) } < 0)
 }
 
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {

@@ -21,14 +21,17 @@ pub fn rank(items: &[SearchText<'_>], query: &str) -> Vec<usize> {
         return Vec::new();
     }
     let mut seen = std::collections::HashSet::new();
+    let mut in_tree = std::collections::HashSet::new();
     let mut hits: Vec<(u8, String, usize)> = items
         .iter()
         .enumerate()
         .filter_map(|(i, app)| {
             let name = app.name.to_lowercase();
             let matched = name.contains(&query) || app.description.to_lowercase().contains(&query);
-            let twice = app.installed
-                && items[..i].iter().any(|a| !a.installed && a.name.to_lowercase() == name);
+            let twice = app.installed && in_tree.contains(&name);
+            if matched && !app.installed {
+                in_tree.insert(name.clone());
+            }
             if !matched || twice || !seen.insert((name.clone(), app.description)) {
                 return None;
             }
@@ -132,6 +135,7 @@ mod tests {
         ];
         assert_eq!(rank(&a, "readme"), [0, 1]);
         assert_eq!(rank(&a, "files"), [2], "the app of an item is in the tree already");
+        assert_eq!(rank(&a, "access"), [3], "the item is not found by this");
         assert_eq!(rank(&a, "editor"), [4, 5]);
     }
 

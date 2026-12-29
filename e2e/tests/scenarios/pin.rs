@@ -66,7 +66,7 @@ fn pin() {
 
     uti.feature("pick");
     // Beside the tabs.
-    uti.click([0.0, 0.0, 200.0, 24.0]);
+    uti.click([180.0, 0.0, 60.0, 24.0]);
     uti.shown();
     input.key(Key::Enter);
     uti.check("a pick hides the pinned popup", || !uti.visible());

@@ -1,6 +1,7 @@
 //! `recently-used.xbel`, which GTK apps and file managers share
 
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -12,9 +13,26 @@ pub fn files() -> Vec<RecentFile> {
     get_recent_files_from_xbel(None, None)
 }
 
-/// Whether the file or folder is there.
+/// Whether the file or folder is there. Not asked of a server: one that does
+/// not answer would hold uti, maybe for good.
 pub fn is_there(path: &str) -> bool {
-    std::path::Path::new(path).exists()
+    let mounts = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+    is_remote(path, &mounts) || Path::new(path).exists()
+}
+
+/// Whether `path` is below a mount of `mounts` (as in `/proc/self/mounts`)
+/// that a server, or a program of the user, may answer for.
+fn is_remote(path: &str, mounts: &str) -> bool {
+    const REMOTE: [&str; 9] =
+        ["nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "afs", "ceph", "autofs"];
+    mounts.lines().any(|mount| {
+        let mut fields = mount.split(' ').skip(1);
+        let (Some(folder), Some(kind)) = (fields.next(), fields.next()) else {
+            return false;
+        };
+        (REMOTE.contains(&kind) || kind.starts_with("fuse."))
+            && Path::new(path).starts_with(folder.replace("\\040", " "))
+    })
 }
 
 /// Removes `path` from the history and calls `done` once it is written.
@@ -43,4 +61,20 @@ pub fn remove(path: &str, done: impl FnOnce() + 'static) -> Result<(), String> {
     });
     handler.replace(Some(id));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn servers_are_not_asked() {
+        let mounts = "/dev/sda1 / ext4 rw 0 0\n/dev/sdb1 /media/usb fuseblk rw 0 0\n\
+            nas:/x /mnt/my\\040nas nfs4 rw 0 0\nme@host: /home/me/host fuse.sshfs rw 0 0\n";
+        assert!(is_remote("/mnt/my nas/a.txt", mounts));
+        assert!(is_remote("/home/me/host/a.txt", mounts));
+        for local in ["/home/me/a.txt", "/home/me/hosts", "/media/usb/a.txt"] {
+            assert!(!is_remote(local, mounts), "{local}");
+        }
+    }
 }
