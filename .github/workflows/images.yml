@@ -86,3 +86,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
           READY: ${{ needs.build.result == 'success' }}
         run: gh workflow run ci.yml --ref main -f "ready=$READY"
+
+  # Else pull requests go on with old containers, or there is no weekly run.
+  report:
+    name: Report the failure
+    needs: [select, build, everything]
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/report

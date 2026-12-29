@@ -195,7 +195,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 - A push to `main` checks nothing again if the merged branch had all of `main`, except to write the caches when what they depend on changed. Otherwise it runs everything.
 - Linux jobs run in containers that have their packages (`ghcr.io/noppomario/uti/ci`), built by `images.yml` from `tools/src/images.rs` when those change and weekly. Without a matching one they start from the plain distribution, as manual runs and release PRs always do: slower, same result.
 - `images.yml` starts the weekly run once it has built all containers anew, also when started by hand. If a container cannot be built, that run starts from the plain distributions.
-- When a push to `main` or a full run there fails, it opens the issue "CI fails on main".
+- When a push to `main`, a full run there or the weekly build of the containers fails, it opens the issue "CI fails on main".
 
 The weekly run does everything, so an update of a desktop that breaks uti shows up without a change here. It and manual ones run each scenario three times, to find those that fail now and then, and add GNOME on Fedora Rawhide, which tells early what the next GNOME breaks and never holds up a merge.
 
