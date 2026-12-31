@@ -49,6 +49,8 @@ pub struct State {
     pub dialog: bool,
     pub scrollbar: Option<String>,
     pub dark: bool,
+    /// Whether the text of the popup is light, as it has to be on a dark background.
+    pub light_text: bool,
     pub settings: Option<Settings>,
 }
 
