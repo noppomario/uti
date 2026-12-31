@@ -6,6 +6,7 @@
 param([Parameter(Mandatory)] [string] $Msix)
 $ErrorActionPreference = "Stop"
 $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Select-Object -Last 1).FullName
+if (-not $signtool) { throw "No signtool.exe: install the Windows SDK" }
 [xml] $manifest = Get-Content -Raw "$PSScriptRoot\AppxManifest.xml"
 $signed = Join-Path ([IO.Path]::GetTempPath()) "uti-signed.msix"
 Copy-Item $Msix $signed
