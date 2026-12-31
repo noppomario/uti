@@ -37,10 +37,11 @@ Invoke-Checked winget validate $manifest --disable-interactivity
 if (-not $Check) {
     # A new package waits there for weeks, oldest first: another request would only
     # start from the end of the line. Updates of a known one take hours to days.
-    $query = [uri]::EscapeDataString('repo:microsoft/winget-pkgs is:pr is:open in:title "New package" "noppomario.uti"')
-    $open = Invoke-RestMethod "https://api.github.com/search/issues?q=$query" -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN" }
-    if ($open.total_count) {
-        Write-Host "::warning::winget was not updated: $($open.items[0].html_url) is still open"
+    $query = [uri]::EscapeDataString('repo:microsoft/winget-pkgs is:pr is:open in:title "noppomario.uti"')
+    $found = Invoke-RestMethod "https://api.github.com/search/issues?q=$query" -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN" }
+    $open = @($found.items | Where-Object { $_.title -match "^New package|version $([regex]::Escape($Version))$" })
+    if ($open) {
+        Write-Host "::warning::winget was not updated: $($open[0].html_url) is still open"
         return
     }
     Invoke-Checked winget install --id russellbanks.Komac --version 2.17.2 --exact @agree
