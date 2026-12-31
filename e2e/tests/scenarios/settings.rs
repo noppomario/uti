@@ -115,6 +115,7 @@ fn settings() {
     for (dark, name) in [(true, "dark"), (false, "light")] {
         uti.set_dark(dark);
         uti.expect(&format!("{name} as soon as the system is"), dark, || uti.state().dark);
+        uti.expect("with text to match", dark, || uti.state().light_text);
         uti.screenshot(&format!("settings-{name}"));
     }
 

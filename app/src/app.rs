@@ -3387,6 +3387,7 @@ impl App {
                 .find(|s| root.has_css_class(s.css_class()))
                 .map(|s| s.id()),
             "dark": adw::StyleManager::default().is_dark(),
+            "lightText": ui::is_light(&root.color()),
             "settings": self.settings.as_ref().map(settings::SettingsUi::debug_state),
             "palette": self.debug_palette(),
             "focus": format!("{:?}", self.nav.focus()),

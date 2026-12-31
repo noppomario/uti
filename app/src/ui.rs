@@ -155,6 +155,11 @@ pub fn toast_overlay(child: &impl IsA<gtk::Widget>) -> adw::ToastOverlay {
     overlay
 }
 
+/// Whether `color` is nearer to white than to black, for e2e tests.
+pub fn is_light(color: &gtk::gdk::RGBA) -> bool {
+    color.red() + color.green() + color.blue() > 1.5
+}
+
 /// What [`tell`] shows in `window` (for e2e tests).
 pub fn told(window: &adw::ApplicationWindow) -> Option<String> {
     fn label(widget: &gtk::Widget) -> Option<String> {
