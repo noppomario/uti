@@ -84,6 +84,8 @@ osc meta prj "$project" -F - << META
   </repository>
 </project>
 META
+# rustup provides cargo too, and OBS does not choose by itself.
+osc meta prjconf "$project" -F - <<< "Prefer: rust"
 osc meta pkg "$project" uti -F - << META
 <package name="uti" project="$project">
   <title>uti</title>
@@ -91,8 +93,13 @@ osc meta pkg "$project" uti -F - << META
 </package>
 META
 # pacman refuses packages of an expired key.
-osc signkey --extend "$project" ||
-    echo "::warning::The signing key of $project was not extended; check its expiry date"
+if ! osc signkey --extend "$project" 2>&1 | tee "$work/signkey"; then
+    if grep -q "does not have a key" "$work/signkey"; then
+        osc signkey --create "$project"
+    else
+        echo "::warning::The signing key of $project was not extended; check its expiry date"
+    fi
+fi
 
 cd "$work"
 osc checkout "$project" uti -o checkout
@@ -101,8 +108,12 @@ rm -f -- *
 cp "$files"/* .
 osc addremove
 if [ -z "$(osc status)" ]; then
-    echo "$project already has $version"
+    echo "$project already has $version; building it again"
+    osc rebuildpac "$project" uti
 else
     osc commit -m "Release $version"
 fi
-osc results --watch --fail-on-error "$project" uti
+if ! osc results --watch --fail-on-error "$project" uti; then
+    osc results --verbose "$project" uti
+    exit 1
+fi
