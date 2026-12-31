@@ -36,6 +36,9 @@ build succeeded, 1: failed, 2: timed out after 120 min). When it exits, report t
 result with a push notification if available (it reaches mobile), including the COPR
 build link on failure.
 
+Then remind the user of the Microsoft Store, with the link to the run's artifact `store-windows` and a text
+for what is new in both languages: only the user can submit it (docs/DEVELOPMENT.md, "Microsoft Store").
+
 ## Release Notes
 
 Add a `## X.Y.Z` section at the top of `CHANGELOG.md` (rules: docs/DEVELOPMENT.md, "Creating a Release"). Start at the last

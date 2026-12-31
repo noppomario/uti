@@ -119,6 +119,11 @@ its channel), run the script above.
 
 ### Windows 11
 
+**[Microsoft Store](https://apps.microsoft.com/detail/@STORE_ID@)**: installs without a warning and updates
+uti by itself, a few days after each release. To move there from another version, quit uti, copy its
+`.json` files into the folder that Settings > Open Config Folder opens in the new one, and start it again.
+Only one uti runs at a time.
+
 **Portable zip**: download `uti-<version>-windows-x64-portable.zip` from the
 [latest release](https://github.com/noppomario/uti/releases/latest), extract it anywhere and run
 `uti\uti.exe`. Nothing is installed: settings and history stay in `uti\data` (delete that folder
@@ -417,7 +422,8 @@ Your settings and history stay in `~/.config/uti` and `~/.local/share/uti`, and
 
 On Windows, turn off Settings > Launch at Login, quit uti, then run
 `scoop uninstall uti`, or delete the `uti` folder.
-`%APPDATA%\uti` has the settings, if the zip was not the portable one.
+`%APPDATA%\uti` has the settings, if the zip was not the portable one. Uninstalling the version from the
+Microsoft Store, in Windows Settings > Apps, also deletes its settings and history.
 
 ## ⚠️ Known Limitations
 
