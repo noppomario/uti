@@ -121,8 +121,10 @@ fn problems(get: Get, releases: &[(&str, i64)], pending: &[&str]) -> Vec<String>
         let waiting = pending.contains(name);
         println!("{name}: {shown}{}", if waiting { " (pending)" } else { "" });
         if waiting && version.is_some() {
-            found
-                .push(format!("{name} has uti now: remove it from PENDING in tools/src/stores.rs"));
+            found.push(format!(
+                "{name} has uti {shown} now: remove it from PENDING in tools/src/stores.rs, and run \
+                 release.yml by hand for the latest release if that is newer"
+            ));
         }
         let old = |due: &&str| version.as_ref().is_none_or(|v| number(v) < number(due));
         if let Some(due) = due.filter(|due| !waiting && old(due)) {
