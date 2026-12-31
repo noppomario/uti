@@ -34,6 +34,11 @@ $agree = "--accept-source-agreements", "--accept-package-agreements", "--disable
 $manifest = New-Manifest $Version
 Invoke-Checked winget validate $manifest --disable-interactivity
 
+# Also for -Check, so that CI notices when it cannot be installed.
+Invoke-Checked winget install --id RussellBanks.Komac --version 2.17.2 --exact @agree
+$env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" +
+    [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + $env:Path
+
 if (-not $Check) {
     # A new package waits there for weeks, oldest first: another request would only
     # start from the end of the line. Updates of a known one take hours to days.
@@ -44,9 +49,6 @@ if (-not $Check) {
         Write-Host "::warning::winget was not updated: $($open[0].html_url) is still open"
         return
     }
-    Invoke-Checked winget install --id russellbanks.Komac --version 2.17.2 --exact @agree
-    $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" +
-        [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + $env:Path
     Invoke-Checked komac sync-fork
     Invoke-Checked komac submit $manifest --yes
     return
