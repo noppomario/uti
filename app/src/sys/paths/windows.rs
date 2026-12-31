@@ -2,18 +2,23 @@
 //!
 //! The portable zip ships a `data` folder beside `uti.exe`; while it exists,
 //! settings and history stay there and nothing is written to the profile.
-//! Without it, both live in `%APPDATA%\uti`.
+//! Without it, both live in `%APPDATA%\uti`, or in the folder of the package
+//! from the Microsoft Store.
 
 use std::path::{Path, PathBuf};
+
+use crate::sys::msix;
 
 /// Name of the folder next to the exe that makes uti portable.
 const PORTABLE_DIR: &str = "data";
 
-/// `<exe folder>\data` if it exists, else `%APPDATA%\uti`.
+/// `<exe folder>\data` if it exists, else the folder of the package, else
+/// `%APPDATA%\uti`.
 pub fn config_dir() -> PathBuf {
     let exe = std::env::current_exe().ok();
     exe.as_deref()
         .and_then(portable_dir)
+        .or_else(msix::data_dir)
         .unwrap_or_else(|| dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("uti"))
 }
 

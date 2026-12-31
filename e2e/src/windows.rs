@@ -126,6 +126,17 @@ pub fn set_dark(dark: bool) {
 
 /// What starts uti with the session.
 pub fn autostart(_: &Path) -> Option<String> {
+    let package = env("E2E_PACKAGE");
+    if !package.is_empty() {
+        // Where Windows notes that the startup task `uti` is on.
+        let key = format!(
+            r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\{package}\uti"
+        );
+        let state = try_run("reg", &["query", &key, "/v", "State"]).ok()?;
+        let manifest = include_str!("../../packaging/msix/AppxManifest.xml");
+        let args = manifest.split_once("uap10:Parameters=\"")?.1.split('"').next()?;
+        return state.trim_end().ends_with("0x2").then(|| format!("uti {args}"));
+    }
     let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     try_run("reg", &["query", key, "/v", "uti"]).ok()
 }

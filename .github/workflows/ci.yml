@@ -620,6 +620,34 @@ jobs:
             dist/e2e/*/*.log
           if-no-files-found: ignore
 
+  # The package for the Microsoft Store: what differs from the zips.
+  windows-store:
+    name: Microsoft Store package
+    needs: [changes, windows]
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'windows-store')
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -n store-windows -D dist
+          gh run download ${{ github.run_id }} -n e2e-windows -D dist
+          "E2E_TEST=$PWD\dist\scenarios.exe" >> $env:GITHUB_ENV
+          "FAMILY=$(packaging/msix/install.ps1 (Get-Item dist\*-store.msix))" >> $env:GITHUB_ENV
+      - name: Use it
+        run: dist/uti-e2e.exe $env:FAMILY dist/e2e basics settings launcher
+
   # Arch Linux: builds the packages without network, as the Open Build Service
   # does.
   arch:
@@ -705,7 +733,7 @@ jobs:
   # was skipped although it is needed closes the gate.
   ci:
     name: Merge gate
-    needs: [changes, rust, mutants, desktop, results, lint, package, deb, ppa, ubuntu-desktop, install-fedora, install-ubuntu, install-arch, windows-test, windows, windows-desktop, release, arch, winget, stores]
+    needs: [changes, rust, mutants, desktop, results, lint, package, deb, ppa, ubuntu-desktop, install-fedora, install-ubuntu, install-arch, windows-test, windows, windows-desktop, windows-store, release, arch, winget, stores]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

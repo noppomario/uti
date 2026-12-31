@@ -3270,3 +3270,42 @@ the reason, and what would change the decision. A review reads all of them befor
 **Positive**: one place to look, also for users. An open issue is still a bug that is going to be fixed.
 
 **Negative**: reading all of them costs more with each one.
+
+---
+
+## ADR-060
+
+### Windows: a package in the Microsoft Store, submitted by hand
+
+**Date**: 2026-12-31
+**Status**: Accepted (extends ADR-046)
+**Decision Makers**: Project team
+
+### Context
+
+Windows warns before it starts a downloaded program that is not signed and that few people use, again for
+each version. The zips are not signed: certificates cost money every year, and the services that sign
+open source for free ask for a known project. Microsoft signs what is in its Store itself, and Windows
+[does not warn](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) there.
+Accounts for individuals are free.
+
+### Decision
+
+- `packaging/msix/` makes an MSIX package from the folder of the zips, with the tools of the Windows SDK
+  that the runner has. The gate installs it and runs the scenarios of what is different.
+- In a package, Launch at Login is a startup task instead of the registry key, and the settings are in the
+  folder of the package: Windows hides from other programs what a package writes to the usual places.
+- Every release is submitted by hand. The zips, winget and Scoop stay.
+
+### Alternatives Considered
+
+1. The Store's API or CLI from `release.yml`: needs a tenant in Microsoft Entra and a secret or a trust
+   between it and GitHub, for one upload per release. Possible later.
+2. An installer (EXE or MSI) in the Store: has to be signed by us.
+
+### Consequences
+
+**Positive**: no warning, and updates come by themselves.
+
+**Negative**: one more step per release, and the Store gets it days later. Uninstalling deletes settings
+and history. Moving from a zip means copying the settings by hand.

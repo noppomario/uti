@@ -16,7 +16,7 @@ Toggled by double Ctrl. Components:
 - `tools/` - what the merge gate runs: `src/` (`uti-tools`: which jobs in which containers, results,
   releases, stores, and tests that the docs are true), `ci/` (packages of the containers), `e2e/`
   (runs the scenarios on every desktop of Linux; `spec.toml` lists what works), `readme/`
-- `packaging/` - COPR, PPA, Arch (OBS), winget, Scoop, zip; `install.sh` picks the repository
+- `packaging/` - COPR, PPA, Arch (OBS), winget, Scoop, zip, Microsoft Store (`msix/`); `install.sh` picks the repository
 - `docs/` - see below; screenshots of the README in `docs/assets/`
 
 Details: [ARCHITECTURE](docs/ARCHITECTURE.md) (components, D-Bus, file locations),

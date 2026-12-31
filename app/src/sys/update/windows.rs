@@ -1,6 +1,14 @@
 //! The package manager whose folder uti runs from
 
-/// The command for this copy of uti; `None` for the portable zip.
+use crate::sys::msix;
+
+/// The page of the store that updates this copy of uti by itself.
+pub fn page() -> Option<&'static str> {
+    msix::family().map(|_| "ms-windows-store://downloadsandupdates")
+}
+
+/// The command for this copy of uti; `None` for the portable zip and the package
+/// from the Microsoft Store.
 pub fn command() -> Option<&'static str> {
     update_command(std::env::current_exe().ok()?.to_str()?)
 }

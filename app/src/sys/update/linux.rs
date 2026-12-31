@@ -6,6 +6,11 @@ pub fn command() -> Option<&'static str> {
     update_command(&os_release, std::path::Path::new("/run/ostree-booted").exists())
 }
 
+/// GNOME Software has no page for others to open: [`crate::app`] starts it.
+pub fn page() -> Option<&'static str> {
+    None
+}
+
 /// The command for the distribution (or the first known one it is based on)
 /// described by `os_release`; `atomic` systems are updated as a whole.
 fn update_command(os_release: &str, atomic: bool) -> Option<&'static str> {

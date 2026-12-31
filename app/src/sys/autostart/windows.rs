@@ -1,17 +1,21 @@
-//! Launch at login via the per-user `Run` registry key
+//! Launch at login via the per-user `Run` registry key, or as the startup task
+//! of the package from the Microsoft Store
 //!
 //! The value holds the exe's current path, so moving the portable folder
-//! needs the setting turned off and on again.
+//! needs the setting turned off and on again. The key of a package is its own,
+//! where the session does not look.
 
 use std::io;
 
+use windows::core::HSTRING;
+use windows::ApplicationModel::{StartupTask, StartupTaskState};
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
     RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ,
     RRF_RT_REG_BINARY, RRF_RT_REG_SZ,
 };
 
-use crate::sys::wide;
+use crate::sys::{msix, wide};
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Where the Settings app and the Task Manager turn an entry of [`RUN_KEY`] off
@@ -19,9 +23,14 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED_KEY: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const VALUE_NAME: &str = "uti";
+/// `TaskId` in `packaging/msix/AppxManifest.xml`.
+const TASK_ID: &str = "uti";
 
 /// Whether uti starts at login.
 pub fn is_enabled() -> bool {
+    if msix::family().is_some() {
+        return task(|task| task.State()).is_ok_and(is_on);
+    }
     let (key, name) = (wide(RUN_KEY), wide(VALUE_NAME));
     // SAFETY: valid NUL-terminated strings; no data is read.
     let status = unsafe {
@@ -36,6 +45,36 @@ pub fn is_enabled() -> bool {
         )
     };
     status == ERROR_SUCCESS && !is_turned_off()
+}
+
+fn is_on(state: StartupTaskState) -> bool {
+    [StartupTaskState::Enabled, StartupTaskState::EnabledByPolicy].contains(&state)
+}
+
+/// What `ask` gets from the startup task of the package.
+fn task<T: Send + 'static>(
+    ask: impl FnOnce(StartupTask) -> windows::core::Result<T> + Send + 'static,
+) -> io::Result<T> {
+    // On a thread of its own: GTK's cannot wait for an answer of WinRT.
+    let asked = std::thread::spawn(move || {
+        StartupTask::GetAsync(&HSTRING::from(TASK_ID))?.join().and_then(ask)
+    });
+    let answer = asked.join().map_err(|_| io::Error::other("the startup task"))?;
+    answer.map_err(io::Error::other)
+}
+
+/// Turns the startup task on or off.
+fn set_task(enabled: bool) -> io::Result<()> {
+    if !enabled {
+        return task(|task| task.Disable());
+    }
+    // Windows keeps it off where the user has turned it off, without an error.
+    let state = task(|task| task.RequestEnableAsync()?.join())?;
+    if is_on(state) {
+        Ok(())
+    } else {
+        Err(io::Error::other("turned off in the Settings app or by a policy"))
+    }
 }
 
 /// Whether the user has turned uti off in the Settings app or Task Manager.
@@ -62,8 +101,12 @@ fn is_turned_off() -> bool {
 ///
 /// # Errors
 ///
-/// When the exe path is unknown or the registry cannot be written.
+/// When the exe path is unknown or the registry cannot be written, or when
+/// Windows keeps the startup task of the package off.
 pub fn set_enabled(enabled: bool) -> io::Result<()> {
+    if msix::family().is_some() {
+        return set_task(enabled);
+    }
     let (key, name) = (wide(RUN_KEY), wide(VALUE_NAME));
     let status = if enabled {
         let exe = std::env::current_exe()?;

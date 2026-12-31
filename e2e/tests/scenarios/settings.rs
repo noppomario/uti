@@ -151,7 +151,10 @@ fn settings() {
         let software = log.matches("DEBUG spawn [\"gnome-software\", \"--mode=updates\"]\n");
         let failed = log.matches("DEBUG spawn [\"gnome-software\", \"--mode=updates\"]\nFailed");
         software.count() - failed.count()
-            + log.lines().filter(|l| l.ends_with("/uti/releases")).count()
+            + log
+                .lines()
+                .filter(|l| l.ends_with("/uti/releases") || l.ends_with("//downloadsandupdates"))
+                .count()
     };
     uti.set("Check for Updates", "");
     uti.expect("from Settings", 1, updates);

@@ -6,6 +6,8 @@ pub mod autostart;
 pub mod fonts;
 pub mod fs;
 pub mod icons;
+#[cfg(windows)]
+pub mod msix;
 pub mod paths;
 pub mod power;
 pub mod recent;

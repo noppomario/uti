@@ -252,4 +252,5 @@ tab, everything else the Clipboard tab.
 
 On Windows, the files above under `~/.config/uti` and `~/.local/share/uti` are
 in the `data` folder next to `uti.exe` while it exists (portable zip), else in
-`%APPDATA%\uti`.
+`%APPDATA%\uti`; the package from the Microsoft Store has them in its own folder
+(`%LOCALAPPDATA%\Packages\<family name>\LocalState`).

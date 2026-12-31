@@ -51,7 +51,11 @@ fn remove(folder: &Path) {
 }
 
 struct Runner {
-    app: PathBuf,
+    /// What starts uti, and the folder with its settings.
+    exe: PathBuf,
+    settings: PathBuf,
+    /// The family name, if it is a package.
+    package: String,
     out: PathBuf,
     editor: String,
     monitor: String,
@@ -70,11 +74,11 @@ impl Runner {
 
     /// The folder of scenario `name` and of uti as at its start.
     fn prepare(&self, name: &str, work: &Path) -> io::Result<()> {
-        let (data, settings) = (work.join("data"), self.app.join("data"));
-        for folder in [work, &settings] {
+        let (data, settings) = (work.join("data"), &self.settings);
+        for folder in [work, settings] {
             remove(folder);
         }
-        retry(|| fs::create_dir_all(&settings));
+        retry(|| fs::create_dir_all(settings));
         fs::create_dir_all(data.join("tree/Docs/Sub"))?;
         fs::create_dir_all(data.join("tree/Big"))?;
         for file in [".hidden", "notes~", "b.txt", "a.pdf", "Sub/c.txt"] {
@@ -118,7 +122,6 @@ impl Runner {
         self.prepare(name, &work).expect("the files of the scenario");
         fs::write(&result, "").expect("the results");
         let (log, commands) = (work.join("uti.log"), work.join("commands"));
-        let exe = self.app.join("uti.exe");
         // `true` and `touch` for the fixtures.
         let path = format!(
             r"{};{}\Git\usr\bin",
@@ -141,7 +144,7 @@ impl Runner {
         };
         let start = |args: &str| {
             let log = fs::File::options().create(true).append(true).open(&log).expect("uti's log");
-            let uti = with_env(Command::new(&exe))
+            let uti = with_env(Command::new(&self.exe))
                 .args(args.split_whitespace())
                 .stdout(log.try_clone().expect("uti's log"))
                 .stderr(log)
@@ -152,7 +155,7 @@ impl Runner {
         };
         let mut uti = start("--minimized");
 
-        let settings = self.app.join("data");
+        let settings = &self.settings;
         let test = name.replace('-', "_");
         let mut scenario = with_env(Command::new(env::var("E2E_TEST").expect("E2E_TEST is set")))
             .args(["--ignored", "--exact", &format!("{test}::{test}"), "--nocapture"])
@@ -160,11 +163,12 @@ impl Runner {
             .env("E2E_SCREEN", &self.monitor)
             .env("E2E_MONITOR", &self.monitor)
             .env("E2E_WORK", slashes(&work))
-            .env("E2E_CONFIG", slashes(&settings))
+            .env("E2E_CONFIG", slashes(settings))
             .env("E2E_HISTORY", slashes(&settings.join("clipboard.json")))
             .env("E2E_EDITOR", &self.editor)
             .env("E2E_LOG", &log)
-            .env("E2E_UTI", &exe)
+            .env("E2E_UTI", &self.exe)
+            .env("E2E_PACKAGE", &self.package)
             .env("E2E_COMMANDS", &commands)
             .env("E2E_RESULTS", &result)
             .env("E2E_SCRIPTS", fs::canonicalize(TOOLS).map(plain).expect("the tools"))
@@ -293,15 +297,27 @@ fn stop(child: &mut Child) {
 pub fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let [app, out, scenarios @ ..] = &args[..] else {
-        eprintln!("usage: uti-e2e APP_DIR OUT_DIR SCENARIO..");
+        eprintln!("usage: uti-e2e APP_DIR|PACKAGE_FAMILY OUT_DIR SCENARIO..");
         exit(1);
     };
     let folder = |path: &str| {
         fs::create_dir_all(path)?;
         fs::canonicalize(path).map(plain)
     };
+    let (exe, settings, package) = if Path::new(app).is_dir() {
+        let app = folder(app).expect("the folder of uti");
+        (app.join("uti.exe"), app.join("data"), String::new())
+    } else {
+        // The command that the package adds, and the folder Windows gives it.
+        let local = PathBuf::from(env::var("LOCALAPPDATA").expect("LOCALAPPDATA"));
+        let settings = local.join("Packages").join(app).join("LocalState");
+        assert!(settings.is_dir(), "neither a folder nor an installed package: {app}");
+        (local.join(r"Microsoft\WindowsApps\uti.exe"), settings, app.clone())
+    };
     let runner = Runner {
-        app: folder(app).expect("the folder of uti"),
+        exe,
+        settings,
+        package,
         out: folder(out).expect("the output folder"),
         monitor: set_screen(1600, 900),
         editor: powershell(ADD_EDITOR),

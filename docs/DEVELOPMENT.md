@@ -209,8 +209,9 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | Docs and tools lint | `just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes test-tools`: also that the docs name files, recipes, jobs and options that exist |
 | RPM build | SRPM + RPMs on each COPR Fedora release |
 | Windows lint and test | clippy, tests and PSScriptAnalyzer on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |
-| Windows build | the zips of a release (`packaging/windows/bundle.ps1`) with the workflow `release.yml` calls too: `build-windows.yml` |
+| Windows build | the zips of a release (`packaging/windows/bundle.ps1`) and the Microsoft Store package with the workflow `release.yml` calls too: `build-windows.yml` |
 | Desktop (windows) | uti from the portable zip, used on `windows-latest`'s desktop: `e2e/src/run_windows.rs` |
+| Microsoft Store package | the package of `packaging/msix`, installed as the Store would, and the scenarios of what is different in it |
 | Arch packages | `archlinux:base-devel`: `packaging/obs/publish.sh --check` builds the packages without network |
 | winget package | installs, starts, updates and uninstalls `packaging/winget` with the latest release on Windows |
 | Debian packages | `ubuntu:26.04` with its own Rust: `packaging/deb/build.sh` builds the `.deb` files (`build-deb.yml`, as `release.yml`) |
@@ -300,6 +301,22 @@ One-time setup:
 - **AUR**: claim the `uti` pkgbase with the account's SSH key, then set `AUR_SSH_PRIVATE_KEY`. New accounts are closed since June 2026; `packaging/aur/publish.sh X.Y.Z --check` in an `archlinux:base-devel` container builds what would be pushed.
 - **PPA**: create a [Launchpad](https://launchpad.net/) account and its PPA `uti`, and enable arm64 under "Change details" if wanted. Create a GPG key without passphrase for this alone (its name and email are published in the packages), send it to `keyserver.ubuntu.com`, register its fingerprint in the account, then set `PPA_GPG_PRIVATE_KEY` to `gpg --armor --export-secret-keys <fingerprint>`. The next uti release covers new Ubuntu releases by itself.
 - **Open Build Service**: create a SUSEID account with the community username `noppomario` and log in to [build.opensuse.org](https://build.opensuse.org/) once. Create a key for this alone (`ssh-keygen -t ed25519 -N "" -f uti-obs`), register `uti-obs.pub` on [id.suse.com](https://id.suse.com/) under Settings > Credentials > Keys (not in OBS), then set `OBS_SSH_PRIVATE_KEY` to the file `uti-obs`. The job creates the project. The name of the account is in `install.sh` and the README (`home:noppomario:uti`). arm64 is not possible there: its Arch Linux is x86_64 only.
+
+#### Microsoft Store
+
+By hand, after the release (ADR-060):
+
+1. Download the artifact `store-windows` of the release's run of `release.yml` and unpack the `.msix`. It
+   is not signed: only the Store can install it.
+2. In [Partner Center](https://partner.microsoft.com/dashboard), open uti, start an update, replace the
+   package, write what is new and submit it. Certification takes up to three business days.
+
+The version there is one major version ahead (0.12.0 is 1.12.0.0): the Store takes none that starts with 0.
+The first submission also needs the age rating questionnaire, the URL of `PRIVACY.md`, and the reason for
+`runFullTrust`: uti is a desktop app that looks for double Ctrl with a keyboard hook and pastes into other
+apps.
+
+To try a package on Windows as administrator: `packaging/msix/install.ps1 dist\uti-X.Y.Z-store.msix`.
 
 ### Local RPM Build
 

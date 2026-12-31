@@ -4011,9 +4011,12 @@ fn dev_sandbox() -> bool {
 }
 
 /// Opens the Updates page of GNOME Software, which installs uti updates from
-/// the COPR repository; falls back to the GitHub Releases page without it.
+/// the COPR repository, or that of the Microsoft Store for its package; falls
+/// back to the GitHub Releases page without them.
 pub fn open_software_updates(parent: &adw::ApplicationWindow) {
-    if !spawn("gnome-software", &["--mode=updates".to_string()], None) {
+    if let Some(page) = crate::sys::update::page() {
+        open_uri(parent, page);
+    } else if !spawn("gnome-software", &["--mode=updates".to_string()], None) {
         open_uri(parent, RELEASES_URL);
     }
 }

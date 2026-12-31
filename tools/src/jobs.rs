@@ -14,7 +14,7 @@ const GNOME: &[&str] = &["gnome", "fedora44"];
 /// GNOME breaks: weekly and manual runs.
 pub const DESKTOPS: &[&str] = &["gnome", "fedora44", "kwin", "sway", "hyprland"];
 const UBUNTU: &[&str] = &["deb", "ubuntu-desktop"];
-const WINDOWS: &[&str] = &["windows-test", "windows", "windows-desktop"];
+const WINDOWS: &[&str] = &["windows-test", "windows", "windows-desktop", "windows-store"];
 const RUST: &[&str] = &["rust", "mutants"];
 /// The commands of README.md, with the packages that they need.
 const INSTALL: &[&str] =
@@ -84,6 +84,7 @@ pub const RULES: &[(&str, &[&[&str]])] = &[
         r"packaging/(windows|scoop)/|\.github/actions/windows-gtk/",
         &[&["deb"], WINDOWS],
     ),
+    (r"packaging/msix/", &[&["windows-test", "windows", "windows-store"]]),
     (r"packaging/winget/", &[&["winget", "windows-test"]]),
     (
         r"\.github/workflows/(release|build-(windows|deb))\.yml$|tools/src/release\.rs$",
@@ -95,7 +96,10 @@ pub const RULES: &[(&str, &[&[&str]])] = &[
     (r"tools/e2e/.*\.js$", &[DESKTOPS, UBUNTU]),
     (r"e2e/src/(main|(run_)?windows)\.rs$", &[&["rust"], WINDOWS]),
     (r"e2e/(src/linux\.rs$|protocols/)", &[&["rust"], DESKTOPS, UBUNTU]),
-    (r"e2e/", &[&["rust", "windows", "windows-desktop"], DESKTOPS, UBUNTU]),
+    (
+        r"e2e/",
+        &[&["rust", "windows", "windows-desktop", "windows-store"], DESKTOPS, UBUNTU],
+    ),
     // Also the packages of the Rust jobs (images.rs).
     (r"tools/e2e/setup\.sh$", &[RUST, DESKTOPS, UBUNTU]),
     (r"tools/e2e/.*\.sh$", &[DESKTOPS, UBUNTU]),

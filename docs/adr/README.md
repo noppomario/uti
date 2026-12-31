@@ -64,3 +64,5 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [056](records.md#adr-056) | The merge gate is the quality check | 2026-12-24 | Accepted (extends ADR-050; changed by ADR-057) |
 | [057](records.md#adr-057) | A review ends with a decision on every finding | 2026-12-26 | Accepted (updates ADR-056; changed by ADR-058) |
 | [058](records.md#adr-058) | Minor old bugs are neither fixed nor filed | 2026-12-29 | Accepted (updates ADR-057) |
+| [059](records.md#adr-059) | Known bugs that are not fixed are closed issues | 2026-12-29 | Accepted (updates ADR-058) |
+| [060](records.md#adr-060) | Windows: a package in the Microsoft Store, submitted by hand | 2026-12-31 | Accepted (extends ADR-046) |

@@ -7,18 +7,7 @@ not a public issue. Fixes go into the latest release only.
 
 ## What uti reads, stores and sends
 
-uti watches input and the clipboard, so this is what it does with them:
-
-- **Keyboard and mouse**: `uti-daemon` (Linux) reads the devices in `/dev/input`; on Windows the app
-  uses low-level hooks, or none for the keyboard with `hotkey` set. Both look for double Ctrl and the
-  mouse triggers only. Keys are neither stored nor logged.
-- **Clipboard**: copied text is kept in the history, **unencrypted**, in a file only your user can
-  read on Linux (`~/.local/share/uti/clipboard.json`; on Windows in the `data` folder or
-  `%APPDATA%\uti`). Text that password managers mark as secret is skipped; a password copied from
-  an app that does not mark it is recorded. Delete it from the history with **Delete**. A history
-  file that uti cannot read is kept beside it as `clipboard.json.broken` (`.broken-2` and so on),
-  until you delete that.
-- **Network**: uti makes no connections. Links and "Check for Updates" open in your browser.
+See the [privacy policy](PRIVACY.md).
 
 ## What to know on Linux
 
@@ -55,7 +44,8 @@ of uti can already run programs as the user.
 - The `input` group on Linux, as above. The alternative, a daemon as root, would put more at risk.
 - On KDE Plasma any program can answer uti's question where the pointer is. At worst the popup opens
   in another place.
-- The Windows files are not signed; the checksums only show a broken download.
+- The Windows zips are not signed; the checksums only show a broken download. The package in the Microsoft
+  Store is signed by Microsoft.
 
 ## Downloads
 
