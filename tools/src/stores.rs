@@ -216,6 +216,12 @@ mod tests {
     }
 
     #[test]
+    fn the_readme_offers_winget_once_it_has_uti() {
+        let readme = include_str!("../../README.md");
+        assert_eq!(readme.contains("winget install"), !PENDING.contains(&"winget"));
+    }
+
+    #[test]
     fn a_missing_store() {
         let all: Vec<&str> = STORES.iter().map(|(name, _)| *name).collect();
         assert_eq!(found(&Pages::new(), OLD, &[]), all.len());
