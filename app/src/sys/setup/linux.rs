@@ -248,7 +248,7 @@ fn apply(step: Step, user: &str) -> Result<bool, String> {
     match step {
         Step::JoinGroup => {
             println!("Adding {user} to the {GROUP} group (sudo).");
-            println!("  uti-daemon needs it to see double Ctrl and to paste. Every program you");
+            println!("  uti-daemon needs it to see double Ctrl and the mouse. Every program you");
             println!("  run can then read the keyboard and mouse.");
             let status = Command::new("sudo").args(["sh", "-ec", JOIN_GROUP, "sh", user]).status();
             check(&format!("sudo usermod -aG {GROUP} {user}"), status).map(|()| true)
