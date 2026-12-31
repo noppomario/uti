@@ -2,7 +2,7 @@
 #
 # Fills in the version and the checksum of the released zip. Default: opens the
 # pull request in microsoft/winget-pkgs with the token in $env:GITHUB_TOKEN
-# (release.yml). -Check: installs, starts, upgrades and uninstalls the package
+# (release.yml), unless one of uti is still open there. -Check: installs, starts, upgrades and uninstalls the package
 # on this machine instead (ci.yml; needs admin rights).
 param(
     [Parameter(Mandatory)] [string] $Version,
@@ -35,6 +35,14 @@ $manifest = New-Manifest $Version
 Invoke-Checked winget validate $manifest --disable-interactivity
 
 if (-not $Check) {
+    # New packages wait there for weeks, oldest first: another one would only
+    # start from the end of the line.
+    $query = [uri]::EscapeDataString('repo:microsoft/winget-pkgs is:pr is:open in:title "noppomario.uti"')
+    $open = Invoke-RestMethod "https://api.github.com/search/issues?q=$query" -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN" }
+    if ($open.total_count) {
+        Write-Host "::warning::winget was not updated: $($open.items[0].html_url) is still open"
+        return
+    }
     Invoke-Checked winget install --id russellbanks.Komac --version 2.17.2 --exact @agree
     $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" +
         [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + $env:Path

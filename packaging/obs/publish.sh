@@ -113,7 +113,11 @@ if [ -z "$(osc status)" ]; then
 else
     osc commit -m "Release $version"
 fi
-if ! osc results --watch --fail-on-error "$project" uti; then
+# The old result stands until OBS has noticed the change, and --watch would
+# count it with --fail-on-error.
+sleep 60
+osc results --watch "$project" uti
+if ! osc results --fail-on-error "$project" uti; then
     osc results --verbose "$project" uti
     exit 1
 fi
