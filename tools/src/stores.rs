@@ -13,7 +13,7 @@ const BUILDS: &str = "https://copr.fedorainfracloud.org/api_3/build/list?ownerna
 const GRACE: i64 = 7;
 /// Not registered yet, or first released with the next version. Remove a store
 /// from here once it has uti: the check fails until then.
-const PENDING: &[&str] = &["install.sh", "PPA", "Open Build Service", "winget"];
+const PENDING: &[&str] = &["install.sh", "winget"];
 
 /// The body of a page, if there is one.
 type Get<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
