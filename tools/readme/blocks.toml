@@ -66,10 +66,4 @@ on = ["arch"]
 
 [[blocks]]
 block = "Windows 11"
-number = 1
-skip = "winget has no package before the first release there; packaging/winget/publish.ps1 -Check installs it from the manifest"
-
-[[blocks]]
-block = "Windows 11"
-number = 2
 skip = "installs the published release: its manifest is checked by tools/src/release.rs"

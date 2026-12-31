@@ -119,15 +119,6 @@ its channel), run the script above.
 
 ### Windows 11
 
-With winget, which is part of Windows, in a terminal:
-
-```powershell
-winget install noppomario.uti
-winget upgrade noppomario.uti  # later; quit uti first
-```
-
-Then run `uti` in a new terminal, turn on Settings > Launch at Login and press **Ctrl twice**.
-
 **Portable zip**: download `uti-<version>-windows-x64-portable.zip` from the
 [latest release](https://github.com/noppomario/uti/releases/latest), extract it anywhere and run
 `uti\uti.exe`. Nothing is installed: settings and history stay in `uti\data` (delete that folder
@@ -139,6 +130,8 @@ to use `%APPDATA%\uti` instead).
 scoop install https://github.com/noppomario/uti/releases/latest/download/uti.json
 scoop update uti  # later; quit uti first
 ```
+
+Then start `uti` and press **Ctrl twice**. Settings > Launch at Login starts uti with Windows.
 
 ### What `uti --setup` does (Linux)
 
@@ -423,7 +416,7 @@ Your settings and history stay in `~/.config/uti` and `~/.local/share/uti`, and
 `~/.config/autostart/uti.desktop` if uti started at login. Delete them to leave nothing.
 
 On Windows, turn off Settings > Launch at Login, quit uti, then run
-`winget uninstall noppomario.uti` or `scoop uninstall uti`, or delete the `uti` folder.
+`scoop uninstall uti`, or delete the `uti` folder.
 `%APPDATA%\uti` has the settings, if the zip was not the portable one.
 
 ## ⚠️ Known Limitations
