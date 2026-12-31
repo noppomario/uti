@@ -12,7 +12,7 @@
 #   uti\share\uti\icons.gresource  Adwaita's symbolic and 16 px icons (sys/icons)
 #   uti\share\glib-2.0\schemas\   compiled GSettings schemas
 #   uti\share\locale\ja\          GTK and libadwaita translations
-#   uti\licenses\                the licenses of those libraries and icons
+#   uti\LICENSES-libraries.txt    the licenses of those libraries and icons
 #   uti\data\                     settings and history (makes the copy portable;
 #                                 only in the -portable zip)
 param(
@@ -141,15 +141,18 @@ $licenses = [ordered]@{
     "zlib"          = @("zlib*"), "$Gtk\share\doc\zlib\README"
 }
 $covered = @("vcruntime*", "msvcp*", "concrt*", "vccorlib*") # Visual C++: Microsoft lets apps ship them
+$texts = @("uti contains these libraries and icons, each under its own license.")
 foreach ($library in $licenses.Keys) {
     $dlls, $files = $licenses[$library]
     $covered += $dlls
-    $to = New-Item -ItemType Directory -Force "$app\licenses\$library"
     foreach ($file in $files) {
         if (-not (Test-Path $file)) { throw "No license of $library at $file" }
-        Copy-Item $file $to
+        foreach ($text in Get-Item $file) {
+            $texts += "", ("=" * 78), "$library ($($text.Name))", ("=" * 78), "", (Get-Content -Raw $text).Trim()
+        }
     }
 }
+Set-Content -Encoding utf8 "$app\LICENSES-libraries.txt" $texts
 foreach ($dll in Get-ChildItem $app -Filter *.dll) {
     if (-not ($covered | Where-Object { $dll.BaseName -like $_ })) { throw "No license for $($dll.Name) in bundle.ps1" }
 }
@@ -165,7 +168,10 @@ foreach ($dir in Get-ChildItem -Recurse -Depth 3 -Directory $app) {
     $count = (Get-ChildItem -Recurse $dir.FullName -File).Count
     if ($count -gt 50) { Write-Host ("{0,8} files  {1}" -f $count, $dir.FullName.Substring($base.Length)) }
 }
-Write-Host "Files: $((Get-ChildItem -Recurse $app -File).Count)"
+# Many small files unpack slowly where security software looks at each of them.
+$count = (Get-ChildItem -Recurse $app -File).Count
+Write-Host "Files: $count"
+if ($count -gt 60) { throw "$count files in the bundle: put small ones together, as the icons and licenses" }
 $total = (Get-ChildItem -Recurse $app -File | Measure-Object Length -Sum).Sum
 Write-Host ("Folder: {0:N1} MB" -f ($total / 1MB))
 # Two zips of the same folder: "-portable" keeps data\ (settings next to the
