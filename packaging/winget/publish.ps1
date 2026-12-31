@@ -35,9 +35,11 @@ $manifest = New-Manifest $Version
 Invoke-Checked winget validate $manifest --disable-interactivity
 
 # Also for -Check, so that CI notices when it cannot be installed.
-Invoke-Checked winget install --id RussellBanks.Komac --version 2.17.2 --exact @agree
-$env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" +
-    [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + $env:Path
+if (-not (Get-Command komac -ErrorAction SilentlyContinue)) {
+    Invoke-Checked winget install --id RussellBanks.Komac --version 2.17.2 --exact @agree
+    $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" +
+        [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + $env:Path
+}
 
 if (-not $Check) {
     # A new package waits there for weeks, oldest first: another request would only
