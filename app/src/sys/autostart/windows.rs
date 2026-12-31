@@ -65,15 +65,18 @@ fn task<T: Send + 'static>(
 
 /// Turns the startup task on or off.
 fn set_task(enabled: bool) -> io::Result<()> {
-    if !enabled {
-        return task(|task| task.Disable());
-    }
-    // Windows keeps it off where the user has turned it off, without an error.
-    let state = task(|task| task.RequestEnableAsync()?.join())?;
-    if is_on(state) {
+    let state = task(move |task| {
+        if enabled {
+            return task.RequestEnableAsync()?.join();
+        }
+        task.Disable()?;
+        task.State()
+    })?;
+    // Without an error, Windows leaves it as the user or a policy has set it.
+    if is_on(state) == enabled {
         Ok(())
     } else {
-        Err(io::Error::other("turned off in the Settings app or by a policy"))
+        Err(io::Error::other("set in the Settings app or by a policy"))
     }
 }
 
@@ -102,7 +105,7 @@ fn is_turned_off() -> bool {
 /// # Errors
 ///
 /// When the exe path is unknown or the registry cannot be written, or when
-/// Windows keeps the startup task of the package off.
+/// Windows keeps the startup task of the package as it is.
 pub fn set_enabled(enabled: bool) -> io::Result<()> {
     if msix::family().is_some() {
         return set_task(enabled);

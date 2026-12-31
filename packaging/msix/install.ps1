@@ -17,7 +17,10 @@ $certificate = New-SelfSignedCertificate -Type Custom -Subject $manifest.Package
 $file = Export-Certificate -Cert $certificate -FilePath "$signed.cer"
 Import-Certificate $file.FullName -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 $output = & $signtool sign /fd SHA256 /sha1 $certificate.Thumbprint $signed
-if ($LASTEXITCODE -ne 0) { throw "signtool failed: $output" }
+$failed = $LASTEXITCODE -ne 0
+# Nobody can sign with it again.
+Remove-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -DeleteKey
+if ($failed) { throw "signtool failed: $output" }
 
 # PowerShell 7 has these commands only through Windows PowerShell.
 Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue

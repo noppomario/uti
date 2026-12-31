@@ -120,9 +120,9 @@ its channel), run the script above.
 ### Windows 11
 
 **[Microsoft Store](https://apps.microsoft.com/detail/@STORE_ID@)**: installs without a warning and updates
-uti by itself, a few days after each release. To move there from another version, quit uti, copy its
-`.json` files into the folder that Settings > Open Config Folder opens in the new one, and start it again.
-Only one uti runs at a time.
+uti by itself, a few days after each release. To move there from another version, turn off
+Settings > Launch at Login in the old one and quit it. Start the new one, open its folder with Settings >
+Open Config Folder and quit it too. Copy the `.json` files of the old one there and start the new one again.
 
 **Portable zip**: download `uti-<version>-windows-x64-portable.zip` from the
 [latest release](https://github.com/noppomario/uti/releases/latest), extract it anywhere and run
