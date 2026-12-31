@@ -9,7 +9,6 @@ uti now comes from the package service of each system: **one command installs it
 ### New
 
 - **Linux, one command**: the [installer](https://github.com/noppomario/uti#-quick-start) adds the repository for your system (COPR on Fedora, a PPA on Ubuntu 26.04+, the Open Build Service on Omarchy and Arch Linux), installs uti and sets it up. If you installed the `.deb` files, run it once: later versions then come with your system's updates.
-- **Windows, winget**: `winget install noppomario.uti`, once Microsoft has accepted uti, which can take weeks. The portable zip and Scoop work as before.
 - **`uti --setup`** (Linux) does the last step of the installation: the `input` group, the service for double Ctrl and the GNOME extension. Run it again when something of this is missing.
 - **Settings > About** shows the update command of your system.
 - **uti tells what failed**: something that cannot start, open or be saved is named in the window, and the popup or the editor stays open.
