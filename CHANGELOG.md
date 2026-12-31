@@ -2,6 +2,55 @@
 
 Notes for users, newest first. Older versions: [releases](https://github.com/noppomario/uti/releases).
 
+## 0.12.0
+
+uti now comes from the package service of each system: **one command installs it, and it is updated with everything else**. On Windows, commands and links in the Launcher start again, and many bugs are gone on every system.
+
+### New
+
+- **Linux, one command**: the [installer](https://github.com/noppomario/uti#-quick-start) adds the repository for your system (COPR on Fedora, a PPA on Ubuntu 26.04+, the Open Build Service on Omarchy and Arch Linux), installs uti and sets it up. If you installed the `.deb` files, run it once: later versions then come with your system's updates.
+- **Windows, winget**: `winget install noppomario.uti`, once Microsoft has accepted uti, which can take weeks. The portable zip and Scoop work as before.
+- **`uti --setup`** (Linux) does the last step of the installation: the `input` group, the service for double Ctrl and the GNOME extension. Run it again when something of this is missing.
+- **Settings > About** shows the update command of your system.
+- **uti tells what failed**: something that cannot start, open or be saved is named in the window, and the popup or the editor stays open.
+
+### Fixed
+
+Bugs that 0.11.1 has, too.
+
+Windows:
+
+- No command of the Launcher started, and no file or link that opens in an ordinary program.
+- uti did not start on a PC without the Visual C++ runtime. The zips have it now.
+- A click right after a menu or "Add Items" opened could be lost.
+- History, settings or snippets could be lost if a virus scanner or backup had the file open while uti started.
+- A slow app could hold up the keyboard and the mouse.
+
+Linux:
+
+- GNOME: a touch outside hides the popup, it opens on the monitor of the pointer, and choosing a candidate of an input method no longer hides it. A pinned popup stays in front after the lock screen.
+- KDE Plasma, Hyprland and Sway: power actions work with the services of these desktops.
+- Omarchy, Arch Linux and Ubuntu: updates restart the service for double Ctrl.
+
+Everywhere:
+
+- Ctrl with a click, the wheel or another held key in between no longer counts as double Ctrl.
+- Files edited by hand: uti reads them again before it saves, keeps what it does not know, and keeps every file that it cannot read as `.broken`. "Reload Configuration" no longer drops anything when a file has an error.
+- Launcher: apps installed while uti runs show up, Space starts the selected item, deleted recent files are not listed, and search finds different items of the same name.
+- A pinned popup dragged to the edge of the screen no longer takes half of it, and the last row is no longer cut.
+- Names of opened files no longer go to the log.
+- Several fixes for privacy. Please update.
+
+### Known issues
+
+- Sway: uti opens at the center of the screen, because Sway does not tell where the pointer is.
+- Windows: quit uti before you update it. The files are not code-signed, so Windows may warn at the first start.
+- Not tested: COSMIC, typing with input methods such as Japanese, and several or scaled screens on Windows.
+
+**Update**: Fedora `sudo dnf upgrade --refresh`; Ubuntu the installer, once; Scoop `scoop update uti`. On Linux, log out and back in afterwards.
+
+**All changes**: [v0.11.1...v0.12.0](https://github.com/noppomario/uti/compare/v0.11.1...v0.12.0)
+
 ## 0.11.1
 
 uti now runs on **Windows 11**, **KDE Plasma**, **Hyprland (Omarchy)** and **Sway**, and installs on **Ubuntu 26.04+**. On GNOME it is mostly a bug fix release.
