@@ -13,7 +13,7 @@ const BUILDS: &str = "https://copr.fedorainfracloud.org/api_3/build/list?ownerna
 const GRACE: i64 = 7;
 /// Not registered yet, or first released with the next version. Remove a store
 /// from here once it has uti: the check fails until then.
-const PENDING: &[&str] = &["install.sh", "PPA", "Open Build Service", "winget"];
+const PENDING: &[&str] = &["install.sh", "winget"];
 
 /// The body of a page, if there is one.
 type Get<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
@@ -121,8 +121,10 @@ fn problems(get: Get, releases: &[(&str, i64)], pending: &[&str]) -> Vec<String>
         let waiting = pending.contains(name);
         println!("{name}: {shown}{}", if waiting { " (pending)" } else { "" });
         if waiting && version.is_some() {
-            found
-                .push(format!("{name} has uti now: remove it from PENDING in tools/src/stores.rs"));
+            found.push(format!(
+                "{name} has uti {shown} now: remove it from PENDING in tools/src/stores.rs, and run \
+                 release.yml by hand for the latest release if that is newer"
+            ));
         }
         let old = |due: &&str| version.as_ref().is_none_or(|v| number(v) < number(due));
         if let Some(due) = due.filter(|due| !waiting && old(due)) {
@@ -211,6 +213,12 @@ mod tests {
     #[test]
     fn a_new_release_does_not_excuse_an_older_gap() {
         assert_eq!(found(&answers("1.2.1"), RECENT, &[]), 5);
+    }
+
+    #[test]
+    fn the_readme_offers_winget_once_it_has_uti() {
+        let readme = include_str!("../../README.md");
+        assert_eq!(readme.contains("winget install"), !PENDING.contains(&"winget"));
     }
 
     #[test]

@@ -111,7 +111,7 @@ main() {
     [ "$(id -u)" != 0 ] || die "run this as yourself, without sudo; it asks for sudo itself"
     [ "$(uname -m)" = x86_64 ] || die "uti is built for x86_64 only"
     [ -d /run/systemd/system ] ||
-        die "this system does not use systemd, which uti needs to run its double Ctrl and paste service"
+        die "this system does not use systemd, which uti needs for the service that detects double Ctrl"
     command -v sudo > /dev/null || die "sudo not found"
     # shellcheck source=/dev/null
     [ ! -r /etc/os-release ] || . /etc/os-release
