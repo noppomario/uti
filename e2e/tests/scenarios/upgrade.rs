@@ -110,7 +110,7 @@ fn upgrade() {
         || uti.history(),
     );
     uti.show(POINTER);
-    input.key('s');
+    input.ctrl('d');
     uti.expect("a snippet is added to the others", snippets.len() + 1, || {
         uti.items("snippets.json").len()
     });

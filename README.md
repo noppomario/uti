@@ -235,14 +235,16 @@ XDG autostart.
 6. **Type to search**: Filter items or search system applications
 7. **Escape** clears search and returns focus to the list
 8. **Right-click** a row, click its **⋮** button, or press **Menu** / **Shift+F10** for its actions:
-   - Clipboard: Add to Snippets (**S**; the item stays in history), Delete from History (**Delete**)
+   - Clipboard: Add to Snippets (**Ctrl+D**; the item stays in history), Delete from History (**Delete**)
    - Snippets: Edit (**F2**), New Snippet, Move Up / Down, Delete (**Delete**)
    - Launcher: Edit (**F2**), Add Folder / Separator / Command / File / Folder Link / URL,
      All Items, Move Up / Down, Delete (**Delete**). New items go before the row
+   - **Ctrl+Z** or **Undo** puts back what was just deleted, for a few seconds (not a recent file)
    - Edit and the add entries open an editor beside the popup: **Enter** saves (**Ctrl+Enter**
      in a snippet's text), **Escape** cancels
-9. In **Launcher tab**, hover a row with **›** or press **→** to open its folder or recent files
-10. Click **📌** (pin button) to keep window always-on-top and disable auto-hide; double Ctrl does
+9. Press **Ctrl+,** to open the settings; **Ctrl+W** closes them, or hides the popup
+10. In **Launcher tab**, hover a row with **›** or press **→** to open its folder or recent files
+11. Click **📌** (pin button) to keep window always-on-top and disable auto-hide; double Ctrl does
     not hide it either
     - While pinned, drag rows to reorder snippets and organize the Launcher: drop on the
       middle of a folder to move into it, or rest on it to open it. Rows inside generated

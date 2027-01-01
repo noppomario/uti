@@ -91,6 +91,18 @@ pub fn remove(nodes: &mut Vec<LauncherNode>, id: &str) -> Option<LauncherNode> {
     Some(siblings_mut(nodes, place.parent.as_deref())?.remove(place.index))
 }
 
+/// Puts a removed `node` back at `place`, or at the end of the root if its
+/// folder is gone; `false` if it is there again.
+pub fn restore(nodes: &mut Vec<LauncherNode>, place: &Place, node: LauncherNode) -> bool {
+    if find(nodes, &node.id).is_some() {
+        return false;
+    }
+    if !insert(nodes, place, node.clone()) {
+        nodes.push(node);
+    }
+    true
+}
+
 /// Replaces the kind of the node with `id`; a folder keeps its children.
 pub fn update(nodes: &mut Vec<LauncherNode>, id: &str, mut kind: NodeKind) -> bool {
     let Some(place) = place_of(nodes, id) else {
@@ -397,5 +409,24 @@ mod tests {
         assert_eq!(resolve(&nodes, &Anchor::Before("b".into())), place(None, 2));
         assert_eq!(resolve(&nodes, &Anchor::End(Some("g".into()))), place(None, 2));
         assert_eq!(resolve(&nodes, &Anchor::End(Some("a".into()))), place(None, 2));
+    }
+
+    #[test]
+    fn a_removed_node_goes_back_to_its_place() {
+        let mut t = tree();
+        let before = ids(&t);
+        for id in ["c", "g", "d"] {
+            let at = place_of(&t, id).unwrap();
+            let node = remove(&mut t, id).unwrap();
+            assert!(restore(&mut t, &at, node.clone()));
+            assert_eq!(ids(&t), before, "{id}");
+            assert!(!restore(&mut t, &at, node), "{id} is there");
+        }
+        // Its folder is gone: the end of the root.
+        let at = place_of(&t, "c").unwrap();
+        let node = remove(&mut t, "c").unwrap();
+        remove(&mut t, "g");
+        assert!(restore(&mut t, &at, node));
+        assert_eq!(t.last().unwrap().id, "c");
     }
 }

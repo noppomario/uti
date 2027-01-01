@@ -42,6 +42,20 @@ fn settings() {
     }
     uti.screenshot("settings-general");
 
+    uti.feature("keys");
+    input.ctrl('w');
+    uti.check("Ctrl+W closes Settings", || uti.state().settings.is_none());
+    uti.show(POINTER);
+    input.ctrl(',');
+    uti.check("Ctrl+, in the popup opens it", || {
+        uti.state().settings.is_some_and(|s| s.active)
+    });
+    uti.close_settings();
+    uti.show(POINTER);
+    input.ctrl('w');
+    uti.check("Ctrl+W hides the popup", || !uti.visible());
+    uti.open_settings();
+
     uti.feature("autostart");
     uti.expect("off at first", Some(json!(false)), || value("Launch at Login"));
     uti.expect("nothing starts uti", None::<String>, || uti.autostart());

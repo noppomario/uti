@@ -75,7 +75,7 @@
       "newTitle": "新しいスニペット",
       "label": "ラベル（省略可）"
     },
-    "hint": "スニペットはポップアップで右クリック（または F2）して編集できます"
+    "hint": "ポップアップのスニペットのメニューか F2 で編集できます"
   },
   "launcher": {
     "palette": {
@@ -87,7 +87,7 @@
       "description": "ランチャー設定ファイルをエディタで開く"
     },
     "editor": {
-      "hint": "ランチャーの項目を右クリック（または F2）で編集できます",
+      "hint": "ランチャーの項目のメニューか F2 で編集できます",
       "invalid": "launcher.json にエラーがあるため、項目を編集できません",
       "editFolder": "フォルダを編集",
       "editCommand": "コマンドを編集",
@@ -180,7 +180,7 @@
       "launcher": "アプリを検索"
     },
     "hints": {
-      "clipboard": "<b>↵</b> コピー   <b>1–9</b> 選択   <b>S</b> スニペットに追加",
+      "clipboard": "<b>↵</b> コピー   <b>1–9</b> 選択   <b>Ctrl+D</b> スニペットへ",
       "snippets": "<b>↵</b> コピー   <b>1–9</b> 選択   <b>F2</b> 編集   <b>Del</b> 削除",
       "launcher": "<b>↵</b> 起動   <b>→</b> 開く   <b>F2</b> 編集   <b>Del</b> 削除",
       "cascade": "<b>↵</b> 起動   <b>→</b> 開く   <b>←</b> 戻る   <b>F2</b> 編集",
@@ -190,7 +190,7 @@
       "clipboard": "クリップボードの履歴はありません",
       "clipboardBody": "コピーしたテキストがここに表示されます",
       "snippets": "スニペットはありません",
-      "snippetsBody": "クリップボードの項目を右クリックするか S キーで追加します",
+      "snippetsBody": "クリップボードの項目のメニューか Ctrl+D で追加できます",
       "launcher": "アプリはありません",
       "noMatch": "見つかりません"
     },
@@ -263,9 +263,14 @@
       "restart": "再起動",
       "powerOff": "電源オフ"
     },
+    "undo": {
+      "one": "削除しました",
+      "more": "{count} 件を削除しました",
+      "button": "元に戻す"
+    },
     "tray": {
       "show": "utiを表示",
-      "settings": "設定…",
+      "settings": "設定",
       "quit": "終了"
     },
     "failed": {
