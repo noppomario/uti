@@ -8,7 +8,7 @@
 use crate::results::{entries, name};
 use crate::spec::Spec;
 use crate::{output, pipe, try_output};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::{fs, thread};
@@ -75,16 +75,19 @@ fn sources(
     found
 }
 
-/// Downloads the pictures of the last commits of main (HEAD^1 and before), as
+/// Downloads the pictures of the last commits of main that this one has, as
 /// `folder/<environment>/look/*`; needs the history and `gh`.
 pub fn fetch(folder: &Path, environments: &[&str]) -> bool {
-    let spec = Spec::real();
+    let base = output("git", &["merge-base", "origin/main", "HEAD"]);
+    let base = base.trim();
+    // Of main: an environment that takes no pictures any more loses them.
+    let spec = Spec::new(&output("git", &["show", &format!("{base}:tools/e2e/spec.toml")]));
     let environments: Vec<&str> = environments
         .iter()
         .copied()
         .filter(|e| spec.scenarios(e).contains(&"look"))
         .collect();
-    let log = output("git", &["log", "--first-parent", COMMITS, "--format=%H %P", "HEAD^1"]);
+    let log = output("git", &["log", "--first-parent", COMMITS, "--format=%H %P", base]);
     let ask = |query: String, jq: &str| -> Vec<String> {
         let query = format!("repos/{{owner}}/{{repo}}/actions/{query}");
         output("gh", &["api", &query, "--jq", jq]).lines().map(String::from).collect()
@@ -93,7 +96,10 @@ pub fn fetch(folder: &Path, environments: &[&str]) -> bool {
         &environments,
         &heads(&log),
         |commit| {
-            let query = format!("workflows/ci.yml/runs?head_sha={commit}&status=success");
+            // Only these wait for an approval. What they tried is what main got:
+            // a branch has to be up to date to be merged.
+            let only = "event=pull_request&status=success";
+            let query = format!("workflows/ci.yml/runs?head_sha={commit}&{only}");
             ask(query, ".workflow_runs[].id")
         },
         |run| {
@@ -165,9 +171,10 @@ struct Differences {
 impl Differences {
     fn new(new: &Pictures, old: &Pictures) -> Self {
         let mut found = Self::default();
-        for (environment, now) in new {
-            // All of them are new where main has none: nobody has approved them.
-            let none = BTreeMap::new();
+        // Where one side has none at all, each of the other is new or gone.
+        let none = BTreeMap::new();
+        for environment in new.keys().chain(old.keys()).collect::<BTreeSet<_>>() {
+            let now = new.get(environment).unwrap_or(&none);
             let before = old.get(environment).unwrap_or(&none);
             let add = |to: &mut BTreeMap<String, Vec<String>>, name: &String| {
                 to.entry(name.clone()).or_default().push(environment.clone());
@@ -430,14 +437,14 @@ mod tests {
                 &[("sway/look/menu.look.png", "b"), same, ("sway/look/new.look.png", "n")],
             ),
             id("gone", &[same]),
+            id("all gone", &[]),
             id(
                 "unknown",
                 &[("sway/look/menu.look.png", "a"), same, ("kwin/look/menu.look.png", "a")],
             ),
         ];
-        let different: std::collections::BTreeSet<_> =
-            others.iter().flatten().chain([&changed]).collect();
-        assert_eq!(different.len(), 6, "{others:?}");
+        let different: BTreeSet<_> = others.iter().flatten().chain([&changed]).collect();
+        assert_eq!(different.len(), 7, "{others:?}");
 
         assert!(approved(
             &format!("Fine.\r\n\r\nLook approved: {changed}\r\nhttps://x"),

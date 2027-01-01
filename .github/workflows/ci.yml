@@ -225,7 +225,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DESKTOPS: ${{ needs.changes.outputs.desktops }}
           JOBS: ${{ needs.changes.outputs.jobs }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
         run: |
+          # A run by hand counts for the pull request of its branch, too.
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch && $GITHUB_REF_NAME != main ]]; then
+            query="repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME"
+            PULL_REQUEST=$(gh api "$query" --jq '.[0].number // empty')
+          fi
+          echo "PULL_REQUEST=$PULL_REQUEST" >> "$GITHUB_ENV"
           # Every environment with a job has to have results.
           expected=$(jq -r 'map(.name) | unique | join(" ")' <<< "$DESKTOPS")
           [[ $JOBS != *'"ubuntu-desktop"'* ]] || expected="$expected ubuntu"
@@ -233,13 +240,12 @@ jobs:
           echo "EXPECTED=$expected" >> "$GITHUB_ENV"
           gh run download ${{ github.run_id }} -p 'results-*' &
           # shellcheck disable=SC2086
-          [[ $GITHUB_EVENT_NAME != pull_request ]] || uti-tools look fetch main $expected
+          [[ -z $PULL_REQUEST ]] || uti-tools look fetch main $expected
           wait
       - name: Compare with tools/e2e/spec.toml
         id: compare
         env:
           GH_TOKEN: ${{ github.token }}
-          PULL_REQUEST: ${{ github.event.pull_request.number }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           # results-<desktop>[-<shard>] into <desktop>
