@@ -9,7 +9,6 @@
 mod clipboard;
 pub mod drag;
 mod drop;
-mod glass;
 mod hook;
 mod tray;
 mod window;
@@ -238,17 +237,6 @@ impl Win32 {
 }
 
 impl Desktop for Win32 {
-    fn blurs(&self) -> bool {
-        glass::supported()
-    }
-
-    fn set_glass(&self, window: &gtk::Window, on: bool) {
-        glass::set(on);
-        if let Some(hwnd) = window::hwnd(window) {
-            glass::apply(hwnd, adw::StyleManager::default().is_dark());
-        }
-    }
-
     fn position_at_pointer(&self, ready: Box<dyn FnOnce()>) {
         self.pointer.set(window::pointer());
         self.previous.set(window::focused_app());
@@ -261,7 +249,6 @@ impl Desktop for Win32 {
         gtk::prelude::WidgetExt::realize(window);
         let hwnd = window::hwnd(window);
         if let Some(hwnd) = hwnd {
-            glass::apply(hwnd, adw::StyleManager::default().is_dark());
             window::hide_from_taskbar(hwnd);
             window::forward_ime(hwnd, window);
         }
@@ -511,7 +498,6 @@ pub fn keep_popover_above(popover: &gtk::Popover) {
         let owner = p.root().and_then(|r| r.downcast::<gtk::Window>().ok());
         if let (Some(popup), Some(owner)) = (window::hwnd(p), owner.as_ref().and_then(window::hwnd))
         {
-            glass::apply(popup, adw::StyleManager::default().is_dark());
             window::set_owner(popup, owner);
             window::keep_focus_on_click(popup);
         }

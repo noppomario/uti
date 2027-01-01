@@ -114,14 +114,11 @@ pub trait Desktop {
     fn init_window(&self, _window: &gtk::Window) {}
 
     /// Whether what is behind a see-through window is blurred. Asked before
-    /// each show: it may be a setting of the desktop.
+    /// each show: it may be a setting of the desktop. Not on Windows: GTK does
+    /// not ask it for the blur.
     fn blurs(&self) -> bool {
         false
     }
-
-    /// The popup `window` became see-through or opaque, or light or dark.
-    /// GTK asks for the blur itself, except on Windows.
-    fn set_glass(&self, _window: &gtk::Window, _on: bool) {}
 
     /// Prepares showing the hidden window at the pointer; calls `ready` once
     /// [`Desktop::present`] may run.

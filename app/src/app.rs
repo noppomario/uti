@@ -56,11 +56,7 @@ const DIALOG_SETTLE: std::time::Duration = std::time::Duration::from_millis(1500
 /// Writes the config at most this often while the window is resized.
 const RESIZE_SAVE_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
 /// Frosted glass, on top of style.css.
-#[cfg(not(windows))]
 const GLASS: &str = include_str!("../data/glass.css");
-#[cfg(windows)]
-const GLASS: &str =
-    concat!(include_str!("../data/glass.css"), include_str!("../data/glass-windows.css"));
 const RELEASES_URL: &str = "https://github.com/noppomario/uti/releases";
 
 /// Messages handled by the main window.
@@ -76,8 +72,8 @@ pub enum Msg {
     Resized,
     /// The extension has the position request; show the window now.
     Present,
-    /// High contrast, or dark, was turned on or off.
-    StyleChanged,
+    /// High contrast was turned on or off.
+    ContrastChanged,
     FocusChanged(bool),
     /// GNOME Shell (desktop background, panel) was clicked.
     ShellPressed,
@@ -567,10 +563,8 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
     let app_monitor = gio::AppInfoMonitor::get();
     app_monitor.connect_changed(move |_| send(&t, Msg::AppsChanged));
     let t = tx.clone();
-    let style = adw::StyleManager::default();
-    style.connect_high_contrast_notify(move |_| send(&t, Msg::StyleChanged));
-    let t = tx.clone();
-    style.connect_dark_notify(move |_| send(&t, Msg::StyleChanged));
+    adw::StyleManager::default()
+        .connect_high_contrast_notify(move |_| send(&t, Msg::ContrastChanged));
     model.apply_color_scheme();
     model.apply_scrollbar();
     for tab in Tab::ALL {
@@ -702,7 +696,7 @@ impl App {
             },
             // Hidden again before the desktop knew where to show it.
             Msg::Present if !self.window.is_visible() => None,
-            Msg::StyleChanged => {
+            Msg::ContrastChanged => {
                 self.sync_glass();
                 None
             },
@@ -2966,7 +2960,6 @@ impl App {
             },
             unchanged => self.glass = unchanged,
         }
-        self.desktop.set_glass(self.ui.root.upcast_ref(), on);
         if let Some(ui) = &self.settings {
             ui.set_glass(blurs, self.config.theme.glass);
         }

@@ -356,6 +356,9 @@ impl Desktop for Wayland {
     fn init_window(&self, window: &gtk::Window) {
         window.init_layer_shell();
         window.add_css_class("uti-layer");
+        if self.compositor == Compositor::Hyprland {
+            window.add_css_class("uti-opaque-levels");
+        }
         window.set_namespace(Some("uti"));
         window.set_layer(Layer::Overlay);
         // Other surfaces' exclusive zones (panels) would shift the margins.

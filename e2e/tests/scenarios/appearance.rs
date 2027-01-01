@@ -10,6 +10,8 @@ const POINTER: [f64; 2] = [500.0, 120.0];
 const TABS: [&str; 3] = ["clipboard", "snippets", "launcher"];
 const BLACK: Color = [0, 0, 0, 255];
 const WHITE: Color = [255, 255, 255, 255];
+/// What a blur leaves of the black and white stripes.
+const GRAY: Color = [128, 128, 128, 255];
 /// How far a color may be off: each layer is rounded.
 const ROUNDING: u8 = 3;
 
@@ -24,29 +26,13 @@ fn background(dark: bool) -> Color {
 
 /// The background of the popup, as opaque as it should be.
 fn popup(dark: bool, glass: bool) -> Color {
-    let opacity = match (glass, dark, cfg!(windows)) {
-        (false, ..) => 1.0,
-        (true, false, false) => 0.60,
-        (true, true, false) => 0.72,
-        // Acrylic has a tint, too.
-        (true, false, true) => 0.35,
-        (true, true, true) => 0.45,
+    let opacity = match (glass, dark) {
+        (false, _) => 1.0,
+        (true, false) => 0.60,
+        (true, true) => 0.72,
     };
     let [r, g, b, _] = background(dark);
     [r, g, b, (opacity * 255.0_f64).round() as u8]
-}
-
-/// What the glass shows of a gray `level` behind it, before uti's color: as it
-/// is, or through the tint of acrylic. Without transparency Windows would show
-/// 249 in light and 44 in dark, whatever is behind.
-fn behind(level: u8, dark: bool) -> Color {
-    let level = if cfg!(windows) {
-        let tint = if dark { 40.0 } else { 170.0 };
-        (tint + f64::from(level) * 0.31) as u8
-    } else {
-        level
-    };
-    [level, level, level, 255]
 }
 
 /// The list row that is selected on the shown tab.
@@ -146,9 +132,21 @@ fn appearance() {
     for (size, gap) in [("Minimal", 4.0), ("Wide", 8.0), ("Normal", 8.0)] {
         uti.check(&format!("{size} chosen"), || uti.set("Window Size", size));
         uti.check("shown", || uti.show(POINTER));
-        // Windows trims it to whole rows for the next time only.
-        uti.hide();
-        uti.check("shown again", || uti.show(POINTER));
+        uti.settle();
+        if size == "Minimal" {
+            // No key hints below the list: it ends with a whole row.
+            uti.check("whole rows and the gap below", || {
+                let state = uti.state();
+                let rows = state.clipboard.rows;
+                let whole = (state.size[1] - gap - rows[0][1]) % (rows[1][1] - rows[0][1]) == 0.0;
+                if !whole {
+                    // Windows trims a window for the next time it is shown.
+                    uti.hide();
+                    uti.show(POINTER);
+                }
+                whole
+            });
+        }
         uti.settle();
         let name = format!("shape-{size}");
         uti.snapshot(&name);
@@ -162,12 +160,6 @@ fn appearance() {
         if let Some([x, y, w, _]) = state.search {
             let gaps = [x, width - x - w, y - state.tabs[1] - state.tabs[3]];
             uti.expect("the gaps of the search entry", [gap; 3], || gaps);
-        }
-        if size == "Minimal" {
-            // No key hints below the list: it ends with a whole row.
-            let pitch = state.clipboard.rows[1][1] - row[1];
-            let list = height - gap - row[1];
-            uti.expect("whole rows and the gap below", 0.0, || list % pitch);
         }
         let picture = uti.snapshot_picture(&name);
         let corners =
@@ -223,7 +215,7 @@ fn appearance() {
                     });
                 }
                 // The worst that can be behind it.
-                let behind = behind(if dark { 255 } else { 0 }, dark);
+                let behind = if dark { WHITE } else { BLACK };
                 let contrast = text_contrast(&picture, row, over(drawn, behind), behind);
                 uti.expect(&format!("{tab}: text, contrast {contrast:.1}"), true, || {
                     contrast >= 4.5
@@ -248,8 +240,7 @@ fn appearance() {
                 let name = format!("screen-{id}-{}", if glass { "glass" } else { "opaque" });
                 uti.check(&name, || uti.show(POINTER));
                 uti.settle();
-                // Gray is what is left of the stripes.
-                let wanted = over(popup(dark, glass), behind(128, dark));
+                let wanted = over(popup(dark, glass), GRAY);
                 let tolerance = if glass { 15 } else { ROUNDING };
                 let height = uti.state().size[1];
                 let mut sides = Vec::new();
@@ -267,6 +258,33 @@ fn appearance() {
                 let lightest = sides.iter().max().expect("a side");
                 let what = format!("{darkest:?} to {lightest:?} at the side, {wanted:?} wanted");
                 uti.expect(&what, true, || right);
+                // A folder opens in a window of its own, which has to be blurred, too.
+                let opaque = !glass || uti.desktop == Desktop::Hyprland;
+                let [r, g, b, _] = background(dark);
+                let opacity = if opaque {
+                    255
+                } else if dark {
+                    194
+                } else {
+                    168
+                };
+                let wanted = over([r, g, b, opacity], GRAY);
+                uti.check("a folder", || to_tab("launcher"));
+                uti.input.key('2');
+                uti.expect("opens", 2, || uti.state().levels.len());
+                uti.settle();
+                let mut side = BLACK;
+                let right = wait_for(|| {
+                    let rows = &uti.state().levels[1].rows;
+                    let (first, last) = (rows[0], rows[rows.len() - 1]);
+                    uti.screenshot(&format!("{name}-folder"));
+                    let picture = uti.screen_picture(&format!("{name}-folder"));
+                    (first[1] as u32..(last[1] + last[3]) as u32).step_by(3).all(|y| {
+                        side = picture.at(uti.place([first[0] - 4.0, f64::from(y), 0.0, 0.0], 0.0));
+                        near(side, wanted, tolerance)
+                    })
+                });
+                uti.expect(&format!("drawn as {side:?}, {wanted:?} wanted"), true, || right);
                 uti.hide();
             }
         }

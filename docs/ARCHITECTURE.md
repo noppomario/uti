@@ -193,7 +193,6 @@ hidden window and its message loop:
 | Clipboard watch | `AddClipboardFormatListener`; skips content marked private (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` = 0) |
 | Placement, above, focus | the GTK window's HWND (`gdk_win32_surface_get_handle`): `SetWindowPos`, `WS_EX_TOOLWINDOW`, `SetForegroundWindow`; focus goes back to the previous window on hide |
 | Desktop hit test | `WindowFromPoint`: Explorer's `Progman` / `WorkerW` |
-| Frosted glass | acrylic of the Desktop Window Manager (`DWMWA_SYSTEMBACKDROP_TYPE`, `glass.rs`) behind the popup and its popovers, unless "Transparency effects" are off. It fills the whole HWND: `data/glass-windows.css` leaves the shadow and the corners to Windows |
 | Panel menu | tray icon (`Shell_NotifyIconW`): left click toggles, menu has Show, Settings, Quit |
 | Single instance | a second start finds the hidden window and posts "show" (`NON_UNIQUE` GApplication: no session bus) |
 | Autostart | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value `uti` |

@@ -20,6 +20,11 @@ popover.uti-cascade > contents {
     background-color: alpha(var(--window-bg-color), 0.76);
   }
 }
+/* Hyprland leaves out popovers by default (`decoration:blur:popups`). */
+window.uti-popup.uti-opaque-levels popover.uti-cascade > contents {
+  background-color: var(--window-bg-color);
+  backdrop-filter: none;
+}
 window.uti-popup toolbarview > .top-bar,
 window.uti-popup toolbarview > .bottom-bar,
 window.uti-popup headerbar,

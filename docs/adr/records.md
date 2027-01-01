@@ -3304,7 +3304,10 @@ on Windows had black text for three releases.
 
 1. The old look as a setting: twice the styles to keep right, for a small difference.
 2. Glass without blur: unreadable over other text.
-3. An opacity setting: each value needs its own check that text stays readable.
+3. Acrylic on Windows, asked of the Desktop Window Manager by uti itself. Tried: it fills the native window,
+   which is 12 pixels larger on each side than what GTK draws, and the machines of CI only show its plain
+   gray, so that nobody would see whether it is right. uti waits for a GTK that does it.
+4. An opacity setting: each value needs its own check that text stays readable.
 
 ### Consequences
 

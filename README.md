@@ -299,7 +299,7 @@ Configuration file: `~/.config/uti/config.json`
 | Option | Type | Default | Description |
 | ------ | ---- | ------- | ----------- |
 | `theme.colorScheme` | string | `system` | `system` (follow its light/dark style), `light`, `dark` |
-| `theme.glass` | boolean | `true` | Frosted glass: the blurred background shows through the window. GNOME 51, KDE Plasma 6.7, Hyprland 0.56 (with GTK 4.24) and Windows 11 22H2 or later; elsewhere, and with high contrast, the window is opaque |
+| `theme.glass` | boolean | `true` | Frosted glass: the blurred background shows through the window. GNOME 51, KDE Plasma 6.7 and Hyprland 0.56 or later, with GTK 4.24; elsewhere, and with high contrast, the window is opaque |
 | `theme.size` | string | `normal` | `minimal` (dense; key hints hidden, search bar shown while searching), `normal`, `wide` |
 | `theme.windowSizes` | object | none | Window `[width, height]` by `theme.size`, saved when the pinned window is resized |
 | `theme.scrollbar` | string | `overlay` | List scrollbar: `overlay` (shown while scrolling), `always`, `hidden` (still scrolls) |
