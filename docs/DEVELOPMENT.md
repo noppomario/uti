@@ -145,7 +145,7 @@ GPU).
 
 - Daemon needs to read `/dev/input/event*` (keyboard devices)
 - These devices are owned by `root:input` with `660` permissions
-- Adding user to `input` group grants read access
+- Adding user to `input` group grants read access, and `/dev/uinput` for pasting
 - This is the standard Linux approach (similar to `docker`, `audio` groups)
 - `uti --setup` does this for users (`app/src/sys/setup/linux.rs`, ADR-054)
 - **Reversible**: Remove with `sudo gpasswd -d $USER input`
