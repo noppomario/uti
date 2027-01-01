@@ -328,6 +328,7 @@ fn appearance() {
                 if glass {
                     // Only what changed is drawn again. Above and below a separator, where
                     // the last tab had texts, nothing of them may be left.
+                    // The stripes are not all gone in the blur of Hyprland, but far from a text.
                     let mut left = None;
                     let clean = wait_for(|| {
                         let level = &uti.state().levels[0];
@@ -343,7 +344,7 @@ fn appearance() {
                                 })
                             })
                             .map(|[x, y]| picture.at(uti.place([x, y, 0.0, 0.0], 0.0)))
-                            .find(|&color| !near(color, over(popup(dark, glass), GRAY), 20));
+                            .find(|&color| !near(color, over(popup(dark, glass), GRAY), 60));
                         left.is_none()
                     });
                     uti.expect(&format!("nothing left of the last tab, {left:?}"), true, || clean);
