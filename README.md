@@ -175,8 +175,7 @@ If security software blocks double Ctrl, [use another shortcut](docs/desktops.md
 | **Ctrl+?** | Lists all keys |
 | **Ctrl+,** | Opens the settings |
 
-More: [all operations](docs/usage.md), [settings files](docs/configuration.md),
-[your own launcher menu](docs/launcher-config.md).
+All operations: [Usage](docs/usage.md). Settings files and more: [Documentation](#-documentation).
 
 ### Updating
 
@@ -290,10 +289,27 @@ On Windows, turn off Settings > Launch at Login, quit uti, then run
 `scoop uninstall uti`, or delete the `uti` folder.
 `%APPDATA%\uti` has the settings, if the zip was not the portable one.
 
-## 👨‍💻 Development
+## 📚 Documentation
 
-[Development](docs/DEVELOPMENT.md) (setup, CI, releases), [Architecture](docs/ARCHITECTURE.md),
-[what uti wants to be](docs/PRODUCT.md)
+Using uti:
+
+| Page | What is in it |
+| ---- | ------------- |
+| [Usage](docs/usage.md) | Every operation: keys, menus, editing, dragging, pinning |
+| [Desktops](docs/desktops.md) | What differs on GNOME, KDE Plasma, Hyprland, Sway and Windows; key bindings |
+| [Configuration](docs/configuration.md) | The settings files, and what an installation changes on your system |
+| [Launcher](docs/launcher-config.md) | Your own launcher menu, written by hand |
+| [Security](SECURITY.md) | What uti reads and stores, and how to report a problem |
+| [Changelog](CHANGELOG.md) | What is new in each version |
+
+Working on uti:
+
+| Page | What is in it |
+| ---- | ------------- |
+| [Product](docs/PRODUCT.md) | What uti wants to be, and what stays out |
+| [Architecture](docs/ARCHITECTURE.md) | The parts of uti and how they talk to each other |
+| [Development](docs/DEVELOPMENT.md) | Setup, checks, releases and packaging |
+| [Decisions](docs/adr/README.md) | Why things are the way they are |
 
 ## 📄 License
 

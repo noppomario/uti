@@ -1,7 +1,7 @@
 # Configuration
 
 Most of this is in Settings (**Ctrl+,**) too. On Windows the files are in `uti\data` (portable zip) or
-`%APPDATA%\uti`.
+`%APPDATA%\uti`. All pages: [README](../README.md#-documentation).
 
 ## Settings
 

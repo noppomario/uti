@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the architecture of uti across different platforms and configurations.
+This document describes the architecture of uti across different platforms and configurations. All pages: [README](../README.md#-documentation).
 
 ## Overview
 

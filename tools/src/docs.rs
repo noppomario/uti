@@ -84,6 +84,16 @@ fn paths_exist() {
 }
 
 #[test]
+fn every_page_is_linked() {
+    let readme = read("README.md");
+    let page = regex(r"^docs/[^/]+\.md$");
+    for page in files().iter().filter(|file| page.is_match(file)) {
+        assert!(readme.contains(&format!("]({page})")), "README.md has no link to {page}");
+        assert!(read(page).contains("](../README.md"), "{page} has no link back");
+    }
+}
+
+#[test]
 fn claude_knows_the_folders() {
     let known = read("CLAUDE.md");
     for file in files().iter().filter(|file| !file.starts_with('.')) {

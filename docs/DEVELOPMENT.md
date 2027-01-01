@@ -1,6 +1,6 @@
 # Development Environment Setup
 
-Complete setup guide for developing **uti** on Fedora 44.
+Complete setup guide for developing **uti** on Fedora 44. All pages: [README](../README.md#-documentation).
 
 ---
 
