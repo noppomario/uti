@@ -3497,7 +3497,8 @@ Settings had the sign for a missing picture, and the other icons were Breeze's.
 
 ### Decision
 
-- The 40 icons that the code names are copied unchanged from adwaita-icon-theme, as `uti-NAME-symbolic`. GTK
+- The 40 icons that the code names are copied unchanged from adwaita-icon-theme, as `uti-NAME-symbolic`, with
+  the mirrored ones for languages written from right to left. GTK
   asks the theme of the desktop first, so a name that it may have would show its picture.
 - They are files in `hicolor` on Linux, as uti's app icon, and in the resource file of the zip on Windows.
 - Icons of apps, files and folders, those a user names in `launcher.json`, and those inside the widgets of GTK

@@ -91,8 +91,8 @@ just run          # ./app/run-dev.sh [--reset]
 ### Icons
 
 An icon that the code names is a copy of GNOME's in `app/packaging/icons/hicolor/scalable/actions/`, called
-`uti-NAME-symbolic.svg`. To use another one, copy it from adwaita-icon-theme (`symbolic/`, unchanged); a test
-fails if a file is missing or no longer used. Why: [ADR-065](adr/records.md#adr-065).
+`uti-NAME-symbolic.svg`. To use another one, copy it from adwaita-icon-theme (`symbolic/`, unchanged), also
+its mirrored `NAME-symbolic-rtl.svg` if there is one; a check fails if a file is missing or no longer used. Why: [ADR-065](adr/records.md#adr-065).
 
 ### Debug Aids
 

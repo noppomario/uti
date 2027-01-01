@@ -4434,6 +4434,12 @@ fn missing_icons(widget: &gtk::Widget) {
         if own && !names.iter().any(|name| theme.has_icon(name)) {
             eprintln!("Missing icon: {names:?}");
         }
+        for name in names.iter().filter(|name| name.starts_with("uti-")) {
+            let mirrored = format!("{name}-rtl");
+            if theme.has_icon(&mirrored["uti-".len()..]) && !theme.has_icon(&mirrored) {
+                eprintln!("Missing icon: {mirrored}");
+            }
+        }
     }
     let mut child = widget.first_child();
     while let Some(widget) = child {

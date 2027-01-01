@@ -108,7 +108,7 @@ udevadm trigger --subsystem-match=misc --sysname-match=uinput 2>/dev/null || :
 %{_datadir}/applications/io.github.noppomario.uti.desktop
 %{_metainfodir}/io.github.noppomario.uti.metainfo.xml
 %{_datadir}/icons/hicolor/*/apps/io.github.noppomario.uti.png
-%{_datadir}/icons/hicolor/scalable/actions/uti-*-symbolic.svg
+%{_datadir}/icons/hicolor/scalable/actions/uti-*.svg
 
 %files -n uti-daemon
 %license LICENSE

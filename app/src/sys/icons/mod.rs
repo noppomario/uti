@@ -42,12 +42,16 @@ mod tests {
         names.remove("-symbolic");
         // libadwaita has these in itself.
         names.retain(|name| !name.starts_with("adw-"));
-        let files: BTreeSet<String> =
+        let all: BTreeSet<String> =
             fs::read_dir(root.join("packaging/icons/hicolor/scalable/actions"))
                 .unwrap()
                 .map(|file| file.unwrap().path().file_stem().unwrap().to_str().unwrap().into())
                 .collect();
+        // GTK takes `NAME-rtl` by itself where text runs from right to left.
+        let (mirrored, files): (BTreeSet<_>, BTreeSet<_>) =
+            all.into_iter().partition(|name| name.ends_with("-rtl"));
         assert_eq!(names, files);
+        assert!(mirrored.iter().all(|name| files.contains(name.trim_end_matches("-rtl"))));
         assert!(files.iter().all(|name| name.starts_with("uti-")), "{files:?}");
     }
 }
