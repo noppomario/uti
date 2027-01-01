@@ -64,6 +64,38 @@ pub fn open_level(popover: &gtk::Popover) {
     gtk::prelude::PopoverExt::popup(popover);
 }
 
+/// Shows `dialog` in front of `window`.
+pub fn present_dialog(dialog: &adw::AlertDialog, window: &gtk::Window) {
+    use adw::prelude::*;
+    // libadwaita gives the dialog of a window of fixed size one of its own,
+    // which would be behind the popup where that is above all windows.
+    let inside = above_all(window) && !window.is_resizable();
+    if inside {
+        window.set_resizable(true);
+    }
+    dialog.present(Some(window));
+    if inside {
+        window.set_resizable(false);
+    }
+}
+
+/// Whether `window` is a layer surface, above all windows.
+fn above_all(window: &gtk::Window) -> bool {
+    #[cfg(target_os = "linux")]
+    return gtk4_layer_shell::LayerShell::is_layer_window(window);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        false
+    }
+}
+
+/// Whether `dialog`, shown with [`present_dialog`], can be seen.
+pub fn is_in_front(dialog: &adw::AlertDialog, window: &gtk::Window) -> bool {
+    use adw::prelude::*;
+    dialog.is_mapped() && (!above_all(window) || dialog.is_ancestor(window))
+}
+
 /// Sets the default size of `window` and, where that does not resize a shown
 /// one (Windows, while it is resizable), its size.
 pub fn set_size(window: &gtk::Window, width: i32, height: i32) {

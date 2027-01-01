@@ -264,8 +264,10 @@
       "powerOff": "電源オフ"
     },
     "undo": {
-      "one": "削除しました",
-      "more": "{count} 件を削除しました",
+      "added": "スニペットに追加しました",
+      "addedMore": "スニペットに {count} 件追加しました",
+      "deleted": "削除しました",
+      "deletedMore": "{count} 件を削除しました",
       "button": "元に戻す"
     },
     "tray": {

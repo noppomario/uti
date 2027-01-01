@@ -590,6 +590,7 @@ impl Backend for Wayland {
         let name = match key {
             Key::Enter => "Return".into(),
             Key::Char(' ') => "space".into(),
+            Key::Char(',') if ctrl => "comma".into(),
             Key::Char(ch) => ch.to_string(),
             named => format!("{named:?}"),
         };

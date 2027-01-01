@@ -264,8 +264,10 @@
       "powerOff": "Power Off"
     },
     "undo": {
-      "one": "Deleted",
-      "more": "{count} items deleted",
+      "added": "Added to Snippets",
+      "addedMore": "{count} added to Snippets",
+      "deleted": "Deleted",
+      "deletedMore": "{count} items deleted",
       "button": "Undo"
     },
     "tray": {

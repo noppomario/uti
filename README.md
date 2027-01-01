@@ -239,7 +239,8 @@ XDG autostart.
    - Snippets: Edit (**F2**), New Snippet, Move Up / Down, Delete (**Delete**)
    - Launcher: Edit (**F2**), Add Folder / Separator / Command / File / Folder Link / URL,
      All Items, Move Up / Down, Delete (**Delete**). New items go before the row
-   - **Ctrl+Z** or **Undo** puts back what was just deleted, for a few seconds (not a recent file)
+   - **Ctrl+Z** or **Undo** puts back what was just deleted (not a recent file), or takes an added snippet
+     out again, for a few seconds
    - Edit and the add entries open an editor beside the popup: **Enter** saves (**Ctrl+Enter**
      in a snippet's text), **Escape** cancels
 9. Press **Ctrl+,** to open the settings; **Ctrl+W** closes them, or hides the popup

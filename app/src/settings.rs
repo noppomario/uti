@@ -394,6 +394,7 @@ pub fn populate(
             ]);
             dialog.set_response_appearance("reset", adw::ResponseAppearance::Destructive);
             dialog.set_close_response("cancel");
+            crate::ui::focus_cancel(&dialog, &t("launcher.editor.cancel"));
             let e = e.clone();
             dialog.connect_response(Some("reset"), move |_, _| e(Event::ResetLauncher));
             dialog.present(Some(&w));

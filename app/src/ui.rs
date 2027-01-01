@@ -157,20 +157,16 @@ pub fn not_opened(window: &adw::ApplicationWindow, name: &str, error: &glib::Err
     }
 }
 
-/// Says at the bottom of `window` that `count` items are gone, with a button
-/// that calls `on_undo`; `on_gone` once that is no longer offered.
+/// Says `title` at the bottom of `window`, with a button that calls `on_undo`;
+/// `on_gone` once that is no longer offered.
 pub fn offer_undo(
     window: &adw::ApplicationWindow,
-    count: usize,
+    title: &str,
     on_undo: impl Fn() + 'static,
     on_gone: impl Fn() + 'static,
 ) -> Option<adw::Toast> {
     let overlay = window.content().and_downcast::<adw::ToastOverlay>()?;
     overlay.dismiss_all();
-    let title = match count {
-        1 => t("main.undo.one").to_owned(),
-        n => t("main.undo.more").replace("{count}", &n.to_string()),
-    };
     let toast = adw::Toast::builder().title(title).button_label(t("main.undo.button")).build();
     toast.connect_button_clicked(move |_| on_undo());
     toast.connect_dismissed(move |_| on_gone());
@@ -190,21 +186,23 @@ pub fn is_light(color: &gtk::gdk::RGBA) -> bool {
     color.red() + color.green() + color.blue() > 1.5
 }
 
-/// The button of [`offer_undo`] in `window`, while it is offered (for e2e tests).
-pub fn undo_button(window: &adw::ApplicationWindow) -> Option<gtk::Button> {
-    fn find(widget: &gtk::Widget) -> Option<gtk::Button> {
-        let button = widget.downcast_ref::<gtk::Button>();
-        if let Some(button) = button.filter(|b| b.label().as_deref() == Some(t("main.undo.button")))
-        {
+/// The button in `widget` that says `label`.
+fn button(widget: &gtk::Widget, label: &str) -> Option<gtk::Button> {
+    if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+        if button.label().as_deref() == Some(label) {
             return Some(button.clone());
         }
-        std::iter::successors(widget.first_child(), gtk::Widget::next_sibling)
-            .find_map(|child| find(&child))
     }
+    std::iter::successors(widget.first_child(), gtk::Widget::next_sibling)
+        .find_map(|child| button(&child, label))
+}
+
+/// The button of [`offer_undo`] in `window`, while it is offered (for e2e tests).
+pub fn undo_button(window: &adw::ApplicationWindow) -> Option<gtk::Button> {
     let overlay = window.content().and_downcast::<adw::ToastOverlay>()?;
     std::iter::successors(overlay.first_child(), gtk::Widget::next_sibling)
         .filter(|child| Some(child) != overlay.child().as_ref())
-        .find_map(|toast| find(&toast))
+        .find_map(|toast| button(&toast, t("main.undo.button")))
 }
 
 /// What [`tell`] shows in `window` (for e2e tests).
@@ -608,6 +606,28 @@ pub fn visible_more_buttons(list: &gtk::ListBox) -> usize {
 /// Response id of the delete button of [`delete_folder_dialog`].
 pub const DELETE_RESPONSE: &str = "delete";
 
+/// Gives the button `cancel` of `dialog` the focus when it opens, so that Enter
+/// alone loses nothing. GTK 4.24 focuses the last button instead of the first.
+pub fn focus_cancel(dialog: &adw::AlertDialog, cancel: &str) {
+    let label = cancel.to_owned();
+    dialog.connect_map(move |dialog| {
+        if let Some(cancel) = button(dialog.upcast_ref(), &label) {
+            cancel.grab_focus();
+        }
+    });
+}
+
+/// Gives the focus back to the button `cancel` of the open `dialog`, if what is
+/// behind it got the focus.
+pub fn keep_focus(dialog: &adw::AlertDialog, cancel: &str) {
+    let inside = |root: gtk::Root| root.focus().is_some_and(|w| w.is_ancestor(dialog));
+    if dialog.is_mapped() && !dialog.root().is_some_and(inside) {
+        if let Some(cancel) = button(dialog.upcast_ref(), cancel) {
+            cancel.grab_focus();
+        }
+    }
+}
+
 /// Asks before deleting a folder with its items: `title`, `body` and the
 /// cancel and delete button labels. Enter cancels: deleting takes a choice.
 pub fn delete_folder_dialog(
@@ -620,6 +640,7 @@ pub fn delete_folder_dialog(
     dialog.add_responses(&[("cancel", cancel), (DELETE_RESPONSE, delete)]);
     dialog.set_response_appearance(DELETE_RESPONSE, adw::ResponseAppearance::Destructive);
     dialog.set_close_response("cancel");
+    focus_cancel(&dialog, cancel);
     dialog
 }
 

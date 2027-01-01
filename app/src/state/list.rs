@@ -47,7 +47,7 @@ pub enum Key {
     Escape,
     /// `1`-`9`
     Digit(u8),
-    /// `S`: add a clipboard item to snippets.
+    /// `Ctrl+D`: add a clipboard item to snippets.
     AddSnippet,
     /// `Menu` / `Shift+F10`: open the row's context menu.
     Menu,

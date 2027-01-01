@@ -114,7 +114,7 @@ pub enum Msg {
     PowerFailed(PowerAction),
     /// The folder delete confirmation closed; the folder id when confirmed.
     DeleteConfirmed(Option<String>),
-    /// Put back what was deleted ([`App::deleted`]).
+    /// Undo what is offered ([`App::changes`]).
     Undo,
     /// The offer with this number to undo is gone.
     UndoGone(u64),
@@ -251,11 +251,13 @@ struct OpenEditor {
     name: String,
 }
 
-/// Something deleted, and where it was.
-enum Deleted {
+/// What can be undone: something deleted with where it was, or the id of a
+/// snippet added from the history.
+enum Change {
     Copy(usize, ClipboardItem),
     Snippet(usize, SnippetItem),
     Node(Place, LauncherNode),
+    Added(String),
 }
 
 /// An open Launcher level below the tab's list.
@@ -307,8 +309,8 @@ struct App {
     desktop: Box<dyn Desktop>,
     tabs: HashMap<Tab, TabData>,
     history: ClipboardStore,
-    /// What can be put back while `undo_toast` offers it, in the order of deletion.
-    deleted: Vec<Deleted>,
+    /// What can be put back while `undo_toast` offers it, the first first.
+    changes: Vec<Change>,
     undo_toast: Option<adw::Toast>,
     /// Number of the last offer to undo.
     undo_offer: u64,
@@ -538,7 +540,7 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         desktop,
         tabs: Tab::ALL.iter().map(|t| (*t, TabData::default())).collect(),
         history,
-        deleted: Vec::new(),
+        changes: Vec::new(),
         undo_toast: None,
         undo_offer: 0,
         clipboard_read: None,
@@ -717,8 +719,10 @@ impl App {
                         if fitted.get() {
                             return;
                         }
-                        if let Some(size) = fit_to_rows(root, &lists, tab) {
+                        if let Some(height) = fit_to_rows(root, &lists, tab) {
                             fitted.set(true);
+                            // Not the width it has: that can be the one before.
+                            let size = (applied.get().0, height);
                             applied.set(size);
                             crate::desktop::set_size(root.upcast_ref(), size.0, size.1);
                         }
@@ -774,7 +778,12 @@ impl App {
             },
             Msg::OpenSettings(page) => {
                 self.open_settings(page.unwrap_or_default());
-                None
+                // Where the popup holds the keyboard it would keep it.
+                if self.ui.pin.is_active() {
+                    None
+                } else {
+                    self.window.hide()
+                }
             },
             Msg::Setting(event) => {
                 self.apply_setting(event);
@@ -870,6 +879,10 @@ impl App {
             Msg::FocusMoved(focus) => {
                 self.nav.focus_moved(focus);
                 self.sync_search_bar();
+                // To a row that was made anew behind the question.
+                if let Some(question) = self.question.upgrade() {
+                    ui::keep_focus(&question, crate::i18n::t("launcher.editor.cancel"));
+                }
                 None
             },
             Msg::FocusSearch => {
@@ -924,7 +937,7 @@ impl App {
             },
             Msg::UndoGone(offer) => {
                 if offer == self.undo_offer {
-                    self.deleted.clear();
+                    self.changes.clear();
                 }
                 None
             },
@@ -1834,7 +1847,7 @@ impl App {
         self.nav.tree_mut().select(depth, index);
         self.nav.menu_opened();
         self.window.popover_opened();
-        dialog.present(Some(&self.ui.root));
+        crate::desktop::present_dialog(&dialog, self.ui.root.upcast_ref());
         self.question = dialog.downgrade();
     }
 
@@ -2472,10 +2485,14 @@ impl App {
             return;
         };
         let text = item.text.clone();
-        self.edit_snippets(|s| {
-            s.add(text, None);
+        let mut id = String::new();
+        let saved = self.edit_snippets(|s| {
+            id = s.add(text, None);
             true
         });
+        if saved {
+            self.offer_undo(Change::Added(id));
+        }
     }
 
     /// Deletes a visible row of the current tab (history item or snippet).
@@ -2493,7 +2510,7 @@ impl App {
                 let saved = self.save_history();
                 self.refresh(Tab::Clipboard);
                 if let Some((at, item)) = removed.filter(|_| saved) {
-                    self.offer_undo(Deleted::Copy(at, item));
+                    self.offer_undo(Change::Copy(at, item));
                 }
             },
             Tab::Snippets => {
@@ -2506,7 +2523,7 @@ impl App {
                     removed.is_some()
                 });
                 if let Some((at, item)) = removed.filter(|_| saved) {
-                    self.offer_undo(Deleted::Snippet(at, item));
+                    self.offer_undo(Change::Snippet(at, item));
                 }
             },
             Tab::Launcher => return,
@@ -2523,47 +2540,62 @@ impl App {
             removed.is_some()
         });
         if let Some((place, node)) = removed.filter(|_| saved) {
-            self.offer_undo(Deleted::Node(place, node));
+            self.offer_undo(Change::Node(place, node));
         }
     }
 
-    /// Offers for some seconds to put `deleted` back, together with what is
-    /// still offered.
-    fn offer_undo(&mut self, deleted: Deleted) {
-        self.deleted.push(deleted);
+    /// Offers for some seconds to undo `change`, together with what is still
+    /// offered, if that is of its kind: all deleted, or all added.
+    fn offer_undo(&mut self, change: Change) {
+        let added = |change: &Change| matches!(change, Change::Added(_));
+        let new = added(&change);
+        self.changes.retain(|c| added(c) == new);
+        self.changes.push(change);
+        let title = match (new, self.changes.len()) {
+            (true, 1) => crate::i18n::t("main.undo.added").to_owned(),
+            (true, n) => crate::i18n::t("main.undo.addedMore").replace("{count}", &n.to_string()),
+            (false, 1) => crate::i18n::t("main.undo.deleted").to_owned(),
+            (false, n) => {
+                crate::i18n::t("main.undo.deletedMore").replace("{count}", &n.to_string())
+            },
+        };
         self.undo_offer += 1;
-        let (t, gone, offer) = (self.tx.clone(), self.tx.clone(), self.undo_offer);
+        let (undo, gone, offer) = (self.tx.clone(), self.tx.clone(), self.undo_offer);
         self.undo_toast = ui::offer_undo(
             &self.ui.root,
-            self.deleted.len(),
-            move || send(&t, Msg::Undo),
+            &title,
+            move || send(&undo, Msg::Undo),
             move || send(&gone, Msg::UndoGone(offer)),
         );
     }
 
-    /// Puts back what was deleted, the last first: each then has the place it had.
+    /// Undoes what is offered, the last first: each item then has the place it had.
     fn undo(&mut self) {
-        let deleted = std::mem::take(&mut self.deleted);
+        let changes = std::mem::take(&mut self.changes);
         if let Some(toast) = self.undo_toast.take() {
             toast.dismiss();
         }
-        for item in deleted.into_iter().rev() {
-            let (tab, id) = match item {
-                Deleted::Copy(at, item) => {
+        for change in changes.into_iter().rev() {
+            let (tab, id) = match change {
+                Change::Copy(at, item) => {
                     let id = item.id.clone();
                     self.history.restore(at, item);
                     self.save_history();
                     self.refresh(Tab::Clipboard);
                     (Tab::Clipboard, id)
                 },
-                Deleted::Snippet(at, item) => {
+                Change::Snippet(at, item) => {
                     let id = item.id.clone();
                     self.edit_snippets(|s| s.restore(at, item));
                     (Tab::Snippets, id)
                 },
-                Deleted::Node(place, node) => {
+                Change::Node(place, node) => {
                     let id = node.id.clone();
                     self.edit_launcher(Some(id), |nodes| edit::restore(nodes, &place, node));
+                    continue;
+                },
+                Change::Added(id) => {
+                    self.edit_snippets(|s| s.remove(&id).is_some());
                     continue;
                 },
             };
@@ -3477,7 +3509,9 @@ impl App {
                 [b.x(), b.y(), b.width(), b.height()]
             }),
             // In a window of its own while the popup is unpinned.
-            "dialog": self.question.upgrade().is_some_and(|question| question.is_mapped()),
+            "dialog": self.question.upgrade().is_some_and(|question| {
+                desktop::is_in_front(&question, root.upcast_ref())
+            }),
             // What the page says instead of rows.
             "message": self.ui.lists.get(&self.nav.tab()).and_then(|list| {
                 let page = list.first_child().and_downcast::<adw::StatusPage>()?;
@@ -4148,7 +4182,7 @@ fn open_uri(parent: &adw::ApplicationWindow, uri: &'static str) {
     });
 }
 
-/// The window size, trimmed so the list ends on a row boundary instead of
+/// The window height, trimmed so the list ends on a row boundary instead of
 /// showing half of the next row above the footer. Row height depends on the
 /// theme and font, so it is measured rather than hard-coded; `None` with too few
 /// rows to do so.
@@ -4156,7 +4190,7 @@ fn fit_to_rows(
     root: &adw::ApplicationWindow,
     lists: &HashMap<Tab, gtk::ListBox>,
     tab: Tab,
-) -> Option<(i32, i32)> {
+) -> Option<i32> {
     // Not one of another tab, which may have other rows.
     let listbox = lists.get(&tab).filter(|list| list.is_mapped())?;
     // Two rows are needed to know the pitch.
@@ -4174,7 +4208,7 @@ fn fit_to_rows(
     let rows = ((viewport - 2.0 * top + gap) / pitch).floor().max(1.0);
     let fitted = 2.0 * top + rows * pitch - gap;
     let excess = (viewport - fitted).round() as i32;
-    Some((root.width(), root.height() - excess.max(0)))
+    Some(root.height() - excess.max(0))
 }
 
 /// Origin of `popover` in `root` widget coordinates (popup positions are

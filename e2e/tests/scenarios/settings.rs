@@ -50,6 +50,7 @@ fn settings() {
     uti.check("Ctrl+, in the popup opens it", || {
         uti.state().settings.is_some_and(|s| s.active)
     });
+    uti.check("and the popup goes", || !uti.visible());
     uti.close_settings();
     uti.show(POINTER);
     input.ctrl('w');

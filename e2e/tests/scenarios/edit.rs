@@ -112,6 +112,7 @@ fn edit() {
     uti.menu(uti.entry(0, "Office"));
     uti.pick("delete");
     uti.check("a folder with items asks first", || uti.state().dialog);
+    uti.screenshot("edit-question");
     let has_office = || names(&items()).iter().any(|n| n == "Office");
     uti.stays("the folder stays until confirmed", has_office);
     let with_office = items();
