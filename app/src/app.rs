@@ -3462,13 +3462,16 @@ impl App {
 
     /// Whether the compositor has not shown the last frame of the popup, its
     /// levels or its menu yet: where the pointer is then still goes to what was there.
+    /// Only asked with glass, which is slow without a graphics card: GTK 4.22,
+    /// which has none, never calls a frame complete in which nothing changed.
     fn is_drawing(&self) -> bool {
         let root = &self.ui.root;
         let mut shown: Vec<&gtk::Widget> = vec![root.upcast_ref()];
         shown.extend(self.cascade.iter().map(|level| level.popover.upcast_ref::<gtk::Widget>()));
         let menu = self.ui.menu.upcast_ref::<gtk::Widget>();
         shown.extend(menu.is_visible().then_some(menu));
-        root.is_visible()
+        self.glass.is_some()
+            && root.is_visible()
             && shown.iter().any(|widget| {
                 let surface = widget.native().and_then(|native| native.surface());
                 let Some(surface) = surface.filter(gdk::Surface::is_mapped) else {
