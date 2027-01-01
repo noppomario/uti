@@ -182,8 +182,6 @@ On Linux, updates come with your system's updates, from the repository added at 
 
 On Linux, log out and back in afterwards. The daemon restarts itself, but the running app and the extension keep the old version until the next login.
 
-<div id="privacy"></div>
-
 ## 🔒 Privacy
 
 - **Nothing leaves your computer**: no account, no sync, no telemetry, no connections at all.
