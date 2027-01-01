@@ -88,8 +88,8 @@ Main application with Clipboard, Snippets and Launcher tabs, plus a settings win
 
 **Launcher Features:**
 
-- `launcher.json` tree (folders, commands, apps, files, links, separators) shown as cascading levels; navigation
-  in `state/tree.rs`, levels are non-grabbing popovers (ADR-037)
+- `launcher.json` tree (node types: `NodeKind` in `launcher/mod.rs`) shown as cascading levels;
+  navigation in `state/tree.rs`, levels are non-grabbing popovers (ADR-037)
 - Commands with `historySource` open their recent files (recently-used.xbel, VSCode SQLite)
 - Search covers the whole tree and installed apps (`gio::AppInfo`)
 - Drag-and-drop organizing while pinned: drop positions in `state/drop.rs`, places in
