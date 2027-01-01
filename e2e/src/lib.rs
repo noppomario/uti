@@ -60,7 +60,8 @@ pub fn wait_for(done: impl FnMut() -> bool) -> bool {
 
 /// What uti must not log. GDK and GIO also warn of the desktop: a frame shown
 /// late, a portal that is not there.
-const COMPLAINTS: [&str; 3] = ["Gtk-WARNING **", "Adwaita-WARNING **", "-CRITICAL **"];
+const COMPLAINTS: [&str; 4] =
+    ["Gtk-WARNING **", "Adwaita-WARNING **", "-CRITICAL **", "Missing icon: "];
 
 /// Whether `done` gets true in this `time`.
 pub fn poll(time: Duration, mut done: impl FnMut() -> bool) -> bool {

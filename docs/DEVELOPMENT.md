@@ -119,7 +119,8 @@ Windows has no D-Bus: actions go to the file that `UTI_DEBUG_COMMANDS` names.
 installs them in a container. `E2E_BIN` checks an installed `uti` with the scenarios built as
 `E2E_TEST`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending its
 signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses
-another `theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`). The
+another `theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`), and the
+scenario fails if the system lacks one of uti's icons in it. The
 scenario `look` takes such pictures in every size, color and language, the same bytes each time, so
 `uti-tools` (`tools/src/look.rs`) can tell on a pull request what looks different from main: that
 has to be approved ([REVIEW.md](../REVIEW.md#look)). Results, logs and

@@ -4408,6 +4408,8 @@ fn debug_snapshot(root: &adw::ApplicationWindow, popovers: &[gtk::Popover]) {
             last = now;
             return glib::ControlFlow::Continue;
         }
+        missing_icons(root.upcast_ref());
+        popovers.iter().for_each(|popover| missing_icons(popover.upcast_ref()));
         // Written whole, then renamed: scripts wait for the file.
         let tmp = path.with_extension("tmp");
         let written =
@@ -4417,6 +4419,31 @@ fn debug_snapshot(root: &adw::ApplicationWindow, popovers: &[gtk::Popover]) {
         }
         glib::ControlFlow::Break
     });
+}
+
+/// Development aid: tells of each symbolic icon shown in `widget` that the icon
+/// theme does not have. GTK draws a sign for it, and says nothing. Others are
+/// those of apps and files, which the system may lack.
+fn missing_icons(widget: &gtk::Widget) {
+    if !widget.is_mapped() {
+        return;
+    }
+    if let Some(image) = widget.downcast_ref::<gtk::Image>() {
+        let names = match image.gicon().and_downcast::<gio::ThemedIcon>() {
+            Some(icon) => icon.names(),
+            None => image.icon_name().into_iter().collect(),
+        };
+        let theme = gtk::IconTheme::for_display(&image.display());
+        let own = names.first().is_some_and(|name| name.ends_with("-symbolic"));
+        if own && !names.iter().any(|name| theme.has_icon(name)) {
+            eprintln!("Missing icon: {names:?}");
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(widget) = child {
+        missing_icons(&widget);
+        child = widget.next_sibling();
+    }
 }
 
 /// Development aid: writes the picture `path` to `<path>.rgba` for a check of
