@@ -52,7 +52,7 @@ cargo build --workspace --release
 just ci
 ```
 
-Other recipes: `just fmt`, `just lint`, `just test`, `just rpm` (see `justfile`). Git hooks (`lefthook.yml`) format staged files on commit, enforce Conventional Commits and run `just lint-rust test` on push; skip once with `LEFTHOOK=0`.
+Other recipes: `just fmt`, `just lint`, `just test`, `just rpm` (see `justfile`). Git hooks (`lefthook.yml`) format staged files on commit, enforce Conventional Commits and run `just ci` on push; skip once with `LEFTHOOK=0`.
 
 ---
 
@@ -121,7 +121,7 @@ the daemon's signal, sent by the scenario; power actions and opened files and li
 Windows has no D-Bus: actions go to the file that `UTI_DEBUG_COMMANDS` names.
 
 `E2E_DESKTOP` picks the desktop: `gnome` (default, with the extension from this tree), `kwin`,
-`sway` or `hyprland` (needs a DRM device). `tools/e2e/setup.sh DESKTOP` lists the packages and
+`sway` or `hyprland` (needs a DRM device: `tools/e2e/displays.sh`). `tools/e2e/setup.sh DESKTOP` lists the packages and
 installs them in a container. `E2E_BIN` checks an installed `uti` with the scenarios built as
 `E2E_TEST`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending its
 signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses
@@ -196,7 +196,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 
 `ci.yml` runs the `just` recipes. It proves what the tests describe, not that there are no bugs. So a merge needs a green `Merge gate` and a decision on every finding of the review (ADR-056, ADR-057):
 
-- `Select jobs` picks the jobs by changed files from the rules in `tools/src/jobs.rs`; docs-only PRs run lint only. A file without a rule gets every job. The gate compares the jobs that were needed with those that passed, so a job skipped by mistake closes it.
+- `Select jobs` picks the jobs by changed files from the rules in `tools/src/jobs.rs`; docs-only PRs run lint only. A file without a rule gets every job. If only the words change that describe uti in a store (`tools/src/words.rs`), the packages are built, but neither installed nor used. The gate compares the jobs that were needed with those that passed, so a job skipped by mistake closes it.
 - What no check sees is up to the review before the merge: [REVIEW.md](../REVIEW.md), in the `merge` skill. Bugs that `main` already has are looked for apart from merges, with the `review-main` skill.
 - A scenario that fails counts as failed even if it passes when it runs again alone. Find the cause; `Re-run failed jobs` is for trouble outside uti, such as a mirror.
 - Every job has a time limit, two to three times what it usually takes. `just test-tools` checks this and the rules.

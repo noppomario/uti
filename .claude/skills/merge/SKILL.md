@@ -7,9 +7,11 @@ description: Review and merge a pull request of uti. Use before every merge into
 
 `N` is its number. Needs the user's approval to merge; being told to finish a change with a PR is not one.
 
+Steps 1 to 4 come before the push, also before the first one, so that CI runs once, on the final commit.
+
 1. `git fetch origin main`: the review reads `REVIEW.md` from there.
 
-2. Run `/code-review medium N`. In a cloud thread of a project it may say that it did not follow
+2. Run `/code-review medium main...HEAD`, or `N` if all of it is pushed. In a cloud thread of a project it may say that it did not follow
    `REVIEW.md`. So in any case go through that file yourself for this change, point by point.
 
 3. Does the change add a dependency (`Cargo.toml`, `mise.toml`, an action, a package or download in CI or
@@ -33,7 +35,8 @@ description: Review and merge a pull request of uti. Use before every merge into
    security problems of a released uti, see `REVIEW.md`).
    A PR with an undecided finding is not merged.
 
-6. Wait for `Merge gate` on the last commit. Red: find the cause, never skip or loosen a check.
+6. Push once, and wait for `Merge gate` on that commit. Red: wait for the other jobs too, find the
+   cause of each failure, and fix them all in one push. Never skip or loosen a check.
    One re-run at most, and only for trouble outside uti. Red for the look alone: the user has to approve
    the pictures ("Look" in `REVIEW.md`), then run it again.
 

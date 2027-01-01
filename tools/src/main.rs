@@ -11,6 +11,7 @@ mod release;
 mod results;
 mod spec;
 mod stores;
+mod words;
 #[cfg(test)]
 mod workflows;
 

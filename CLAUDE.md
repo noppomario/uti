@@ -67,6 +67,11 @@ just bump X.Y.Z  # set the release version (used by the release skill)
   no check sees, comes first.
 - Conventional Commits (`feat fix perf refactor docs test style build ci chore`), checked by
   the lefthook commit-msg hook. pre-commit formats staged files; pre-push runs
-  `just lint-rust test`.
+  `just ci`.
+- One push, one run of CI. Commit as often as you like, but push only when the change is complete:
+  `just ci` passes, the `verify` skill is done, the review's findings are fixed, and follow-up work
+  for the same pull request is in. Never push to see what CI says, or while a run is going, unless
+  that run is already red: then collect all its failures and fix them in one push.
+- Related changes go into one pull request.
 - Releases: the release skill opens `release/vX.Y.Z`; merging it tags the release and
   publishes it everywhere (`release.yml`).
