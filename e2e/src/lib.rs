@@ -58,6 +58,16 @@ pub fn wait_for(done: impl FnMut() -> bool) -> bool {
     poll(PATIENCE, done)
 }
 
+/// What each finished line of `log` that starts with `start` answers. uti prints a
+/// line in parts: without its end, the answer may still be missing.
+fn answers(log: &str, start: &str) -> Vec<bool> {
+    let lines = log.split_inclusive('\n').filter_map(|line| line.strip_suffix('\n'));
+    lines
+        .filter_map(|line| line.strip_prefix(start))
+        .map(|rest| rest == "true")
+        .collect()
+}
+
 /// What uti must not log. GDK and GIO also warn of the desktop: a frame shown
 /// late, a portal that is not there.
 const COMPLAINTS: [&str; 4] =
@@ -626,10 +636,14 @@ impl Uti {
     /// presses one without a value.
     pub fn set(&self, title: &str, value: &str) -> bool {
         let line = format!("DEBUG setting {title}={value}: ");
-        let answer = || self.log().rsplit_once(&line).map(|(_, rest)| rest.starts_with("true"));
-        let before = self.log().matches(&line).count();
+        let before = answers(&self.log(), &line).len();
         self.action("debug-setting", &format!("{title}={value}"));
-        wait_for(|| self.log().matches(&line).count() > before) && answer() == Some(true)
+        let mut done = None;
+        wait_for(|| {
+            done = answers(&self.log(), &line).get(before).copied();
+            done.is_some()
+        });
+        done == Some(true)
     }
 
     /// The same, with Settings open only meanwhile.
@@ -884,4 +898,15 @@ pub fn names(items: &[Value]) -> Vec<String> {
 pub fn children(items: &[Value], name: &str) -> Vec<Value> {
     let folder = items.iter().find(|i| i["name"] == json!(name));
     folder.and_then(|f| f["children"].as_array().cloned()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn answers_in_a_log_that_is_being_written() {
+        let log = "DEBUG a: false\nother\nDEBUG a: true\nDEBUG b: true\nDEBUG a: ";
+        assert_eq!(answers(log, "DEBUG a: "), [false, true]);
+    }
 }
