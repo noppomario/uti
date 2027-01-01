@@ -69,9 +69,6 @@ pub struct List {
     pub selected: Option<usize>,
     /// The row that a list of the Launcher belongs to.
     pub owner: Option<usize>,
-    /// How many rows show the button of their menu.
-    #[serde(default)]
-    pub more: usize,
 }
 
 impl List {

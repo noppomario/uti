@@ -652,7 +652,6 @@ impl App {
                     self.nav.close_palette();
                     self.sync_palette();
                 }
-                self.sync_more();
                 self.save_window_size();
                 let root = &self.ui.root;
                 if pinned {
@@ -1575,7 +1574,7 @@ impl App {
                 .as_ref()
                 .and_then(|r| r.compute_bounds(&listbox))
                 .map_or((0.0, 0.0), |b| (f64::from(b.x() + 24.0), f64::from(b.y() + b.height())));
-            ui::MenuAnchor { x, y, end: false }
+            ui::MenuAnchor { x, y }
         });
         // The menu stays a child of the main window even for a Launcher
         // level: a grabbing popup on a non-grabbing one (the level) is
@@ -1584,12 +1583,6 @@ impl App {
             return;
         };
         let menu = &self.ui.menu;
-        // A popover's halign sets which side of `pointing_to` it starts at.
-        menu.set_halign(if anchor.end {
-            gtk::Align::End
-        } else {
-            gtk::Align::Start
-        });
         menu.set_menu_model(Some(&ui::menu_model(&sections, depth, index)));
         menu.set_pointing_to(Some(&gdk::Rectangle::new(at.0 as i32, at.1 as i32, 1, 1)));
         self.nav.menu_opened();
@@ -2325,15 +2318,13 @@ impl App {
                     &item.icons.iter().map(String::as_str).collect::<Vec<_>>(),
                 );
                 let spec = ui::RowSpec {
-                    index,
                     hint: None,
                     icon: Some(icon.upcast()),
                     text: &item.name,
                     tooltip: &item.name,
                     branch: None,
-                    more: false,
                 };
-                let row = ui::build_row(&spec, |_, _| {});
+                let row = ui::build_row(&spec);
                 // Keys stay with the window's handler (see sync_focus).
                 row.set_focusable(false);
                 let (t, e) = (self.tx.clone(), self.tx.clone());
@@ -2378,15 +2369,6 @@ impl App {
     fn unpark(&mut self) {
         for popover in self.parked.drain(..) {
             popover.unparent();
-        }
-    }
-
-    /// Shows the rows' "more" buttons while pinned (organize mode).
-    fn sync_more(&self) {
-        let pinned = self.ui.pin.is_active();
-        let lists = self.ui.lists.values().chain(self.cascade.iter().map(|l| &l.list));
-        for list in lists {
-            ui::show_more_buttons(list, pinned);
         }
     }
 
@@ -2448,7 +2430,6 @@ impl App {
             });
         self.nav.tree_mut().select_near(active.0, active.1);
         self.sync_tree();
-        self.sync_more();
     }
 
     /// Adds a visible Clipboard row to snippets; the history item stays.
@@ -3122,22 +3103,18 @@ impl App {
         }
         for (index, (text, tooltip)) in rows.iter().enumerate() {
             let spec = ui::RowSpec {
-                index,
                 hint: (index < 9).then_some(index + 1),
                 icon: None,
                 text,
                 tooltip,
                 branch: None,
-                more: true,
             };
-            let tx = self.tx.clone();
-            let row = ui::build_row(&spec, move |i, point| send(&tx, Msg::OpenMenu(0, i, point)));
+            let row = ui::build_row(&spec);
             if tab == Tab::Snippets {
                 drag_source(&row, DropList::Snippets, index, &self.tx, &self.ui.pin);
             }
             listbox.append(&row);
         }
-        ui::show_more_buttons(listbox, self.ui.pin.is_active());
         if self.nav.tab() == tab && self.ui.root.is_visible() {
             self.sync_focus();
         }
@@ -3202,7 +3179,6 @@ impl App {
             }
             let (text, tooltip) = self.entry_text(entry, searching);
             let spec = ui::RowSpec {
-                index,
                 hint: None,
                 icon: Some(self.entry_icon(entry)),
                 text: &text,
@@ -3213,16 +3189,13 @@ impl App {
                 } else {
                     ui::Branch::Folder
                 }),
-                more: true,
             };
-            let tx = self.tx.clone();
-            let r = ui::build_row(&spec, move |i, point| send(&tx, Msg::OpenMenu(depth, i, point)));
+            let r = ui::build_row(&spec);
             if !searching && self.sources().drag(entry).is_some() {
                 drag_source(&r, DropList::Launcher(depth), index, &self.tx, &self.ui.pin);
             }
             list.append(&r);
         }
-        ui::show_more_buttons(list, self.ui.pin.is_active());
     }
 
     /// Icon of a Launcher row: folders and file types by theme name, apps
@@ -3376,11 +3349,9 @@ impl App {
                     .iter()
                     .map(|e| self.entry_text(e, false).0)
                     .collect();
-                let more = list.map_or(0, ui::visible_more_buttons);
                 serde_json::json!({
                     "texts": texts,
                     "shown": shown,
-                    "more": more,
                     "selected": tree.selected(d),
                     "owner": tree.owner(d),
                     "rows": rows,
@@ -3803,6 +3774,8 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
     let menu = gtk::PopoverMenu::builder()
         .has_arrow(false)
         .position(gtk::PositionType::Bottom)
+        // Starts at `pointing_to` instead of being centered on it.
+        .halign(gtk::Align::Start)
         .build();
     menu.set_parent(&stack);
     crate::desktop::keep_popover_above(menu.upcast_ref());
@@ -4024,7 +3997,7 @@ fn right_click_menu(list: &gtk::ListBox, depth: usize, tx: &Sender) {
                 || (0..).take_while(|&i| lb.row_at_index(i).is_some()).count(),
                 |r| r.index() as usize,
             );
-            send(&t, Msg::OpenMenu(depth, index, Some(ui::MenuAnchor { x, y, end: false })));
+            send(&t, Msg::OpenMenu(depth, index, Some(ui::MenuAnchor { x, y })));
         };
         if has_places(&lb) {
             return open(&lb);

@@ -2,6 +2,7 @@
 //! beside the popup (ADR-043): `launcher.json` and the rows after each edit.
 //! Rows as in launcher.rs.
 
+use uti_e2e::picture::near;
 use uti_e2e::{children, names, wait_for, Desktop, Key, Point, Uti};
 
 /// Room on the left for the editor.
@@ -31,11 +32,26 @@ fn edit() {
         uti.state().editor.expect("an editor").fields[name].rect
     };
 
-    uti.feature("more");
+    uti.feature("pinned-rows");
     uti.show_launcher(POINTER);
-    uti.expect("no more buttons while unpinned", 0, || uti.state().levels[0].more);
+    uti.settle();
+    let rows = || uti.state().levels[0].rows.clone();
+    let places = rows();
+    uti.snapshot("edit-unpinned");
+    let unpinned = uti.snapshot_picture("edit-unpinned");
     uti.toggle_pin();
-    uti.expect("pinned rows show their more buttons", 11, || uti.state().levels[0].more);
+    uti.expect("every row stays where it was", places.clone(), rows);
+    uti.snapshot("edit-pinned");
+    let pinned = uti.snapshot_picture("edit-pinned");
+    let changed = places.iter().position(|[x, y, width, height]| {
+        (*x as u32..(x + width) as u32).any(|px| {
+            (*y as u32..(y + height) as u32).any(|py| {
+                let at = [f64::from(px), f64::from(py)];
+                !near(unpinned.at(at), pinned.at(at), 3)
+            })
+        })
+    });
+    uti.expect("and looks the same", None, || changed);
 
     uti.feature("add-separator");
     let of_node = [&["edit"], &ADD[..], &["move-up", "move-down", "delete"]].concat();

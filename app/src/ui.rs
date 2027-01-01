@@ -224,8 +224,6 @@ pub enum Branch {
 
 /// One row of a list.
 pub struct RowSpec<'a> {
-    /// Visible index, passed to `on_more`.
-    pub index: usize,
     /// Number shortcut shown (1-9).
     pub hint: Option<usize>,
     /// Shown in place of the number (Launcher rows).
@@ -234,8 +232,6 @@ pub struct RowSpec<'a> {
     pub tooltip: &'a str,
     /// Marker for children that open beside the row.
     pub branch: Option<Branch>,
-    /// The row has a context menu, also opened by its "more" button.
-    pub more: bool,
 }
 
 /// Where a row's context menu opens, in list coordinates.
@@ -243,17 +239,10 @@ pub struct RowSpec<'a> {
 pub struct MenuAnchor {
     pub x: f64,
     pub y: f64,
-    /// The menu opens to the left of `x` (under a button at the right edge)
-    /// instead of to the right, as at the pointer.
-    pub end: bool,
 }
 
-/// Builds a list row; `on_more` is called with the row's index and the
-/// anchor below its "more" button.
-pub fn build_row(
-    spec: &RowSpec<'_>,
-    on_more: impl Fn(usize, Option<MenuAnchor>) + 'static,
-) -> gtk::ListBoxRow {
+/// Builds a list row.
+pub fn build_row(spec: &RowSpec<'_>) -> gtk::ListBoxRow {
     let first_line = spec.text.lines().find(|l| !l.trim().is_empty());
 
     // Number shortcut hint for 1-9; kept as an empty slot after that so the
@@ -310,28 +299,6 @@ pub fn build_row(
                 .build(),
         );
     }
-    if spec.more {
-        let more = gtk::Button::builder()
-            .icon_name("view-more-symbolic")
-            .tooltip_text(t("main.more"))
-            .valign(gtk::Align::Center)
-            .css_classes(["flat", "uti-row-button", "uti-more"])
-            .focusable(false)
-            .build();
-        let index = spec.index;
-        more.connect_clicked(move |b| {
-            let point = b.ancestor(gtk::ListBox::static_type()).and_then(|list| {
-                b.compute_bounds(&list).map(|r| MenuAnchor {
-                    x: f64::from(r.x() + r.width()),
-                    y: f64::from(r.y() + r.height()),
-                    end: true,
-                })
-            });
-            on_more(index, point);
-        });
-        content.append(&more);
-    }
-
     gtk::ListBoxRow::builder()
         .child(&content)
         .tooltip_text(start_of(spec.tooltip, 2000))
@@ -541,36 +508,6 @@ pub fn separator_row() -> gtk::ListBoxRow {
         .focusable(false)
         .css_classes(["uti-separator"])
         .build()
-}
-
-/// Shows or hides the "more" buttons of `list`'s rows.
-pub fn show_more_buttons(list: &gtk::ListBox, visible: bool) {
-    let mut i = 0;
-    while let Some(row) = list.row_at_index(i) {
-        let mut child = row.child().and_then(|c| c.first_child());
-        while let Some(widget) = child {
-            if widget.has_css_class("uti-more") {
-                widget.set_visible(visible);
-            }
-            child = widget.next_sibling();
-        }
-        i += 1;
-    }
-}
-
-/// Number of shown "more" buttons in `list` (debug state).
-pub fn visible_more_buttons(list: &gtk::ListBox) -> usize {
-    let mut n = 0;
-    let mut i = 0;
-    while let Some(row) = list.row_at_index(i) {
-        let mut child = row.child().and_then(|c| c.first_child());
-        while let Some(widget) = child {
-            n += usize::from(widget.has_css_class("uti-more") && widget.is_visible());
-            child = widget.next_sibling();
-        }
-        i += 1;
-    }
-    n
 }
 
 /// Response id of the delete button of [`delete_folder_dialog`].

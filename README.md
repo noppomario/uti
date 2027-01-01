@@ -234,7 +234,7 @@ XDG autostart.
 5. Press **Ctrl+F** to focus the search bar
 6. **Type to search**: Filter items or search system applications
 7. **Escape** clears search and returns focus to the list
-8. **Right-click** a row, click its **⋮** button, or press **Menu** / **Shift+F10** for its actions:
+8. **Right-click** a row or press **Menu** / **Shift+F10** for its actions:
    - Clipboard: Add to Snippets (**S**; the item stays in history), Delete from History (**Delete**)
    - Snippets: Edit (**F2**), New Snippet, Move Up / Down, Delete (**Delete**)
    - Launcher: Edit (**F2**), Add Folder / Separator / Command / File / Folder Link / URL,

@@ -2272,7 +2272,7 @@ is in progress; levels can only be checked by hand (hover timing).
 ### Editing the launcher from the popup
 
 **Date**: 2026-11-27
-**Status**: Accepted; menus and the item editor changed by ADR-043
+**Status**: Accepted; menus and the item editor changed by ADR-043, the ⋮ buttons by ADR-061
 **Decision Makers**: Project team
 
 ### Context
@@ -3315,3 +3315,36 @@ on Windows had black text for three releases.
 
 **Negative**: a new version of libadwaita with other colors needs the scenario changed. KWin draws the screen
 only with a graphics card, so its glass is not seen in CI.
+
+---
+
+## ADR-061
+
+### Pinning changes nothing in the rows
+
+**Date**: 2027-01-01
+**Status**: Accepted (updates ADR-038)
+**Decision Makers**: Project team
+
+### Context
+
+Pinned rows had a ⋮ button for their menu (ADR-038). It took its width from every row, so texts were cut
+earlier than in the unpinned popup, and pinning looked like entering a mode for editing.
+
+### Decision
+
+Rows have no button. Their menu opens with a right click, the Menu key or Shift+F10, pinned or not. What
+else pinning allows, dragging rows and the window's edges, shows nothing until it is used.
+
+### Alternatives Considered
+
+1. A "⋮ Menu" button beside the key hints, as the action bar of Raycast: far from the row it is for, and
+   nothing says what it does.
+2. Buttons that show only under the pointer: GNOME's guidelines advise against actions that only hovering
+   reveals, and the row still changes.
+
+### Consequences
+
+**Positive**: the pinned popup looks like the one that is used.
+
+**Negative**: nothing on the screen says that rows have a menu, and a touchscreen cannot open it.

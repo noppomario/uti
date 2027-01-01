@@ -125,7 +125,7 @@ copy-generated = "dragging a generated row copies it"
 snippets = "snippets are reordered by dragging"
 
 [edit]
-more = "pinned rows show their more buttons, unpinned ones do not"
+pinned-rows = "pinning leaves the rows as they are"
 add-separator = "the row menu adds a separator before the row"
 move-delete = "Move Up and Delete change the rows and the file"
 in-folder = "edits inside an open folder keep it open"

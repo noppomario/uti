@@ -65,20 +65,11 @@ window.uti-popup scrolledwindow .navigation-sidebar > row {
   font-feature-settings: "tnum";
 }
 
-/* Row buttons (jump list, more): small icons that do not set the row height. */
+/* The marker of rows that open beside the list: small, so that it does not set the row height. */
 .uti-row-button {
   min-width: 24px;
   min-height: 0;
   padding: 0;
-}
-
-/* "More" buttons show on the hovered or selected row only. */
-row .uti-more {
-  opacity: 0;
-}
-row:hover .uti-more,
-row:selected .uti-more {
-  opacity: 1;
 }
 
 /* Density: minimal / normal / wide (theme.size). libadwaita's 36px
