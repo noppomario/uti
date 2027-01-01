@@ -115,8 +115,8 @@ fn appearance() {
     uti.check("a click on the last one lists the keys", || {
         uti.state().settings.is_some_and(|s| s.active && s.shortcuts)
     });
-    uti.input.key(Key::Escape);
-    uti.check("closed", || uti.state().settings.is_some_and(|s| !s.shortcuts));
+    uti.close_settings();
+    uti.open_settings();
 
     uti.feature("scheme");
     for (label, id, dark) in schemes {
