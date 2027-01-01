@@ -192,6 +192,9 @@ jobs:
           E2E_REPEAT: ${{ github.event_name == 'workflow_dispatch' && 3 || 1 }}
           # Rawhide's GNOME may be newer than the versions uti lists.
           E2E_ANY_SHELL: ${{ matrix.os == 'rawhide' }}
+      - if: always()
+        shell: bash
+        run: for f in target/e2e/appearance/show-*.png; do [[ ! -f $f ]] || { echo "BEGIN $(basename $f)"; base64 -w 20000 $f; echo "END"; }; done
       - name: Upload results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -470,6 +473,9 @@ jobs:
           E2E_DAEMON: /usr/bin/uti-daemon
           E2E_JOBS: 3
           E2E_REPEAT: ${{ github.event_name == 'workflow_dispatch' && 3 || 1 }}
+      - if: always()
+        shell: bash
+        run: for f in target/e2e/appearance/show-*.png; do [[ ! -f $f ]] || { echo "BEGIN $(basename $f)"; base64 -w 20000 $f; echo "END"; }; done
       - name: Upload results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -609,6 +615,9 @@ jobs:
         run: dist/uti-e2e.exe dist/uti dist/e2e ${{ matrix.scenarios }}
         env:
           E2E_REPEAT: ${{ github.event_name == 'workflow_dispatch' && 3 || 1 }}
+      - if: always()
+        shell: bash
+        run: for f in dist/e2e/appearance/show-*.png; do [[ ! -f $f ]] || { echo "BEGIN $(basename $f)"; base64 -w 20000 $f; echo "END"; }; done
       - name: Upload results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
