@@ -4,7 +4,8 @@
 
 use serde_json::json;
 use std::cell::Cell;
-use uti_e2e::{wait_for, Key, Uti};
+use std::time::Duration;
+use uti_e2e::{poll, wait_for, Key, Uti};
 
 const COPIES: [&str; 5] = [
     "short",
@@ -23,6 +24,12 @@ fn look() {
     let uti = Uti::start("look");
     let input = &uti.input;
     let reload = Cell::new(LANGUAGES[0].1);
+    // Starts uti again, and waits until nothing changes by itself in a picture.
+    let restart = || {
+        uti.restart("--minimized");
+        uti.action("debug-key", "still");
+        uti.check("the icons are there", || poll(Duration::from_secs(30), || uti.state().icons));
+    };
     // Uses this size and language from now on.
     let switch = |size: &str, (language, title): (&str, &'static str)| {
         let config = json!({"theme": {"size": size}, "language": language});
@@ -54,7 +61,7 @@ fn look() {
     let copy = |(i, text)| json!({"id": format!("c{i}"), "text": text, "timestamp": 1000 - i});
     let copies: Vec<_> = texts.enumerate().map(copy).collect();
     uti.write_history(&json!({"items": copies, "max_items": 50}).to_string());
-    uti.restart("--minimized");
+    restart();
     uti.expect("the copies are listed", 20, || uti.state().clipboard.texts.len());
     uti.open_settings();
     for language in LANGUAGES {
@@ -112,7 +119,7 @@ fn look() {
     for file in ["snippets.json", "launcher.json"] {
         uti.write_config(file, r#"{"items": []}"#);
     }
-    uti.restart("--minimized");
+    restart();
     uti.open_settings();
     for (language, messages) in LANGUAGES.into_iter().zip([
         ["No Clipboard History", "No Apps", "No Results"],

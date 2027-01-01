@@ -508,9 +508,15 @@ pub fn populate(
     // About
     let about = adw::PreferencesGroup::new();
     let version = adw::ActionRow::builder().title(t("about.version.label")).build();
+    // Pictures that are compared do not change with each release.
+    let pictures = std::env::var_os("UTI_DEBUG_SNAPSHOT").is_some();
     version.add_suffix(
         &gtk::Label::builder()
-            .label(env!("CARGO_PKG_VERSION"))
+            .label(if pictures {
+                "0.0.0"
+            } else {
+                env!("CARGO_PKG_VERSION")
+            })
             .css_classes(["dim-label", "numeric"])
             .selectable(true)
             .build(),

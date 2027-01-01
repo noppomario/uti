@@ -69,7 +69,8 @@ Copy-Item "$Gtk\share\glib-2.0\schemas\gschemas.compiled" "$app\share\glib-2.0\s
 # Icons: the app icon in hicolor; Adwaita's symbolic and 16 px icons as one
 # resource file (sys/icons) instead of hundreds of small files, which unpack
 # slowly under security software. Adwaita's full-color SVGs would need the
-# SVG loader, which is left out.
+# SVG loader, which is left out. GTK looks in a resource only for the folders
+# that the theme hicolor has, and "legacy" is none of them.
 New-Item -ItemType Directory -Force "$app\share\icons\hicolor", "$app\share\uti" | Out-Null
 Copy-Item "$Gtk\share\icons\hicolor\index.theme" "$app\share\icons\hicolor\"
 Copy-Item -Recurse "$root\app\packaging\icons\hicolor\*" "$app\share\icons\hicolor\" -Force
@@ -81,7 +82,8 @@ $entries = foreach ($set in @{ dir = "symbolic"; as = "scalable"; filter = "*.sv
     if (Test-Path $from) {
         Get-ChildItem -Recurse $from -Filter $set.filter | ForEach-Object {
             $rel = $_.FullName.Substring($from.Length + 1).Replace('\', '/')
-            "    <file alias=""$($set.as)/$rel"">$($set.dir)/$rel</file>"
+            $as = $rel -replace '^legacy/', 'apps/'
+            "    <file alias=""$($set.as)/$as"">$($set.dir)/$rel</file>"
         }
     }
 }

@@ -119,9 +119,11 @@ Windows has no D-Bus: actions go to the file that `UTI_DEBUG_COMMANDS` names.
 installs them in a container. `E2E_BIN` checks an installed `uti` with the scenarios built as
 `E2E_TEST`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending its
 signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses
-another `theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`). The
+another `theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`), and the
+scenario fails if the system lacks one of uti's icons in it. The
 scenario `look` takes such pictures in every size, color and language, the same bytes each time, so
-`uti-tools` (`tools/src/look.rs`) can list on a pull request what looks different from main. Results, logs and
+`uti-tools` (`tools/src/look.rs`) can tell on a pull request what looks different from main: that
+has to be approved ([REVIEW.md](../REVIEW.md#look)). Results, logs and
 screenshots land in `target/e2e/` (KWin: uti alone, its virtual output renders nothing without a
 GPU).
 
@@ -205,7 +207,7 @@ The weekly run does everything, so an update of a desktop that breaks uti shows 
 | Tests notice changes | `just mutants` ([cargo-mutants](https://mutants.rs/): `cargo install --locked cargo-mutants`) breaks `core/` and `app/src/state/` in one place after the other; a test has to fail each time. Pull requests: the changed lines; weekly: everything |
 | Published versions | weekly: the stores that the README installs from have the latest release (`tools/src/stores.rs`, with a list of those that have no uti yet) |
 | Desktop (gnome, fedora44, kwin, sway, hyprland) | `tools/e2e/run.sh` with the real daemon in `fedora:45`, GNOME also in `fedora:44`, Hyprland in Arch (each split over jobs) |
-| Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works at the first try in each environment, and, when all of them ran, unless some scenario used each operation of the app; table in the run summary and one PR comment, with the pictures that differ from main's |
+| Results by desktop | fails unless every feature of `tools/e2e/spec.toml` was checked and works at the first try in each environment, and, when all of them ran, unless some scenario used each operation of the app; table in the run summary and one PR comment, with the pictures that differ from main's. Fails also until the owner has approved those |
 | Docs and tools lint | `just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes test-tools`: also that the docs name files, recipes, jobs and options that exist |
 | RPM build | SRPM + RPMs on each COPR Fedora release |
 | Windows lint and test | clippy, tests and PSScriptAnalyzer on `windows-latest` with gvsbuild's GTK (`.github/actions/windows-gtk`, shared with `release.yml`) |

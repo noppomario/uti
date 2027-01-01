@@ -165,7 +165,7 @@ impl Tree {
     }
 
     /// Selects row `index` of open level `depth` and makes it the active
-    /// level (a right-click or an edit there); deeper levels stay open.
+    /// level (a menu or an edit there); deeper levels stay open.
     pub fn select(&mut self, depth: usize, index: usize) {
         let Some(level) = self.levels.get_mut(depth) else {
             return;
@@ -221,6 +221,11 @@ impl Tree {
     pub fn close_all(&mut self) {
         self.close_from(1);
         self.pending = None;
+    }
+
+    /// Closes the levels opened from level `depth` (a menu there).
+    pub fn close_below(&mut self, depth: usize) {
+        self.close_from(depth + 1);
     }
 
     fn close_from(&mut self, depth: usize) {
@@ -748,6 +753,18 @@ mod tests {
     fn closing_all_levels_returns_to_the_root() {
         let mut t = entered();
         t.close_all();
+        assert_eq!((t.depth(), t.active()), (0, 0));
+    }
+
+    #[test]
+    fn closing_below_a_level_keeps_it() {
+        let mut t = entered();
+        t.push(1, 1, vec![L], true);
+        t.close_below(1);
+        assert_eq!((t.depth(), t.active()), (1, 1));
+        t.close_below(1);
+        assert_eq!(t.depth(), 1);
+        t.close_below(0);
         assert_eq!((t.depth(), t.active()), (0, 0));
     }
 

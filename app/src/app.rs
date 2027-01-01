@@ -1608,6 +1608,9 @@ impl App {
             return;
         }
         if tab == Tab::Launcher {
+            // A level beside the row can lie in front of the menu and get the
+            // click meant for it: on Hyprland always, elsewhere if it appears later.
+            self.nav.tree_mut().close_below(depth);
             self.nav.tree_mut().select(depth, index);
             self.sync_tree();
         } else {
@@ -3576,6 +3579,7 @@ impl App {
             // The last tab still fades out, and takes the pointer.
             "fading": self.ui.stack.is_transition_running(),
             "drawing": self.is_drawing(),
+            "icons": crate::sys::apps::icons_loaded(),
             "active": tree.active(),
             "levels": levels,
             "menu": self.ui.menu.is_visible(),
@@ -4399,6 +4403,8 @@ fn debug_snapshot(root: &adw::ApplicationWindow, popovers: &[gtk::Popover]) {
             last = now;
             return glib::ControlFlow::Continue;
         }
+        missing_icons(root.upcast_ref());
+        popovers.iter().for_each(|popover| missing_icons(popover.upcast_ref()));
         // Written whole, then renamed: scripts wait for the file.
         let tmp = path.with_extension("tmp");
         let written =
@@ -4408,6 +4414,31 @@ fn debug_snapshot(root: &adw::ApplicationWindow, popovers: &[gtk::Popover]) {
         }
         glib::ControlFlow::Break
     });
+}
+
+/// Development aid: tells of each symbolic icon shown in `widget` that the icon
+/// theme does not have. GTK draws a sign for it, and says nothing. Others are
+/// those of apps and files, which the system may lack.
+fn missing_icons(widget: &gtk::Widget) {
+    if !widget.is_mapped() {
+        return;
+    }
+    if let Some(image) = widget.downcast_ref::<gtk::Image>() {
+        let names = match image.gicon().and_downcast::<gio::ThemedIcon>() {
+            Some(icon) => icon.names(),
+            None => image.icon_name().into_iter().collect(),
+        };
+        let theme = gtk::IconTheme::for_display(&image.display());
+        let own = names.first().is_some_and(|name| name.ends_with("-symbolic"));
+        if own && !names.iter().any(|name| theme.has_icon(name)) {
+            eprintln!("Missing icon: {names:?}");
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(widget) = child {
+        missing_icons(&widget);
+        child = widget.next_sibling();
+    }
 }
 
 /// Development aid: writes the picture `path` to `<path>.rgba` for a check of
@@ -4515,6 +4546,15 @@ fn register_actions(app: &adw::Application, tx: &Sender) {
                 // As when the system has removed a recent file, which takes
                 // a moment too short to do anything in.
                 Some("refresh-launcher") => return send(&t, Msg::LauncherRefresh),
+                // Every change is drawn at once, until uti ends: a slow machine
+                // gives no frames for a while, and a picture taken then shows a
+                // color on its way to another one.
+                Some("still") => {
+                    if let Some(settings) = gtk::Settings::default() {
+                        settings.set_gtk_enable_animations(false);
+                    }
+                    return;
+                },
                 // The Settings window's close button.
                 Some("close-settings") => return send(&t, Msg::DebugSetting("close".into())),
                 Some("snap-settings") => return send(&t, Msg::DebugSnapshotSettings),

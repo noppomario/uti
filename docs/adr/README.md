@@ -69,3 +69,4 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [061](records.md#adr-061) | Pinning changes nothing in the rows | 2027-01-01 | Accepted (updates ADR-038) |
 | [062](records.md#adr-062) | Three hints under the list, and a list of all keys | 2027-01-01 | Accepted |
 | [063](records.md#adr-063) | Deleting can be undone, and standard keys | 2027-01-01 | Accepted (updates ADR-038) |
+| [064](records.md#adr-064) | The gate stops a change of the look until the owner approves it | 2027-01-01 | Accepted (updates ADR-056) |
