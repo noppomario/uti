@@ -157,7 +157,7 @@ window.density-minimal.scrollbar-hidden .uti-row-box {
 .uti-tree > row:hover {
   background-color: transparent;
 }
-.uti-popup .uti-tree > row.uti-path,
+.uti-popup .uti-tree > row.uti-path:not(:selected),
 .uti-popup .uti-tree.uti-tree-inactive > row:selected {
   background-color: alpha(currentColor, 0.1);
 }

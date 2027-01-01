@@ -33,6 +33,6 @@ window.uti-popup headerbar,
 window.uti-popup searchbar > revealer > box {
   background: none;
 }
-.uti-popup .navigation-sidebar:not(.uti-tree-inactive) > row:selected:not(.uti-path) {
+.uti-popup .navigation-sidebar:not(.uti-tree-inactive) > row:selected {
   background-color: alpha(var(--accent-bg-color), 0.42);
 }

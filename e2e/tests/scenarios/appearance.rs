@@ -273,6 +273,19 @@ fn appearance() {
                     contrast >= 4.5
                 });
             }
+            // Selected by the pointer, which opens it but stays in this list.
+            uti.hover(uti.entry(0, "Dev"));
+            uti.expect("a folder opens", 2, || uti.state().levels.len());
+            uti.settle();
+            let picture = format!("{name}-open");
+            uti.snapshot(&picture);
+            let [x, y, width, height] = selected(&uti);
+            let drawn = uti.snapshot_picture(&picture).at([x + width - 5.0, y + height / 2.0]);
+            let [r, g, b] = uti.state().accent;
+            let wanted = over([r, g, b, if glass { 107 } else { 64 }], over(plain, BLACK));
+            uti.expect(&format!("its row stays selected, {drawn:?}"), true, || {
+                near(over(drawn, BLACK), wanted, ROUNDING)
+            });
             uti.hide();
         }
     }
