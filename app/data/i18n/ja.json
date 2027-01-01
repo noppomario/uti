@@ -24,6 +24,18 @@
       }
     }
   },
+  "shortcuts": {
+    "label": "キーボードショートカット",
+    "description": "ポップアップで使えるキーと右クリックの操作",
+    "everywhere": "共通",
+    "menu": "項目のメニューを開く",
+    "rightClick": "右クリック、2本指タップでも開けます",
+    "number": "番号で選ぶ",
+    "search": "検索する",
+    "typing": "そのまま文字を打っても検索できます",
+    "move": "タブの切り替えと項目の選択",
+    "open": "フォルダを開く・閉じる"
+  },
   "mouse": {
     "desktopDoubleClick": {
       "label": "デスクトップのダブルクリックで表示",
@@ -193,11 +205,9 @@
       "launcher": "アプリを検索"
     },
     "hints": {
-      "clipboard": "<b>↵</b> コピー   <b>1–9</b> 選択   <b>Ctrl+D</b> スニペットへ",
-      "snippets": "<b>↵</b> コピー   <b>1–9</b> 選択   <b>F2</b> 編集   <b>Del</b> 削除",
-      "launcher": "<b>↵</b> 起動   <b>→</b> 開く   <b>F2</b> 編集   <b>Del</b> 削除",
-      "cascade": "<b>↵</b> 起動   <b>→</b> 開く   <b>←</b> 戻る   <b>F2</b> 編集",
-      "palette": "<b>↵</b> 追加   <b>←→</b> カテゴリ   <b>Esc</b> 閉じる"
+      "number": "<b>1–9</b> 選択",
+      "menu": "<b>右クリック</b> メニュー",
+      "keys": "キー一覧"
     },
     "empty": {
       "clipboard": "クリップボードの履歴はありません",
@@ -207,7 +217,6 @@
       "launcher": "アプリはありません",
       "noMatch": "見つかりません"
     },
-    "more": "メニュー (Menu)",
     "pin": "常に手前に表示",
     "menu": {
       "addToSnippets": "スニペットに追加",

@@ -269,9 +269,14 @@ impl Uti {
         let mut same = 0;
         wait_for(|| {
             let now = self.ask();
-            // Where frames are slow, a tab fades longer than nothing else moves.
-            let fading = now.as_ref().is_some_and(|state| state.contains(r#""fading":true"#));
-            same = if now == last && !fading { same + 1 } else { 0 };
+            // Where frames are slow, a tab fades longer than nothing else moves,
+            // and a level is open before it can be pointed at.
+            let busy = now.as_ref().is_some_and(|state| {
+                [r#""fading":true"#, r#""drawing":true"#]
+                    .iter()
+                    .any(|what| state.contains(what))
+            });
+            same = if now == last && !busy { same + 1 } else { 0 };
             last = now;
             sleep(20);
             same == 4

@@ -52,6 +52,8 @@ pub struct State {
     pub scrollbar: Option<String>,
     /// The entry, where it is shown.
     pub search: Option<Rect>,
+    /// The key hints under the list that are not cut.
+    pub hints: Vec<Hint>,
     pub dark: bool,
     /// Whether the popup is see-through.
     pub glass: bool,
@@ -63,6 +65,12 @@ pub struct State {
 }
 
 #[derive(Debug, Default, Deserialize)]
+pub struct Hint {
+    pub text: String,
+    pub rect: Rect,
+}
+
+#[derive(Debug, Default, Deserialize)]
 pub struct List {
     pub texts: Vec<String>,
     /// What the rows show: a title, one line or a part of the text.
@@ -71,9 +79,6 @@ pub struct List {
     pub selected: Option<usize>,
     /// The row that a list of the Launcher belongs to.
     pub owner: Option<usize>,
-    /// How many rows show the button of their menu.
-    #[serde(default)]
-    pub more: usize,
 }
 
 impl List {
@@ -147,4 +152,6 @@ pub struct Settings {
     pub told: Option<String>,
     /// Whether it asks something.
     pub dialog: bool,
+    /// Whether the list of keys is open.
+    pub shortcuts: bool,
 }

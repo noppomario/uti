@@ -24,6 +24,18 @@
       }
     }
   },
+  "shortcuts": {
+    "label": "Keyboard Shortcuts",
+    "description": "The keys and the right click in the popup",
+    "everywhere": "In Every Tab",
+    "menu": "Open the Menu of an Item",
+    "rightClick": "Or right-click the item, or tap it with two fingers",
+    "number": "Choose by Number",
+    "search": "Search",
+    "typing": "Or just type",
+    "move": "Switch Tabs and Select",
+    "open": "Open and Close a Folder"
+  },
   "mouse": {
     "desktopDoubleClick": {
       "label": "Double-Click Desktop to Show",
@@ -193,11 +205,9 @@
       "launcher": "Search apps"
     },
     "hints": {
-      "clipboard": "<b>↵</b> Copy   <b>1–9</b> Pick   <b>Ctrl+D</b> Add Snippet",
-      "snippets": "<b>↵</b> Copy   <b>1–9</b> Pick   <b>F2</b> Edit   <b>Del</b> Delete",
-      "launcher": "<b>↵</b> Launch   <b>→</b> Open   <b>F2</b> Edit   <b>Del</b> Delete",
-      "cascade": "<b>↵</b> Launch   <b>→</b> Open   <b>←</b> Back   <b>F2</b> Edit",
-      "palette": "<b>↵</b> Add   <b>←→</b> Category   <b>Esc</b> Close"
+      "number": "<b>1–9</b> Choose",
+      "menu": "<b>Right-click</b> Menu",
+      "keys": "Keys"
     },
     "empty": {
       "clipboard": "No Clipboard History",
@@ -207,7 +217,6 @@
       "launcher": "No Apps",
       "noMatch": "No Results"
     },
-    "more": "More (Menu)",
     "pin": "Keep on Top",
     "menu": {
       "addToSnippets": "Add to Snippets",

@@ -1,15 +1,17 @@
 /* Frosted glass (theme.glass), on top of style.css. Loaded only where the
    desktop blurs what is behind a window: without blur, text on a see-through
-   window is hard to read. GTK asks the compositor for the blur. */
+   window is hard to read. GTK asks the compositor for the blur, which chooses
+   how strong it is. GTK also blurs what the window itself has below, which is
+   nothing but takes time: 10px is the least for which it asks. */
 window.uti-popup {
   /* Faint text stays as readable as without glass, whatever is behind. */
   --dim-opacity: 70%;
   background-color: alpha(var(--window-bg-color), 0.6);
-  backdrop-filter: blur(30px);
+  backdrop-filter: blur(10px);
 }
 popover.uti-cascade > contents {
   background-color: alpha(var(--window-bg-color), 0.66);
-  backdrop-filter: blur(30px);
+  backdrop-filter: blur(10px);
 }
 @media (prefers-color-scheme: dark) {
   window.uti-popup {

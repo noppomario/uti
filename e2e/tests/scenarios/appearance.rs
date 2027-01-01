@@ -63,8 +63,8 @@ fn appearance() {
         .map(|i| json!({"id": format!("c{i}"), "text": format!("Copy number {i}"), "timestamp": 1000 - i}))
         .collect();
     uti.write_history(&json!({"items": copies, "max_items": 50}).to_string());
+    let at_first = uti.config("config.json");
     uti.restart("--minimized");
-    uti.open_settings();
     let theme = || uti.config("config.json")["theme"].clone();
     let schemes = [("Dark", "dark", true), ("Light", "light", false)];
     let to_tab = |tab: &str| {
@@ -78,6 +78,45 @@ fn appearance() {
         }
         uti.on_tab(tab)
     };
+
+    uti.feature("hints");
+    let texts = || uti.state().hints.into_iter().map(|hint| hint.text).collect::<Vec<_>>();
+    let hints = [
+        ("en", ["1–9 Choose", "Right-click Menu", "Ctrl+?", "Keys"]),
+        ("ja", ["1–9 選択", "右クリック メニュー", "Ctrl+?", "キー一覧"]),
+    ];
+    for (language, all) in hints {
+        // The narrowest that the edges can be dragged to.
+        for (width, shown) in [(200, &all[1..3]), (320, &all[..])] {
+            let mut config = at_first.clone();
+            config["language"] = json!(language);
+            config["theme"]["windowSizes"] = json!({"normal": [width, 580]});
+            uti.write_config("config.json", &config.to_string());
+            uti.restart("--minimized");
+            uti.check(&format!("{language}, {width} wide"), || uti.show(POINTER));
+            for tab in TABS {
+                uti.check(tab, || to_tab(tab));
+                uti.expect("the hints, not cut", shown, texts);
+            }
+            uti.expect("side by side inside the popup", true, || {
+                let state = uti.state();
+                let ends = state.hints.iter().map(|hint| hint.rect[0] + hint.rect[2]);
+                let next = state.hints.iter().skip(1).map(|hint| hint.rect[0]);
+                ends.zip(next.chain([state.size[0]])).all(|(end, next)| end < next)
+            });
+            uti.snapshot(&format!("hints-{language}-{width}"));
+        }
+    }
+    uti.write_config("config.json", &at_first.to_string());
+    uti.restart("--minimized");
+    uti.check("shown again", || uti.show(POINTER));
+    uti.settle();
+    uti.click(uti.state().hints.pop().expect("a hint").rect);
+    uti.check("a click on the last one lists the keys", || {
+        uti.state().settings.is_some_and(|s| s.active && s.shortcuts)
+    });
+    uti.input.key(Key::Escape);
+    uti.check("closed", || uti.state().settings.is_some_and(|s| !s.shortcuts));
 
     uti.feature("scheme");
     for (label, id, dark) in schemes {
@@ -135,6 +174,9 @@ fn appearance() {
         uti.check("shown", || uti.show(POINTER));
         uti.expect("as wide as chosen", wide, || uti.state().size[0]);
         uti.settle();
+        uti.expect("key hints, except in Minimal", size != "Minimal", || {
+            !uti.state().hints.is_empty()
+        });
         if size == "Minimal" {
             // No key hints below the list: it ends with a whole row.
             uti.expect("whole rows and the gap below", 0.0, || {

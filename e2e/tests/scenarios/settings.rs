@@ -22,6 +22,7 @@ fn settings() {
     for row in [
         "Launch at Login",
         "Display Language",
+        "Keyboard Shortcuts",
         "Double-Click Desktop to Show",
         "Right-Click While Holding Left to Show",
         "History Limit",
@@ -56,6 +57,20 @@ fn settings() {
     input.ctrl('w');
     uti.check("Ctrl+W hides the popup", || !uti.visible());
     uti.open_settings();
+
+    uti.feature("shortcuts");
+    let listed = || uti.state().settings.is_some_and(|s| s.active && s.shortcuts);
+    uti.check("pressed", || uti.set("Keyboard Shortcuts", ""));
+    uti.check("the keys are listed", listed);
+    uti.snapshot_settings("settings-shortcuts");
+    input.key(Key::Escape);
+    uti.check("Esc closes the list", || !listed());
+    uti.close_settings();
+    uti.check("the popup is shown", || uti.show(POINTER));
+    input.ctrl('?');
+    uti.check("Ctrl+? lists them from there, too", listed);
+    input.key(Key::Escape);
+    uti.check("Settings stays", || uti.state().settings.is_some_and(|s| !s.shortcuts));
 
     uti.feature("autostart");
     uti.expect("off at first", Some(json!(false)), || value("Launch at Login"));
@@ -142,6 +157,10 @@ fn settings() {
     let tips = ["クリップボード", "スニペット", "ランチャー"];
     uti.expect("and the popup", tips, || uti.state().tab_tips);
     uti.screenshot("settings-japanese");
+    uti.check("the popup opens over Settings", || uti.show(POINTER));
+    uti.expect("its hints are Japanese, too", Some("キー一覧".into()), || {
+        uti.state().hints.pop().map(|hint| hint.text)
+    });
     uti.restart("--minimized");
     uti.expect("also after a restart", tips, || uti.state().tab_tips);
     uti.open_settings();

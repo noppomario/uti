@@ -2272,7 +2272,7 @@ is in progress; levels can only be checked by hand (hover timing).
 ### Editing the launcher from the popup
 
 **Date**: 2026-11-27
-**Status**: Accepted; menus and the item editor changed by ADR-043, deleting by ADR-063
+**Status**: Accepted; menus and the item editor changed by ADR-043, the ⋮ buttons by ADR-061, deleting by ADR-063
 **Decision Makers**: Project team
 
 ### Context
@@ -3315,6 +3315,80 @@ on Windows had black text for three releases.
 
 **Negative**: a new version of libadwaita with other colors needs the scenario changed. KWin draws the screen
 only with a graphics card, so its glass is not seen in CI.
+
+---
+
+## ADR-061
+
+### Pinning changes nothing in the rows
+
+**Date**: 2027-01-01
+**Status**: Accepted (updates ADR-038)
+**Decision Makers**: Project team
+
+### Context
+
+Pinned rows had a ⋮ button for their menu (ADR-038). It took its width from every row, so texts were cut
+earlier than in the unpinned popup, and pinning looked like entering a mode for editing.
+
+### Decision
+
+Rows have no button. Their menu opens with a right click, the Menu key or Shift+F10, pinned or not. What
+else pinning allows, dragging rows and the window's edges, shows nothing until it is used.
+
+### Alternatives Considered
+
+1. A "⋮ Menu" button beside the key hints, as the action bar of Raycast: far from the row it is for, and
+   nothing says what it does.
+2. Buttons that show only under the pointer: GNOME's guidelines advise against actions that only hovering
+   reveals, and the row still changes.
+
+### Consequences
+
+**Positive**: the pinned popup looks like the one that is used.
+
+**Negative**: the rows themselves do not show that they have a menu; the hints under them do (ADR-062).
+
+---
+
+## ADR-062
+
+### Three hints under the list, and a list of all keys
+
+**Date**: 2027-01-01
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+A line under the list named up to four keys of the tab. In a popup 200 wide, the smallest, or with text at
+150%, its end was cut. It changed with each tab, and left out the one thing that nothing else in the popup
+shows since ADR-061: that a right click on a row opens a menu, which names the keys of its entries.
+
+### Decision
+
+The line is the same on every tab: 1-9 to choose, right-click for the menu, Ctrl+? for the keys.
+Where it does not fit, 1-9 goes first, as the rows show their numbers, and then the word after Ctrl+?. The
+widths follow the size of the text.
+
+Ctrl+?, GNOME's standard key for it, a click on that hint and a row in Settings > General open the list
+of keys (`AdwShortcutsDialog`) over Settings. It starts with the ways to open the menu, and leaves out what
+anyone tries, such as Enter and Esc, to stay short.
+
+"Right-click" stays, although GNOME's guidelines avoid the names of buttons: "secondary button" and "Shift+F10"
+say less to most people. The list names the other ways. A finger that stays on a row opens the menu, too:
+the `more` button of ADR-038 was the only way to it on a touchscreen.
+
+### Alternatives Considered
+
+1. No hints at all: a new user would see neither the menu nor the list.
+2. A menu button beside the hints: it says less than "Right-click" and is cramped.
+
+### Consequences
+
+**Positive**: nothing is cut, and there is room to say what a key does.
+
+**Negative**: keys for one tab are a step away.
 
 ---
 

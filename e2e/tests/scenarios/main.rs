@@ -23,6 +23,7 @@ mod scaled;
 mod screens;
 mod settings;
 mod snippet_edit;
+mod touch;
 mod tray;
 #[cfg(unix)]
 mod upgrade;
