@@ -14,6 +14,7 @@ use crate::config::AppConfig;
 use crate::i18n::{tr, LANGUAGES};
 use crate::launcher::{default_file, get_launcher_config_path, LauncherFile};
 use crate::snippets::SnippetsStore;
+use crate::state::appearance::ColorScheme;
 use crate::state::scrollbar::Scrollbar;
 use crate::state::settings::SettingsPage;
 use crate::sys::{autostart, update};
@@ -30,6 +31,8 @@ const GITHUB_URL: &str = "https://github.com/noppomario/uti";
 #[derive(Debug)]
 pub enum Event {
     Language(String),
+    ColorScheme(String),
+    Glass(bool),
     Size(String),
     /// Back to the default window size of the current `theme.size`.
     ResetWindowSize,
@@ -69,12 +72,24 @@ pub struct SettingsUi {
     /// Says why launcher.json cannot be edited.
     launcher_invalid: adw::ActionRow,
     reset_size: gtk::Button,
+    glass: adw::SwitchRow,
+    /// Subtitles of `glass` where it can be used and where not.
+    glass_says: [String; 2],
 }
 
 impl SettingsUi {
     /// Enables the reset button if the popup was `resized`.
     pub fn set_resized(&self, resized: bool) {
         self.reset_size.set_sensitive(resized);
+    }
+
+    /// Shows whether the glass is `on`, or that it is not `available`. Not
+    /// reported as a change: the handler leaves an insensitive row alone.
+    pub fn set_glass(&self, available: bool, on: bool) {
+        self.glass.set_sensitive(false);
+        self.glass.set_active(available && on);
+        self.glass.set_subtitle(&self.glass_says[usize::from(!available)]);
+        self.glass.set_sensitive(available);
     }
 
     /// Page shown now.
@@ -128,6 +143,7 @@ impl SettingsUi {
     /// The open page and the rows of all pages by title, with their value.
     pub fn debug_state(&self) -> serde_json::Value {
         let mut rows = serde_json::Map::new();
+        let mut disabled = Vec::new();
         self.find_row(&mut |row| {
             let value = if let Some(r) = row.downcast_ref::<adw::SwitchRow>() {
                 serde_json::json!(r.is_active())
@@ -141,6 +157,9 @@ impl SettingsUi {
             };
             if row.is_visible() {
                 rows.insert(row.title().to_string(), value);
+                if !row.get_sensitive() {
+                    disabled.push(row.title().to_string());
+                }
             }
             None::<()>
         });
@@ -149,6 +168,7 @@ impl SettingsUi {
             "active": self.window.is_active(),
             "page": self.page().id(),
             "rows": rows,
+            "disabled": disabled,
             "told": ui::told(&self.window),
             "dialog": self.window.visible_dialog().is_some(),
         })
@@ -283,6 +303,35 @@ pub fn populate(
 
     // Appearance
     let appearance = adw::PreferencesGroup::new();
+    let scheme_labels: Vec<String> = ColorScheme::ALL
+        .iter()
+        .map(|s| t(&format!("appearance.theme.colorScheme.options.{}", s.id())))
+        .collect();
+    let current = ColorScheme::parse(&config.theme.color_scheme);
+    let scheme = combo(
+        &t("appearance.theme.colorScheme.label"),
+        &scheme_labels,
+        ColorScheme::ALL.iter().position(|s| *s == current).unwrap_or(0) as u32,
+    );
+    let e = on_event.clone();
+    scheme.connect_selected_notify(move |row| {
+        if let Some(s) = ColorScheme::ALL.get(row.selected() as usize) {
+            e(Event::ColorScheme(s.id().to_string()));
+        }
+    });
+    appearance.add(&scheme);
+    // App says whether it can be used (`set_glass`).
+    let glass = adw::SwitchRow::builder()
+        .title(t("appearance.theme.glass.label"))
+        .sensitive(false)
+        .build();
+    let e = on_event.clone();
+    glass.connect_active_notify(move |row| {
+        if row.get_sensitive() {
+            e(Event::Glass(row.is_active()));
+        }
+    });
+    appearance.add(&glass);
     let size_labels: Vec<String> =
         SIZES.iter().map(|s| t(&format!("appearance.theme.size.options.{s}"))).collect();
     let size = combo(
@@ -464,12 +513,10 @@ pub fn populate(
     // Sidebar
     let sidebar = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     for p in SettingsPage::ALL {
-        sidebar.append(
-            &gtk::Label::builder()
-                .label(t(&format!("sections.{}", p.id())))
-                .xalign(0.0)
-                .build(),
-        );
+        let row = gtk::Box::builder().spacing(12).build();
+        row.append(&gtk::Image::from_icon_name(p.icon()));
+        row.append(&gtk::Label::new(Some(&t(&format!("sections.{}", p.id())))));
+        sidebar.append(&row);
     }
     let split = adw::NavigationSplitView::new();
     let content = adw::NavigationPage::builder()
@@ -512,6 +559,9 @@ pub fn populate(
         stack,
         launcher_invalid,
         reset_size,
+        glass,
+        glass_says: ["description", "unavailable"]
+            .map(|says| t(&format!("appearance.theme.glass.{says}"))),
     };
     ui.set_launcher(launcher);
     ui.open(page);
@@ -638,6 +688,10 @@ mod tests {
         for lang in LANGUAGES {
             for s in SIZES {
                 let key = format!("appearance.theme.size.options.{s}");
+                assert_ne!(tr(lang, &key), key);
+            }
+            for s in ColorScheme::ALL {
+                let key = format!("appearance.theme.colorScheme.options.{}", s.id());
                 assert_ne!(tr(lang, &key), key);
             }
             for s in Scrollbar::ALL {

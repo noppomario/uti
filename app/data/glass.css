@@ -1,0 +1,31 @@
+/* Frosted glass (theme.glass), on top of style.css. Loaded only where the
+   desktop blurs what is behind a window: without blur, text on a see-through
+   window is hard to read. GTK asks the compositor for the blur. */
+window.uti-popup {
+  /* Faint text stays as readable as without glass, whatever is behind. */
+  --dim-opacity: 70%;
+  background-color: alpha(var(--window-bg-color), 0.6);
+  backdrop-filter: blur(30px);
+}
+popover.uti-cascade > contents {
+  background-color: alpha(var(--window-bg-color), 0.66);
+  backdrop-filter: blur(30px);
+}
+@media (prefers-color-scheme: dark) {
+  window.uti-popup {
+    --dim-opacity: 85%;
+    background-color: alpha(var(--window-bg-color), 0.72);
+  }
+  popover.uti-cascade > contents {
+    background-color: alpha(var(--window-bg-color), 0.76);
+  }
+}
+window.uti-popup toolbarview > .top-bar,
+window.uti-popup toolbarview > .bottom-bar,
+window.uti-popup headerbar,
+window.uti-popup searchbar > revealer > box {
+  background: none;
+}
+.uti-popup .navigation-sidebar:not(.uti-tree-inactive) > row:selected:not(.uti-path) {
+  background-color: alpha(var(--accent-bg-color), 0.42);
+}

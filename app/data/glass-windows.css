@@ -1,0 +1,16 @@
+/* Windows only (appended to glass.css). Acrylic fills the whole native window
+   (desktop/windows/glass.rs): no shadow of GTK's around it, and the corners
+   that Windows cuts. */
+window.uti-popup {
+  margin: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  outline: none;
+  backdrop-filter: none;
+}
+popover.uti-cascade > contents {
+  margin: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  backdrop-filter: none;
+}

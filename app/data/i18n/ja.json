@@ -36,6 +36,19 @@
   },
   "appearance": {
     "theme": {
+      "colorScheme": {
+        "label": "配色",
+        "options": {
+          "system": "システムに合わせる",
+          "light": "ライト",
+          "dark": "ダーク"
+        }
+      },
+      "glass": {
+        "label": "すりガラス",
+        "description": "ウィンドウの背景をぼかして透かします",
+        "unavailable": "このデスクトップでは使えません"
+      },
       "size": {
         "label": "ウィンドウサイズ",
         "options": {

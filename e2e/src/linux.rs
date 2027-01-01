@@ -101,6 +101,26 @@ pub fn set_dark(dark: bool) {
     run("gsettings", &["set", "org.gnome.desktop.interface", "color-scheme", scheme]);
 }
 
+pub fn set_high_contrast(on: bool) {
+    let on = if on { "true" } else { "false" };
+    run("gsettings", &["set", "org.gnome.desktop.a11y.interface", "high-contrast", on]);
+}
+
+/// Mutter does from GNOME 51 on and Hyprland always, KWin only with a graphics
+/// card, and Sway does not.
+pub fn blurs(desktop: Desktop) -> bool {
+    let gnome = || {
+        let version = run("gnome-shell", &["--version"]);
+        let major = version.split([' ', '.']).find_map(|part| part.parse::<u32>().ok());
+        major.expect("the version of GNOME Shell") >= 51
+    };
+    match desktop {
+        Desktop::Gnome => gnome(),
+        Desktop::Hyprland => true,
+        _ => false,
+    }
+}
+
 /// What starts uti with the session.
 pub fn autostart(work: &Path) -> Option<String> {
     std::fs::read_to_string(work.join("config/autostart/uti.desktop")).ok()

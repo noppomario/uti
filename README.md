@@ -32,7 +32,7 @@
 - 📌 **Window Pinning**: Pin button keeps the window always-on-top with auto-hide disabled
 - 🖥️ **Panel Menu**: Show/Hide, Settings and more from the GNOME panel (uti for GNOME) or the tray (KDE Plasma, Hyprland, Windows)
 - 📍 **Cursor Positioning**: Window appears at cursor location on GNOME, KDE Plasma, Hyprland and Windows
-- 🎨 **Native Look**: GTK4 / libadwaita; follows the system light/dark style and accent color
+- 🎨 **Native Look**: GTK4 / libadwaita; follows the system light/dark style (or your choice) and accent color, with frosted glass where the desktop can blur
 - 🔄 **Auto-start**: Optional auto-start on login (Settings)
 
 ## 📋 System Requirements
@@ -282,6 +282,8 @@ Configuration file: `~/.config/uti/config.json`
 ```json
 {
   "theme": {
+    "colorScheme": "system",
+    "glass": true,
     "size": "normal",
     "scrollbar": "overlay"
   },
@@ -296,6 +298,8 @@ Configuration file: `~/.config/uti/config.json`
 
 | Option | Type | Default | Description |
 | ------ | ---- | ------- | ----------- |
+| `theme.colorScheme` | string | `system` | `system` (follow its light/dark style), `light`, `dark` |
+| `theme.glass` | boolean | `true` | Frosted glass: the blurred background shows through the window. GNOME 51, KDE Plasma 6.7, Hyprland 0.56 (with GTK 4.24) and Windows 11 22H2 or later; elsewhere, and with high contrast, the window is opaque |
 | `theme.size` | string | `normal` | `minimal` (dense; key hints hidden, search bar shown while searching), `normal`, `wide` |
 | `theme.windowSizes` | object | none | Window `[width, height]` by `theme.size`, saved when the pinned window is resized |
 | `theme.scrollbar` | string | `overlay` | List scrollbar: `overlay` (shown while scrolling), `always`, `hidden` (still scrolls) |
@@ -305,7 +309,7 @@ Configuration file: `~/.config/uti/config.json`
 | `mouse.leftRightClick` | boolean | `false` | Show the window on a right click while holding left, anywhere. Mice with real buttons only; uti-daemon grabs them and re-emits their events (left is the left button, also when the desktop swaps them), and the desktop's left long-press menu is disabled |
 | `hotkey` | string | none | Windows only: a shortcut such as `Ctrl+Shift+V` that replaces double Ctrl (read at start); Shift alone is not enough for a letter, digit or Space |
 
-Colors follow the system style (on Omarchy, the theme's accent); `theme.color` and `theme.accentColor` are ignored.
+The accent color is the system's (on Omarchy, the theme's); `theme.color` and `theme.accentColor` are ignored.
 
 A `config.json` or `snippets.json` that cannot be read is kept beside as `.broken` (`.broken-2` and
 so on if there is one already) when uti writes a new one.

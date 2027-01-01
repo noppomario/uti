@@ -143,6 +143,11 @@ impl Gnome {
 }
 
 impl Desktop for Gnome {
+    #[cfg(target_os = "linux")]
+    fn blurs(&self) -> bool {
+        super::wayland::blur::supported()
+    }
+
     fn position_at_pointer(&self, ready: Box<dyn FnOnce()>) {
         match self.conn.clone() {
             Some(conn) => {

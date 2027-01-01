@@ -18,7 +18,11 @@ windows = "Windows"
 [unchecked.sway]
 "mouse.desktop-double-click" = "not offered: Sway does not tell whether the pointer is on a window"
 
+[unchecked.kwin]
+"appearance.screen" = "not visible: KWin draws the screen only with a graphics card"
+
 [unchecked.windows]
+"appearance.contrast" = "no difference: uti has no glass there"
 "apps-power.category" = "does not exist: the Start menu has no categories"
 "apps-power.installed" = "not offered: Windows does not tell uti what the Start menu gets"
 "external.app" = "does not exist: Windows has no desktop files"
@@ -52,6 +56,7 @@ upgrade = ["ubuntu"] # where a released package can be installed as it is
 
 # How long each takes about, one at a time, to share them out evenly.
 [seconds]
+appearance = 25
 apps-power = 14
 basics = 10
 clipboard = 26
@@ -251,6 +256,14 @@ updates = "Check for Updates opens GNOME Software or the releases page"
 reset-launcher = "resetting the Launcher asks first, then brings the default items back"
 broken-files = "with broken files uti starts, and nothing written in them is lost"
 first-start = "uti starts without any files, with default Launcher items"
+
+[appearance]
+scheme = "light, dark or the system's colors, as Settings says, at once and after a restart"
+glass = "frosted glass is on from the start and can be turned off; where the desktop has no blur, Settings says so"
+contrast = "with high contrast nothing shines through"
+shape = "window, tabs, search entry and rows have the same gap to each other, and round corners, in every size"
+colors = "background, selected row and text are drawn in the colors they should have, readable, the same on every tab: light and dark, with glass and without"
+screen = "on the screen the glass shows a blur of what is behind it, and without glass nothing of it"
 
 [hotkey]
 shows = "the hotkey of config.json shows and hides it"

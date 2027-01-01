@@ -1,6 +1,54 @@
 /* Main popup tweaks on top of libadwaita. Colors follow the system
  * (light / dark and accent); only layout is set here. */
 
+/* Window, tabs, search entry and rows have the same gaps, and corners that
+ * fit into each other: one glance, one shape. Density (below) has the values
+ * of minimal. */
+window.uti-popup {
+  border-radius: 18px;
+}
+window.uti-popup headerbar {
+  min-height: 0;
+}
+window.uti-popup toolbarview > .top-bar .collapse-spacing {
+  padding: 0;
+}
+/* The header bar is a pixel wider than the window on both sides. */
+window.uti-popup headerbar > windowhandle > box {
+  padding: 8px 9px 0;
+}
+window.uti-popup .uti-tabs {
+  border-radius: 10px;
+}
+window.uti-popup .uti-tabs toggle {
+  border-radius: 7px;
+}
+window.uti-popup headerbar button {
+  border-radius: 10px;
+}
+window.uti-popup searchbar > revealer > box {
+  padding: 8px;
+}
+window.uti-popup searchbar entry {
+  border-radius: 10px;
+}
+window.uti-popup scrolledwindow .navigation-sidebar {
+  padding: 0;
+}
+window.uti-popup scrolledwindow .navigation-sidebar > row {
+  margin-left: 8px;
+  margin-right: 8px;
+  border-radius: 10px;
+}
+
+/* One highlight for the selected row of every list, in the accent color. */
+.uti-popup .navigation-sidebar > row:selected {
+  background-color: alpha(var(--accent-bg-color), 0.25);
+}
+.uti-popup .navigation-sidebar > row:focus-visible {
+  outline-color: transparent;
+}
+
 /* Equal-width tab buttons with room to hit. */
 .uti-tabs toggle {
   min-width: 40px;
@@ -8,10 +56,10 @@
 }
 
 /* List rows: one height, aligned number column. The right padding keeps
- * row buttons clear of the 24px overlay scrollbar (with the row's 6px margin). */
+ * row buttons clear of the 24px overlay scrollbar (with the row's 8px margin). */
 .uti-row-box {
   min-height: 36px;
-  padding: 0 18px 0 6px;
+  padding: 0 16px 0 4px;
 }
 .uti-index {
   font-feature-settings: "tnum";
@@ -47,12 +95,15 @@ window.density-normal .uti-row-button {
   -gtk-icon-size: 14px;
 }
 
-/* Minimal: dense, flat list in the spirit of classic clipboard tools. */
+/* Minimal: a dense list in the spirit of classic clipboard tools. */
+window.density-minimal {
+  border-radius: 12px;
+}
 window.density-minimal headerbar {
   min-height: 0;
 }
 window.density-minimal headerbar > windowhandle > box {
-  padding: 2px 4px;
+  padding: 4px 5px 0;
 }
 window.density-minimal .uti-tabs {
   ---group-padding: 1px;
@@ -69,27 +120,28 @@ window.density-minimal headerbar button {
   min-width: 22px;
   min-height: 20px;
   padding: 0 2px;
+  border-radius: 6px;
 }
 window.density-minimal searchbar > revealer > box {
-  padding: 2px 4px;
+  padding: 4px 4px 0;
 }
 window.density-minimal searchbar entry {
   min-height: 22px;
-  border-radius: 5px;
+  border-radius: 6px;
 }
-window.density-minimal .navigation-sidebar {
-  padding: 0;
+window.density-minimal scrolledwindow .navigation-sidebar {
+  padding: 4px 0;
 }
-window.density-minimal .navigation-sidebar > row {
+window.density-minimal scrolledwindow .navigation-sidebar > row {
   min-height: 0;
   padding: 0;
-  margin: 0;
-  border-radius: 0;
+  margin: 0 4px;
+  border-radius: 6px;
 }
 window.density-minimal .uti-row-box {
   min-height: 24px;
-  padding: 0 24px 0 4px;
-  border-spacing: 6px;
+  padding: 0 20px 0 2px;
+  border-spacing: 5px;
   font-size: 0.85em;
 }
 window.density-minimal .uti-row-button {
@@ -101,11 +153,11 @@ window.density-minimal .uti-row-button {
  * matches the left. After the density rules so it wins over them. */
 window.scrollbar-always .uti-row-box,
 window.scrollbar-hidden .uti-row-box {
-  padding-right: 6px;
+  padding-right: 4px;
 }
 window.density-minimal.scrollbar-always .uti-row-box,
 window.density-minimal.scrollbar-hidden .uti-row-box {
-  padding-right: 4px;
+  padding-right: 0;
 }
 
 /* Launcher levels (ADR-037): one highlight that follows both the pointer
@@ -114,15 +166,9 @@ window.density-minimal.scrollbar-hidden .uti-row-box {
 .uti-tree > row:hover {
   background-color: transparent;
 }
-.uti-tree > row:focus-visible {
-  outline-color: transparent;
-}
-.uti-tree > row.uti-path,
-.uti-tree.uti-tree-inactive > row:selected {
+.uti-popup .uti-tree > row.uti-path,
+.uti-popup .uti-tree.uti-tree-inactive > row:selected {
   background-color: alpha(currentColor, 0.1);
-}
-.uti-tree:not(.uti-tree-inactive) > row:selected {
-  background-color: alpha(@accent_bg_color, 0.25);
 }
 .uti-tree > row.uti-separator {
   min-height: 0;
@@ -139,19 +185,19 @@ window.density-minimal.scrollbar-hidden .uti-row-box {
 .uti-drop-dot {
   min-width: 2px;
   min-height: 2px;
-  border: 2px solid @accent_bg_color;
+  border: 2px solid var(--accent-bg-color);
   border-radius: 50%;
-  background-color: @window_bg_color;
+  background-color: var(--window-bg-color);
 }
 .uti-drop-bar {
   min-height: 2px;
   border-radius: 1px;
-  background-color: @accent_bg_color;
+  background-color: var(--accent-bg-color);
 }
 list > row.uti-drop-into,
 .uti-tree > row.uti-drop-into {
-  background-color: alpha(@accent_bg_color, 0.35);
-  box-shadow: inset 0 0 0 2px @accent_bg_color;
+  background-color: alpha(var(--accent-bg-color), 0.35);
+  box-shadow: inset 0 0 0 2px var(--accent-bg-color);
 }
 list > row.uti-dragging {
   opacity: 0.4;
@@ -164,13 +210,14 @@ list > row.uti-dragging {
 /* A level looks like the main list continued, not like a bubble. */
 popover.uti-cascade > contents {
   min-width: 160px;
-  padding: 4px 0;
-  border-radius: 8px;
-  background-color: @window_bg_color;
-  color: @window_fg_color;
+  padding: 6px 0;
+  border-radius: 16px;
+  background-color: var(--window-bg-color);
+  color: var(--window-fg-color);
 }
-popover.uti-cascade .navigation-sidebar {
+window.density-minimal popover.uti-cascade > contents {
   padding: 0;
+  border-radius: 10px;
 }
 /* The item palette (ADR-040): title, tabs and category above, a hint
  * below. */
@@ -221,13 +268,12 @@ window.density-minimal .uti-editor-body {
 
 /* Key hints under the list. */
 .uti-footer {
-  padding: 6px 12px;
+  padding: 4px 14px 5px;
 }
 
 /* Layer-shell popup (KDE Plasma, wlroots): the compositor configures it
-   like a tiled window, which drops the CSD corners and outline. */
+   like a tiled window, which drops the CSD outline. */
 window.uti-popup.uti-layer {
-  border-radius: 15px;
   box-shadow: inset 0 0 0 1px alpha(black, 0.12);
 }
 

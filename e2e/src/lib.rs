@@ -7,8 +7,10 @@ mod keys;
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
 mod os;
+pub mod picture;
 mod state;
 
+use picture::Picture;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::fmt::Debug;
@@ -817,6 +819,39 @@ impl Uti {
         if !poll(2 * PATIENCE, || last.exists() && fs::copy(&last, &copy).is_ok()) {
             panic!("no picture for {name}");
         }
+    }
+
+    /// The picture that [`Uti::snapshot`] saved as `name`.
+    pub fn snapshot_picture(&self, name: &str) -> Picture {
+        self.picture(&format!("{name}.look.png"))
+    }
+
+    /// The one that [`Uti::screenshot`] saved.
+    pub fn screen_picture(&self, name: &str) -> Picture {
+        self.picture(&format!("{name}.png"))
+    }
+
+    /// uti decodes it: nothing else here can on every desktop.
+    fn picture(&self, file: &str) -> Picture {
+        let path = self.work.join(file);
+        let path = path.to_str().expect("a path in UTF-8");
+        let decoded = format!("{path}.rgba");
+        self.action("debug-key", &format!("decode:{path}"));
+        assert!(wait_for(|| Path::new(&decoded).exists()), "{file} is not decoded");
+        let picture = Picture::new(&fs::read(&decoded).expect("the decoded picture"));
+        let _ = fs::remove_file(decoded);
+        picture
+    }
+
+    /// Whether this desktop blurs what is behind a see-through window, by what
+    /// it is and not by what uti finds.
+    pub fn desktop_blurs(&self) -> bool {
+        os::blurs(self.desktop)
+    }
+
+    /// Turns high contrast on or off.
+    pub fn set_high_contrast(&self, on: bool) {
+        os::set_high_contrast(on);
     }
 
     /// Bares the desktop's background until it is dropped.

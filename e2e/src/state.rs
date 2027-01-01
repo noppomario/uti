@@ -48,7 +48,13 @@ pub struct State {
     /// Whether it asks something.
     pub dialog: bool,
     pub scrollbar: Option<String>,
+    /// The entry, where it is shown.
+    pub search: Option<Rect>,
     pub dark: bool,
+    /// Whether the popup is see-through.
+    pub glass: bool,
+    /// The accent color.
+    pub accent: [u8; 3],
     /// Whether the text of the popup is light, as it has to be on a dark background.
     pub light_text: bool,
     pub settings: Option<Settings>,
@@ -133,6 +139,8 @@ pub struct Settings {
     pub page: String,
     /// Titles and values.
     pub rows: Map<String, Value>,
+    /// Titles of the rows that cannot be changed.
+    pub disabled: Vec<String>,
     /// What it says at the bottom for some seconds.
     pub told: Option<String>,
     /// Whether it asks something.

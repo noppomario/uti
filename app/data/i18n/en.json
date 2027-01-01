@@ -36,6 +36,19 @@
   },
   "appearance": {
     "theme": {
+      "colorScheme": {
+        "label": "Color Scheme",
+        "options": {
+          "system": "Follow System",
+          "light": "Light",
+          "dark": "Dark"
+        }
+      },
+      "glass": {
+        "label": "Frosted Glass",
+        "description": "Let the blurred background show through the window",
+        "unavailable": "Not available on this desktop"
+      },
       "size": {
         "label": "Window Size",
         "options": {

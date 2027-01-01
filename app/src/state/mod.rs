@@ -3,6 +3,7 @@
 // Omarchy runs only on the Wayland path.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub mod accent;
+pub mod appearance;
 pub mod drop;
 pub mod editor;
 pub mod launcher;

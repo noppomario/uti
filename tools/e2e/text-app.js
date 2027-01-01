@@ -2,7 +2,8 @@
 // with one text area that has the focus. Writes {text: the area's, active: it
 // has the keyboard} to argv[0] on every change, and does what JSON in `<argv[0]>.do` asks: {text}: put it in
 // the area; {secret}: copy it like a password manager; {clear: true}: take
-// back what it copied; {fullscreen: bool}.
+// back what it copied; {fullscreen: bool}; {stripes: true}: black and white
+// stripes in place of the area's background.
 
 import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib';
@@ -26,7 +27,7 @@ app.connect('activate', () => {
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
         const path = `${out}.do`;
         if (!GLib.file_test(path, GLib.FileTest.EXISTS)) return GLib.SOURCE_CONTINUE;
-        const {text, secret, clear, fullscreen} = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(path)[1]));
+        const {text, secret, clear, fullscreen, stripes} = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(path)[1]));
         if (text !== undefined) area.buffer.text = text;
         if (secret !== undefined)
             window.get_clipboard().set_content(
@@ -37,6 +38,11 @@ app.connect('activate', () => {
             );
         if (clear) window.get_clipboard().set_content(null);
         if (fullscreen !== undefined) fullscreen ? window.fullscreen() : window.unfullscreen();
+        if (stripes) {
+            const css = new Gtk.CssProvider();
+            css.load_from_string('textview, textview text { background: repeating-linear-gradient(0deg, black 0 20px, white 20px 40px); }');
+            Gtk.StyleContext.add_provider_for_display(window.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+        }
         GLib.unlink(path);
         return GLib.SOURCE_CONTINUE;
     });

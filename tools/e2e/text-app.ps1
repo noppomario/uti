@@ -48,6 +48,14 @@ $timer.add_Tick({
         # Maximized without a border it covers the taskbar.
         $form.WindowState = "Maximized"
     }
+    if ($has -contains "stripes") {
+        $stripes = [Drawing.Bitmap]::new(40, 40)
+        $pen = [Drawing.Graphics]::FromImage($stripes)
+        $pen.Clear([Drawing.Color]::White)
+        $pen.FillRectangle([Drawing.Brushes]::Black, 0, 0, 40, 20)
+        $form.BackgroundImage = $stripes
+        $box.Visible = $false
+    }
     Retry { [IO.File]::Delete("$Out.do") }
 })
 $timer.Start()

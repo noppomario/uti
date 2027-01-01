@@ -3270,3 +3270,45 @@ the reason, and what would change the decision. A review reads all of them befor
 **Positive**: one place to look, also for users. An open issue is still a bug that is going to be fixed.
 
 **Negative**: reading all of them costs more with each one.
+
+---
+
+## ADR-060
+
+### Glass only where the desktop blurs, and pictures checked against what they should show
+
+**Date**: 2027-01-01
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+The popup looked like any libadwaita window, and frosted glass was wanted on every desktop. An app cannot
+blur what is behind it, only ask the compositor, and not each can: GNOME 50 and Sway 1.12 do not.
+
+The comparison of pictures with those of main finds what changed, not what was wrong from the start: dark
+on Windows had black text for three releases.
+
+### Decision
+
+- One look, which replaces the old one: window, tabs, search entry and rows with the same gaps and corners
+  that fit, and the accent color as a light tint for the selected row of every list.
+- `theme.glass` is on by default and has no opacity to choose. uti asks the desktop whether it blurs, and
+  is opaque where it does not: text on a clear window is hard to read. Settings then says so.
+- `theme.colorScheme` is a new key. `theme.color` was ignored for years while uti wrote its default, `dark`,
+  into every file: reading it now would turn everyone dark.
+- The scenario `appearance` knows the colors and gaps uti should have and looks for them in pictures of the
+  popup and of the screen, over black and white stripes.
+
+### Alternatives Considered
+
+1. The old look as a setting: twice the styles to keep right, for a small difference.
+2. Glass without blur: unreadable over other text.
+3. An opacity setting: each value needs its own check that text stays readable.
+
+### Consequences
+
+**Positive**: a wrong color fails the gate on the desktop that has it, also the first time.
+
+**Negative**: a new version of libadwaita with other colors needs the scenario changed. KWin draws the screen
+only with a graphics card, so its glass is not seen in CI.

@@ -11,6 +11,7 @@
 //! elsewhere (Sway and other wlroots compositors, COSMIC) the popup opens at
 //! the center of the active monitor.
 
+pub mod blur;
 mod catcher;
 mod clipboard;
 mod hyprland;
@@ -362,6 +363,10 @@ impl Desktop for Wayland {
         window.set_keyboard_mode(KeyboardMode::OnDemand);
         resize::watch(window);
         watch_keyboard(window);
+    }
+
+    fn blurs(&self) -> bool {
+        blur::supported()
     }
 
     fn position_at_pointer(&self, ready: Box<dyn FnOnce()>) {

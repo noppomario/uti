@@ -27,6 +27,18 @@ impl SettingsPage {
         }
     }
 
+    /// Sidebar icon: GNOME Settings' own where it has such a page, else the
+    /// one of the popup's tab.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::General => "emblem-system-symbolic",
+            Self::Appearance => "preferences-desktop-appearance-symbolic",
+            Self::Snippets => "starred-symbolic",
+            Self::Launcher => "view-app-grid-symbolic",
+            Self::About => "help-about-symbolic",
+        }
+    }
+
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|p| p.id() == id)
     }

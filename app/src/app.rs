@@ -32,6 +32,7 @@ use crate::launcher::recent_files;
 use crate::launcher::{get_launcher_config_path, LauncherFile, LauncherNode, NodeKind};
 use crate::settings;
 use crate::snippets::SnippetsStore;
+use crate::state::appearance::{self, ColorScheme};
 use crate::state::drop::{self, Hit, Spot};
 use crate::state::editor::{EditTarget, NewNode};
 use crate::state::launcher::{match_command, rank, SearchText};
@@ -54,6 +55,12 @@ const MENU_SETTLE: std::time::Duration = std::time::Duration::from_millis(150);
 const DIALOG_SETTLE: std::time::Duration = std::time::Duration::from_millis(1500);
 /// Writes the config at most this often while the window is resized.
 const RESIZE_SAVE_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
+/// Frosted glass, on top of style.css.
+#[cfg(not(windows))]
+const GLASS: &str = include_str!("../data/glass.css");
+#[cfg(windows)]
+const GLASS: &str =
+    concat!(include_str!("../data/glass.css"), include_str!("../data/glass-windows.css"));
 const RELEASES_URL: &str = "https://github.com/noppomario/uti/releases";
 
 /// Messages handled by the main window.
@@ -69,6 +76,8 @@ pub enum Msg {
     Resized,
     /// The extension has the position request; show the window now.
     Present,
+    /// High contrast, or dark, was turned on or off.
+    StyleChanged,
     FocusChanged(bool),
     /// GNOME Shell (desktop background, panel) was clicked.
     ShellPressed,
@@ -330,6 +339,8 @@ struct App {
     cascade: Vec<CascadeLevel>,
     config: AppConfig,
     settings: Option<settings::SettingsUi>,
+    /// The stylesheet of the glass, while the popup is see-through.
+    glass: Option<gtk::CssProvider>,
     drag: Option<DragState>,
     palette: Option<OpenPalette>,
     /// The item editor beside the popup, when open.
@@ -540,6 +551,7 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         cascade: Vec::new(),
         config,
         settings: None,
+        glass: None,
         drag: None,
         drag_token: 0,
         drags: Rc::default(),
@@ -554,6 +566,12 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
     let t = tx.clone();
     let app_monitor = gio::AppInfoMonitor::get();
     app_monitor.connect_changed(move |_| send(&t, Msg::AppsChanged));
+    let t = tx.clone();
+    let style = adw::StyleManager::default();
+    style.connect_high_contrast_notify(move |_| send(&t, Msg::StyleChanged));
+    let t = tx.clone();
+    style.connect_dark_notify(move |_| send(&t, Msg::StyleChanged));
+    model.apply_color_scheme();
     model.apply_scrollbar();
     for tab in Tab::ALL {
         model.refresh(tab);
@@ -684,7 +702,12 @@ impl App {
             },
             // Hidden again before the desktop knew where to show it.
             Msg::Present if !self.window.is_visible() => None,
+            Msg::StyleChanged => {
+                self.sync_glass();
+                None
+            },
             Msg::Present => {
+                self.sync_glass();
                 self.desktop.present(self.ui.root.upcast_ref());
                 self.sync_focus();
                 if !self.rows_fitted.get() && !self.config.theme.resized() {
@@ -2747,6 +2770,7 @@ impl App {
             });
             self.settings = Some(self.populate_settings(&window, page));
         }
+        self.sync_glass();
         if let Some(ui) = &self.settings {
             ui.open(page);
             self.desktop.raise(ui.window.upcast_ref());
@@ -2773,6 +2797,7 @@ impl App {
     fn repopulate_settings(&mut self) {
         if let Some(ui) = self.settings.take() {
             self.settings = Some(self.populate_settings(&ui.window, ui.page()));
+            self.sync_glass();
         }
     }
 
@@ -2807,6 +2832,14 @@ impl App {
                 // Rebuilt after the combo's handler returns.
                 let t = self.tx.clone();
                 glib::idle_add_local_once(move || send(&t, Msg::RepopulateSettings));
+            },
+            settings::Event::ColorScheme(scheme) => {
+                self.config.theme.color_scheme = scheme;
+                self.apply_color_scheme();
+            },
+            settings::Event::Glass(on) => {
+                self.config.theme.glass = on;
+                self.sync_glass();
             },
             settings::Event::Size(size) => {
                 self.save_window_size();
@@ -2898,9 +2931,45 @@ impl App {
         self.window.set_left_right_click(self.config.mouse.left_right_click);
         self.sync_mouse_triggers();
         self.history.max_items = self.config.clipboard_history_limit;
+        self.apply_color_scheme();
+        self.sync_glass();
         self.apply_size();
         self.apply_scrollbar();
         self.apply_language();
+    }
+
+    /// Applies `theme.colorScheme` to every window.
+    fn apply_color_scheme(&self) {
+        let scheme = match ColorScheme::parse(&self.config.theme.color_scheme) {
+            ColorScheme::System => adw::ColorScheme::Default,
+            ColorScheme::Light => adw::ColorScheme::ForceLight,
+            ColorScheme::Dark => adw::ColorScheme::ForceDark,
+        };
+        adw::StyleManager::default().set_color_scheme(scheme);
+    }
+
+    /// Makes the popup see-through, or not, as `theme.glass` and the desktop
+    /// have it now, and shows in Settings whether it can be.
+    fn sync_glass(&mut self) {
+        let blurs = self.desktop.blurs();
+        let high_contrast = adw::StyleManager::default().is_high_contrast();
+        let on = appearance::glass(self.config.theme.glass, blurs, high_contrast);
+        let display = WidgetExt::display(&self.ui.root);
+        match self.glass.take() {
+            Some(css) if !on => gtk::style_context_remove_provider_for_display(&display, &css),
+            None if on => {
+                let css = ui::stylesheet(GLASS);
+                // Above style.css, whose rules it replaces.
+                let priority = gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1;
+                gtk::style_context_add_provider_for_display(&display, &css, priority);
+                self.glass = Some(css);
+            },
+            unchanged => self.glass = unchanged,
+        }
+        self.desktop.set_glass(self.ui.root.upcast_ref(), on);
+        if let Some(ui) = &self.settings {
+            ui.set_glass(blurs, self.config.theme.glass);
+        }
     }
 
     /// Re-labels the main window in the configured language.
@@ -3325,6 +3394,11 @@ impl App {
                 })
             })
             .collect();
+        let search = self.ui.search.compute_bounds(root).filter(|_| self.ui.search.is_mapped());
+        let search = search.map(|b| [b.x(), b.y(), b.width(), b.height()]);
+        let accent = adw::StyleManager::default().accent_color_rgba();
+        let accent =
+            [accent.red(), accent.green(), accent.blue()].map(|c| (c * 255.0).round() as u8);
         serde_json::json!({
             "visible": root.is_visible(),
             // Has the keyboard.
@@ -3386,6 +3460,10 @@ impl App {
                 .iter()
                 .find(|s| root.has_css_class(s.css_class()))
                 .map(|s| s.id()),
+            // The entry, where it is shown.
+            "search": search,
+            "glass": self.glass.is_some(),
+            "accent": accent,
             "dark": adw::StyleManager::default().is_dark(),
             "lightText": ui::is_light(&root.color()),
             "settings": self.settings.as_ref().map(settings::SettingsUi::debug_state),
@@ -3665,8 +3743,6 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
     toolbar.add_top_bar(&search_bar);
     toolbar.set_content(Some(&stack));
     toolbar.add_bottom_bar(&footer);
-    // Opaque footer with a separator, so list rows never show through.
-    toolbar.set_bottom_bar_style(adw::ToolbarStyle::RaisedBorder);
     toolbar.set_reveal_bottom_bars(size.show_footer());
 
     let (width, height) = theme.window_size();
@@ -4049,8 +4125,10 @@ fn fit_to_rows(
     // Not one of another tab, which may have other rows.
     let listbox = lists.get(&tab).filter(|list| list.is_mapped())?;
     // Two rows are needed to know the pitch.
-    let a = listbox.row_at_index(0)?.compute_bounds(listbox)?;
-    let b = listbox.row_at_index(1)?.compute_bounds(listbox)?;
+    // In the parent's coordinates, which count the padding of the list.
+    let parent = listbox.parent()?;
+    let a = listbox.row_at_index(0)?.compute_bounds(&parent)?;
+    let b = listbox.row_at_index(1)?.compute_bounds(&parent)?;
     let scrolled = listbox.ancestor(gtk::ScrolledWindow::static_type())?;
     let top = f64::from(a.y());
     let pitch = f64::from(b.y() - a.y());
@@ -4122,6 +4200,27 @@ fn debug_snapshot(root: &adw::ApplicationWindow, popovers: &[gtk::Popover]) {
         }
         glib::ControlFlow::Break
     });
+}
+
+/// Development aid: writes the picture `path` to `<path>.rgba` for a check of
+/// its colors: width and height (32 bits, little endian), then the pixels.
+fn decode(path: &str) {
+    let written = gdk::Texture::from_filename(path).map(|texture| {
+        let mut downloader = gdk::TextureDownloader::new(&texture);
+        downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
+        let (pixels, stride) = downloader.download_bytes();
+        let (width, height) = (texture.width(), texture.height());
+        let mut out = [width.to_le_bytes(), height.to_le_bytes()].concat();
+        for line in pixels.chunks(stride) {
+            out.extend(&line[..width as usize * 4]);
+        }
+        // Written whole, then renamed: scripts wait for the file.
+        let tmp = format!("{path}.tmp");
+        std::fs::write(&tmp, out).and_then(|()| std::fs::rename(&tmp, format!("{path}.rgba")))
+    });
+    if !matches!(written, Ok(Ok(()))) {
+        eprintln!("Not decoded: {path}: {written:?}");
+    }
 }
 
 /// The window and the visible ones of `popovers` as a PNG.
@@ -4206,6 +4305,7 @@ fn register_actions(app: &adw::Application, tx: &Sender) {
                 // The Settings window's close button.
                 Some("close-settings") => return send(&t, Msg::DebugSetting("close".into())),
                 Some("snap-settings") => return send(&t, Msg::DebugSnapshotSettings),
+                Some(key) if key.starts_with("decode:") => return decode(&key["decode:".len()..]),
                 // Anything else: `UTI_DEBUG_SNAPSHOT` with open popovers.
                 _ => return send(&t, Msg::DebugSnapshot),
             };

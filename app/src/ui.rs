@@ -25,6 +25,21 @@ pub fn tab_label(tab: Tab) -> (&'static str, &'static str) {
     }
 }
 
+/// A provider of `css`, which knows whether uti is light or dark.
+pub fn stylesheet(css: &str) -> gtk::CssProvider {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(css);
+    if let Some(settings) = gtk::Settings::default() {
+        // GTK tells only its own stylesheets: without this, `@media (prefers-color-scheme)`
+        // in ours is always light.
+        settings
+            .bind_property("gtk-interface-color-scheme", &provider, "prefers-color-scheme")
+            .sync_create()
+            .build();
+    }
+    provider
+}
+
 /// Search placeholder for a list tab.
 pub fn search_placeholder(tab: Tab) -> &'static str {
     match tab {

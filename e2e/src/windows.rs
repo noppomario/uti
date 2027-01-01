@@ -103,6 +103,14 @@ pub fn in_path(_: &str) -> bool {
 }
 
 /// Changes the setting, and tells the windows.
+/// Not offered to the scenarios there: a sign-out would be needed.
+pub fn set_high_contrast(_: bool) {}
+
+/// Windows Server 2025 has acrylic, like Windows 11.
+pub fn blurs(_: Desktop) -> bool {
+    true
+}
+
 pub fn set_dark(dark: bool) {
     let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     let light = if dark { "0" } else { "1" };

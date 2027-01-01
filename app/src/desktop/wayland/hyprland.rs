@@ -35,6 +35,21 @@ fn request(socket: &std::path::Path, command: &str) -> std::io::Result<String> {
     Ok(answer)
 }
 
+/// Whether windows are blurred (`decoration:blur:enabled`), or `None` if this
+/// is not Hyprland or it does not tell.
+pub fn blurs() -> Option<bool> {
+    parse_option(&request(&socket()?, "j/getoption decoration:blur:enabled").ok()?)
+}
+
+/// Reads an option that is on or off: a number, since some version a boolean.
+fn parse_option(json: &str) -> Option<bool> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    ["bool", "int"].into_iter().find_map(|key| {
+        let value = v.get(key)?;
+        value.as_bool().or_else(|| value.as_i64().map(|n| n != 0))
+    })
+}
+
 /// Reads `{"x": .., "y": ..}`.
 fn parse_cursor(json: &str) -> Option<(i32, i32)> {
     let v: Value = serde_json::from_str(json).ok()?;
@@ -177,6 +192,14 @@ mod tests {
         assert_eq!(parse_cursor(r#"{"x": 1200, "y": -30}"#), Some((1200, -30)));
         assert_eq!(parse_cursor(r#"{"x": 10.6, "y": 3}"#), Some((11, 3)));
         assert_eq!(parse_cursor("ok"), None);
+    }
+
+    #[test]
+    fn reads_whether_windows_are_blurred() {
+        assert_eq!(parse_option(r#"{"option": "x", "int": 1, "set": true}"#), Some(true));
+        assert_eq!(parse_option(r#"{"option": "x", "int": 0, "set": true}"#), Some(false));
+        assert_eq!(parse_option(r#"{"option": "x", "bool": false, "set": true}"#), Some(false));
+        assert_eq!(parse_option("no such option"), None);
     }
 
     #[test]

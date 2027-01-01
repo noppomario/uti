@@ -63,4 +63,6 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [055](records.md#adr-055) | Each system's usual package service, and the Open Build Service for Arch | 2026-12-24 | Accepted (extends ADR-046, ADR-051) |
 | [056](records.md#adr-056) | The merge gate is the quality check | 2026-12-24 | Accepted (extends ADR-050; changed by ADR-057) |
 | [057](records.md#adr-057) | A review ends with a decision on every finding | 2026-12-26 | Accepted (updates ADR-056; changed by ADR-058) |
-| [058](records.md#adr-058) | Minor old bugs are neither fixed nor filed | 2026-12-29 | Accepted (updates ADR-057) |
+| [058](records.md#adr-058) | Minor old bugs are neither fixed nor filed | 2026-12-29 | Accepted (updates ADR-057; changed by ADR-059) |
+| [059](records.md#adr-059) | Known bugs that are not fixed are closed issues | 2026-12-29 | Accepted (updates ADR-058) |
+| [060](records.md#adr-060) | Glass only where the desktop blurs, and pictures checked against what they should show | 2027-01-01 | Accepted |
