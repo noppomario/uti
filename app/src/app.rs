@@ -785,7 +785,12 @@ impl App {
                 if let Some(ui) = &self.settings {
                     ui.show_shortcuts(&self.config.language);
                 }
-                None
+                // Where the popup holds the keyboard it would keep it.
+                if self.ui.pin.is_active() {
+                    None
+                } else {
+                    self.window.hide()
+                }
             },
             Msg::Setting(event) => {
                 self.apply_setting(event);

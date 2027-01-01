@@ -623,6 +623,7 @@ impl Backend for Wayland {
         let name = match key {
             Key::Enter => "Return".into(),
             Key::Char(' ') => "space".into(),
+            Key::Char('?') => "question".into(),
             Key::Char(ch) => ch.to_string(),
             named => format!("{named:?}"),
         };
