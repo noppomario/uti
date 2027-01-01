@@ -59,6 +59,11 @@ fn failures() {
         !editor() && uti.items("snippets.json")[0]["value"] == "New"
     });
     let saved = uti.config("snippets.json");
+    uti.check("the list has the keyboard again", || {
+        let state = uti.state();
+        state.focused && state.focus == "List"
+    });
+    uti.settle();
     input.key(Key::Delete);
     uti.check("deleted", || uti.config("snippets.json") != saved);
     uti.fail("snippets.json");
