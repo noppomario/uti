@@ -75,12 +75,16 @@ What the threat model accepts is in [SECURITY](SECURITY.md), and is no finding e
 
 ## Docs
 
-Read the sentences about what changed, also in files that the change does not touch. Search for the
-feature's name in `README.md`, `docs/`, `app/packaging/` (metainfo) and the texts of the app
-(`app/data/i18n/`).
+Read the sentences about what changed, also in files that the change does not touch. Search for what
+the change takes away as well as for what it adds: the old key, button, limit or way, in the words that
+a person would use. Search all of `README.md`, `CLAUDE.md`, `SECURITY.md`, `docs/`, `app/packaging/`
+(metainfo) and the texts of the app (`app/data/i18n/`); one page that is right proves nothing about the others.
 
 - They still describe what uti does: steps, defaults, keys, limits, supported systems.
 - A new feature, option or key that users have to know is in `README.md`, or in the page of `docs/guide/` for its details.
+- A decision of the user about what uti is, for whom or on which systems is in [PRODUCT](docs/PRODUCT.md)
+  and the first lines of `README.md` and `CLAUDE.md`.
+- The steps in [DEVELOPMENT](docs/DEVELOPMENT.md), those by hand too, can still be done.
 - The same fact is not stated in a second file.
 - `CLAUDE.md`, `.claude/rules/` and the skills still say how work is done here; nothing in them repeats
   what the code or a check says by itself.

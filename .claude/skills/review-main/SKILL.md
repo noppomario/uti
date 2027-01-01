@@ -1,6 +1,6 @@
 ---
 name: review-main
-description: Review code that is already on main, part by part, for old bugs. Use for the weekly upkeep, or when the user asks for a review of the whole code.
+description: Review code and docs that are already on main, part by part, for old bugs and old sentences. Use for the weekly upkeep, or when the user asks for a review of the whole code.
 ---
 
 # Review main
@@ -15,6 +15,10 @@ holds up a merge.
 
 2. On an up-to-date `main`, run `/code-review medium --include-pre-existing PATH` for each part.
    Without the flag it leaves out the very bugs that this is for.
+
+   Also read the docs each week, whole: `README.md`, `CLAUDE.md`, `SECURITY.md`, `docs/` without `adr/`,
+   and `.claude/`. Compare each sentence with the code, first those about what changed since their last
+   review (`git log COMMIT..`). A review of changes misses a sentence that no change touched.
 
 3. Read the open issues and those that are known and not fixed, as `REVIEW.md` says, and leave out what is
    there. Decide each other finding as in "What gets fixed" of `REVIEW.md`.

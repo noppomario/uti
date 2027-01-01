@@ -55,6 +55,9 @@ just bump X.Y.Z  # set the release version (used by the release skill)
 - Rust doc comments on public items; no comments that restate the code.
 - Recipes fail when a tool is missing (point to `mise install`); never skip checks silently.
 - Docs are concise and not duplicated: one fact lives in one file.
+- A commit that changes what uti does, or how it is built, also changes every sentence that it makes
+  untrue. "Docs" in [REVIEW.md](REVIEW.md) says where to look and for what. What a test can compare with the
+  code goes into `tools/src/docs.rs`.
 
 ## Git
 
