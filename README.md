@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/packaging/icons/hicolor/256x256/apps/io.github.noppomario.uti.png" alt="uti icon" width="128" style="border-radius: 16px; box-shadow: 0 4px 8px rgba(0,0,0,0.3);">
+<img src="docs/assets/hero.png" alt="Copy. Find. Launch. uti: clipboard history and app launcher in one">
 
 # uti
 
@@ -14,21 +14,18 @@
 [![libadwaita](https://img.shields.io/badge/libadwaita-4A86CF?logo=gnome&logoColor=white)](https://gnome.pages.gitlab.gnome.org/libadwaita/)
 [![Biome](https://img.shields.io/badge/Biome-60A5FA?logo=biome&logoColor=white)](https://biomejs.dev/)
 
-> A modern clipboard manager and app launcher for Linux and Windows with double-Ctrl toggle
-
-<img src="docs/assets/screenshot_1.png" alt="Clipboard tab" width="200">
-<img src="docs/assets/screenshot_2.png" alt="Launcher tab" width="200">
-<img src="docs/assets/screenshot_3.png" alt="Jump list expanded" width="200">
+> Everything you copied and everything you open, in one small popup.
+> Clipboard history, snippets and an app launcher for Linux and Windows.
 
 </div>
 
 ## ✨ Features
 
-- 🎹 **Double Ctrl Toggle**: Press Ctrl twice quickly (within 300ms) to show/hide the window
 - 📋 **Clipboard History**: Stores copied texts for quick access
 - ⭐ **Snippets**: Keep frequently used text; add from clipboard history, manage in Settings
 - 🚀 **App Launcher**: Cascading menu of installed apps by category, power actions, folders, files, links and your own commands, with recent files for each app
 - 🔍 **Search**: Filter clipboard history or search system applications in real-time
+- 🎹 **Quick to Open**: Press Ctrl twice quickly (within 300ms) to show/hide the window; mouse triggers and key bindings work too
 - 📌 **Window Pinning**: Pin button keeps the window always-on-top with auto-hide disabled
 - 🖥️ **Panel Menu**: Show/Hide, Settings and more from the GNOME panel (uti for GNOME) or the tray (KDE Plasma, Hyprland, Windows)
 - 📍 **Cursor Positioning**: Window appears at cursor location on GNOME, KDE Plasma, Hyprland and Windows
@@ -223,6 +220,14 @@ XDG autostart.
 | 🔧 Tooling | mise, just, lefthook, clippy, cargo-deny, Biome (extension), rumdl |
 
 ## 📖 Usage
+
+<div align="center">
+
+<img src="docs/assets/screenshot_1.png" alt="Clipboard tab" width="200">
+<img src="docs/assets/screenshot_2.png" alt="Launcher tab" width="200">
+<img src="docs/assets/screenshot_3.png" alt="Folder open in the launcher" width="294">
+
+</div>
 
 ### Basic Operation
 
