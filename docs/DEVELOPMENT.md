@@ -1,12 +1,12 @@
 # Development Environment Setup
 
-Complete setup guide for developing **uti** on Fedora 44.
+Complete setup guide for developing **uti** on Fedora 44. All pages: [README](../README.md#-documentation).
 
 ---
 
 ## Prerequisites
 
-- **OS**: Fedora 44 (GNOME 50/Wayland). Ubuntu cannot build the app (no libadwaita 1.9); CI builds in a `fedora:44` container.
+- **OS**: Fedora 44 (GNOME 50/Wayland). Ubuntu 26.04 works too: `packaging/deb/install-build-deps.sh` installs what the build needs.
 - **Rust**: Install [rustup](https://rustup.rs/); `rust-toolchain.toml` pins the version (Fedora 44's rust, used by COPR/RPM builds) with `rustfmt` and `clippy`
 - **mise**: Install [mise](https://mise.jdx.dev/); `mise.toml` + `mise.lock` pin just, lefthook, biome, cargo-deny, rumdl, actionlint, shellcheck and Caddy (the hosts in `tools/readme/`)
 
@@ -52,7 +52,7 @@ cargo build --workspace --release
 just ci
 ```
 
-Other recipes: `just fmt`, `just lint`, `just test`, `just rpm` (see `justfile`). Git hooks (`lefthook.yml`) format staged files on commit, enforce Conventional Commits and run `just lint-rust test` on push; skip once with `LEFTHOOK=0`.
+Other recipes: `just fmt`, `just lint`, `just test`, `just rpm` (see `justfile`). Git hooks (`lefthook.yml`) format staged files on commit, enforce Conventional Commits and run `just ci` on push; skip once with `LEFTHOOK=0`.
 
 ---
 
@@ -121,7 +121,7 @@ the daemon's signal, sent by the scenario; power actions and opened files and li
 Windows has no D-Bus: actions go to the file that `UTI_DEBUG_COMMANDS` names.
 
 `E2E_DESKTOP` picks the desktop: `gnome` (default, with the extension from this tree), `kwin`,
-`sway` or `hyprland` (needs a DRM device). `tools/e2e/setup.sh DESKTOP` lists the packages and
+`sway` or `hyprland` (needs a DRM device: `tools/e2e/displays.sh`). `tools/e2e/setup.sh DESKTOP` lists the packages and
 installs them in a container. `E2E_BIN` checks an installed `uti` with the scenarios built as
 `E2E_TEST`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending its
 signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses
@@ -140,13 +140,12 @@ GPU).
 - → from the Launcher tab reaches the pin (an item with children opens it instead); ← returns
 - Launcher levels open on hover after the delay, and moving diagonally into an open level keeps it
 - Typing or Ctrl+F shows the search bar (hidden in `minimal` until searching)
-- The more button is clickable while the scrollbar is shown, in every `theme.scrollbar`
 
 ### Why input group?
 
 - Daemon needs to read `/dev/input/event*` (keyboard devices)
 - These devices are owned by `root:input` with `660` permissions
-- Adding user to `input` group grants read access
+- Adding user to `input` group grants read access, and `/dev/uinput` to hand on the events of a mouse it listens to
 - This is the standard Linux approach (similar to `docker`, `audio` groups)
 - `uti --setup` does this for users (`app/src/sys/setup/linux.rs`, ADR-054)
 - **Reversible**: Remove with `sudo gpasswd -d $USER input`
@@ -197,7 +196,7 @@ Subsequent builds are much faster (<30 seconds for small changes).
 
 `ci.yml` runs the `just` recipes. It proves what the tests describe, not that there are no bugs. So a merge needs a green `Merge gate` and a decision on every finding of the review (ADR-056, ADR-057):
 
-- `Select jobs` picks the jobs by changed files from the rules in `tools/src/jobs.rs`; docs-only PRs run lint only. A file without a rule gets every job. The gate compares the jobs that were needed with those that passed, so a job skipped by mistake closes it.
+- `Select jobs` picks the jobs by changed files from the rules in `tools/src/jobs.rs`; docs-only PRs run lint only. A file without a rule gets every job. If only the words change that describe uti in a store (`tools/src/words.rs`), the packages are built, but neither installed nor used. The gate compares the jobs that were needed with those that passed, so a job skipped by mistake closes it.
 - What no check sees is up to the review before the merge: [REVIEW.md](../REVIEW.md), in the `merge` skill. Bugs that `main` already has are looked for apart from merges, with the `review-main` skill.
 - A scenario that fails counts as failed even if it passes when it runs again alone. Find the cause; `Re-run failed jobs` is for trouble outside uti, such as a mirror.
 - Every job has a time limit, two to three times what it usually takes. `just test-tools` checks this and the rules.

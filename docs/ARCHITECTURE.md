@@ -1,10 +1,10 @@
 # Architecture
 
-This document describes the architecture of uti across different platforms and configurations.
+This document describes the architecture of uti across different platforms and configurations. All pages: [README](../README.md#-documentation).
 
 ## Overview
 
-uti is a clipboard manager and app launcher that is invoked by pressing Ctrl twice quickly. Due to platform security restrictions (especially on Wayland), a multi-component architecture is required on Linux.
+uti is a clipboard manager and app launcher, opened by double Ctrl, a key binding, the mouse or its icon. On Linux, Wayland keeps an app from seeing keys and the pointer outside its window, so uti has several components there. On Windows it is one process.
 
 ```mermaid
 flowchart LR
@@ -79,7 +79,7 @@ Main application with Clipboard, Snippets and Launcher tabs, plus a settings win
 
 **Snippets Feature:**
 
-- Added from Clipboard rows (context menu or `S`); history items stay, duplicates allowed
+- Added from Clipboard rows (context menu or **Ctrl+D**); history items stay, duplicates allowed
 - Row context menus: one `gtk::PopoverMenu` parented to the stack, items from `state/menu.rs`,
   actions in the window's `row` group. While it is open, the window's key and focus handlers
   leave it alone (it lives in the window's widget tree), and focus loss does not hide (ADR-036)
@@ -88,8 +88,8 @@ Main application with Clipboard, Snippets and Launcher tabs, plus a settings win
 
 **Launcher Features:**
 
-- `launcher.json` tree (folders, commands, separators) shown as cascading levels; navigation
-  in `state/tree.rs`, levels are non-grabbing popovers (ADR-037)
+- `launcher.json` tree (node types: `NodeKind` in `launcher/mod.rs`) shown as cascading levels;
+  navigation in `state/tree.rs`, levels are non-grabbing popovers (ADR-037)
 - Commands with `historySource` open their recent files (recently-used.xbel, VSCode SQLite)
 - Search covers the whole tree and installed apps (`gio::AppInfo`)
 - Drag-and-drop organizing while pinned: drop positions in `state/drop.rs`, places in
@@ -181,7 +181,7 @@ Wayland connection uses wayland-rs's pure-Rust backend.
 
 ---
 
-## Windows (portable)
+## Windows
 
 One process, no daemon and no extension. A thread of `desktop/windows/` owns a
 hidden window and its message loop:
@@ -245,9 +245,9 @@ tab, everything else the Clipboard tab.
 | `/usr/lib/udev/rules.d/99-uti-uinput.rules` | uinput access for the mouse mirrors |
 | `/usr/lib/systemd/user/uti-daemon.service` | Daemon service (enabled per user) |
 | `~/.config/uti/config.json` | User configuration |
-| `~/.config/uti/launcher.json` | Launcher commands |
+| `~/.config/uti/launcher.json` | The launcher menu |
 | `~/.local/share/uti/clipboard.json` | Clipboard history |
-| `~/.config/uti/snippets.json` | Pinned snippets |
+| `~/.config/uti/snippets.json` | Snippets |
 | `/usr/share/gnome-shell/extensions/uti@noppomario.github.io/` | GNOME extension |
 | `/usr/share/glib-2.0/schemas/org.gnome.shell.extensions.uti.gschema.xml` | Extension settings schema |
 

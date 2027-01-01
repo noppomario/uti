@@ -1,4 +1,4 @@
-//! uti: clipboard history, snippets and launcher popup for GNOME and Windows.
+//! uti: clipboard manager and app launcher in one popup, for Linux and Windows.
 
 // No console window on Windows (release builds; debug builds keep the log).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]

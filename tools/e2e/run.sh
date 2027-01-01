@@ -13,7 +13,8 @@
 # check English texts), E2E_BIN (an installed uti to check, default a debug
 # build), E2E_TEST (the built scenarios of e2e/, needed with E2E_BIN),
 # E2E_DAEMON (a uti-daemon to detect double Ctrl on /dev/uinput; default its
-# signal; needs root), E2E_OLD (the uti to upgrade from, for the scenario
+# signal; needs root), E2E_CARDS (DRM devices for Hyprland, one for each of
+# E2E_JOBS: displays.sh), E2E_OLD (the uti to upgrade from, for the scenario
 # upgrade), E2E_ANY_SHELL (true: load uti for GNOME in a GNOME
 # Shell its metadata.json does not list).
 set -euo pipefail
@@ -55,21 +56,39 @@ if [[ -z "${E2E_INNER:-}" ]]; then
   mkdir -p "$work"
   touch "$work/.uti-e2e"
   # One scenario in a desktop of its own; its checks go to <scenario>.txt.
-  run_one() {
-    local name=$1 out started=$SECONDS
+  # In a subshell, whose end makes its card free again.
+  run_one() (
+    local name=$1 out started=$SECONDS card own=()
+    while [[ -n "${E2E_CARDS:-}" ]]; do
+      for card in $E2E_CARDS; do
+        mkdir "$work/.${card##*/}" 2>/dev/null || continue
+        # shellcheck disable=SC2064  # this card
+        trap "rmdir '$work/.${card##*/}'" EXIT
+        export AQ_DRM_DEVICES=$card
+        # The only one it sees: who looks at a card first, as Mesa does at all
+        # of them, takes it away from the Hyprland that is to draw on it.
+        # shellcheck disable=SC2016  # expanded by the inner shell
+        own=(unshare --mount sh -ec 'minor=$((0x$(stat -c %T "$AQ_DRM_DEVICES")))
+          mount -t tmpfs none /dev/dri
+          mknod "$AQ_DRM_DEVICES" c 226 "$minor"
+          exec "$@"' sh)
+        break 2
+      done
+      sleep 0.2
+    done
     out="$work/$name"
     rm -rf "$out"
     mkdir -p "$out"
     : >"$work/$name.txt"
     # The config folder also holds the settings of the desktop (dconf), not the user's.
     # The longest takes a minute: one that hangs must not stop the others.
-    XDG_RUNTIME_DIR="$(mktemp -d)" XDG_CONFIG_HOME="$out/config" E2E_INNER=1 E2E_OUT="$out" timeout -k 20 300 dbus-run-session -- "$0" "$1" \
+    XDG_RUNTIME_DIR="$(mktemp -d)" XDG_CONFIG_HOME="$out/config" E2E_INNER=1 E2E_OUT="$out" timeout -k 20 300 "${own[@]}" dbus-run-session -- "$0" "$1" \
       >>"$work/$name.txt" 2>"$out/stderr.log" || echo "FAIL $name did not pass" >>"$work/$name.txt"
     # `cargo test` is content with a name that no test has.
     [[ -s "$work/$name.txt" ]] || echo "FAIL $name checked nothing" >"$work/$name.txt"
     echo "$((SECONDS - started)) s" >"$out/duration"
     ! grep -q '^FAIL' "$work/$name.txt"
-  }
+  )
   # Runs a scenario as often as it has to pass, or until it fails.
   run_all() {
     local n
@@ -210,11 +229,11 @@ EOF
   WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS="$outputs" WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman XDG_CURRENT_DESKTOP=sway \
     sway -c "$work/sway.conf" >"$work/shell.log" 2>&1 &
   shell=$!
-  find_display
+  find_display || no_display
   sleep 2
 }
 
-# Needs a DRM device (GitHub's runners have Hyper-V's), drawn by the CPU.
+# Needs a DRM device, drawn by the CPU.
 start_hyprland() {
   cat >"$work/hyprland.lua" <<EOF
 hl.monitor({ output = "", mode = "$size@60", position = "0x0", scale = $scale })
@@ -232,12 +251,13 @@ EOF
   [[ $EUID -ne 0 ]] || root_flag=(--i-am-really-stupid)
   LIBSEAT_BACKEND=noop Hyprland "${root_flag[@]}" -c "$work/hyprland.lua" >"$work/shell.log" 2>&1 &
   shell=$!
-  find_display
+  find_display || no_display
   sleep 2
   HYPRLAND_INSTANCE_SIGNATURE="$(find "$XDG_RUNTIME_DIR/hypr" -mindepth 1 -maxdepth 1 -printf "%f\n" -quit)"
   export HYPRLAND_INSTANCE_SIGNATURE
   # A virtual keyboard that stays: wtype's own come and go with each call.
   WAYLAND_DISPLAY="$display" wtype -s 100000000 &
+  keyboard=$!
   hyprctl configerrors >&2
   [[ $outputs == 1 ]] || hyprctl output create headless HEADLESS-2 >&2
 }
@@ -247,9 +267,10 @@ find_display() {
   for _ in $(seq 60); do
     display="$(cd "$XDG_RUNTIME_DIR" && find . -name 'wayland-*' ! -name '*.lock' -printf '%f')"
     [[ -n "$display" ]] && return
+    kill -0 "$shell" 2>/dev/null || break
     sleep 0.5
   done
-  wait_for_display
+  return 1
 }
 
 wait_for_display() {
@@ -257,6 +278,10 @@ wait_for_display() {
     [[ -S "$XDG_RUNTIME_DIR/$display" ]] && return
     sleep 0.5
   done
+  no_display
+}
+
+no_display() {
   echo "the compositor did not start:" >&2
   tail -20 "$work/shell.log" >&2
   ls -l /dev/dri >&2 || true
@@ -264,11 +289,11 @@ wait_for_display() {
   exit 1
 }
 
-app='' shell='' system_bus='' daemon=''
+app='' shell='' system_bus='' daemon='' keyboard=''
 finish() {
   cp "$XDG_RUNTIME_DIR"/hypr/*/hyprland.log "$work/" 2>/dev/null || true
   # shellcheck disable=SC2086  # empty for what did not start
-  kill $app $daemon $shell $system_bus 2>/dev/null || true
+  kill $app $daemon $keyboard $shell $system_bus 2>/dev/null || true
   # Nothing else in a container collects its exit, and until then it keeps two
   # of the 50 X11 displays that GNOME Shell tries.
   if [[ -n $shell ]]; then

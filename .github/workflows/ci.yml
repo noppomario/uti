@@ -165,30 +165,16 @@ jobs:
           shared-key: desktop-${{ matrix.os }}
           save-if: ${{ github.ref == 'refs/heads/main' && contains(fromJSON('["sway","fedora44","hyprland"]'), matrix.name) }}
       - run: cargo build -p uti -p uti-daemon --locked
-      # Only some runners have a display device; else the kernel's virtual one.
-      - name: Display device for Hyprland
+      - name: Displays for Hyprland
         if: matrix.desktop == 'hyprland'
         run: |
-          # Hyper-V's card; Hyprland hangs on others that some runners have.
-          grep -H . /sys/class/drm/card[0-9]/device/uevent || true
-          name=''
-          for card in /sys/class/drm/card[0-9]; do
-            [ "$(basename "$(readlink -f "$card/device/driver")")" != hyperv_drm ] || name=$(basename "$card")
-          done
-          if [ -z "$name" ]; then
-            find /sys/class/drm -name 'card[0-9]' >/tmp/before
-            modprobe vkms
-            name=$(basename "$(find /sys/class/drm -name 'card[0-9]' | grep -vxFf /tmp/before)")
-          fi
-          mkdir -p /dev/dri
-          [ -e "/dev/dri/$name" ] || mknod "/dev/dri/$name" c 226 "$(cut -d: -f2 "/sys/class/drm/$name/dev")"
-          ls -l /dev/dri
-          echo "AQ_DRM_DEVICES=/dev/dri/$name" >>"$GITHUB_ENV"
+          cards=$(tools/e2e/displays.sh 3)
+          echo "E2E_CARDS=$cards" >> "$GITHUB_ENV"
       - name: Run the scenarios
         run: E2E_DAEMON="$PWD/target/debug/uti-daemon" tools/e2e/run.sh ${{ matrix.scenarios }}
         env:
           E2E_DESKTOP: ${{ matrix.desktop }}
-          E2E_JOBS: ${{ matrix.desktop == 'hyprland' && 1 || 3 }}
+          E2E_JOBS: 3
           E2E_REPEAT: ${{ github.event_name == 'workflow_dispatch' && 3 || 1 }}
           # Rawhide's GNOME may be newer than the versions uti lists.
           E2E_ANY_SHELL: ${{ matrix.os == 'rawhide' }}
@@ -279,9 +265,10 @@ jobs:
           path: look.html
           archive: false
           overwrite: true # when this job runs again
-      # Where only the log can be read, such as in a cloud session.
+      # Where only the log can be read, such as in a cloud session. It takes a
+      # minute: only for an approval.
       - name: The page as text
-        if: hashFiles('look.html') != ''
+        if: steps.compare.outputs.look != '0' && hashFiles('look.html') != ''
         run: base64 -w 8000 look.html
       - name: Report
         env:

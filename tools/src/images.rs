@@ -2,15 +2,16 @@
 //! installed (ghcr.io/noppomario/uti/ci), so that a run neither waits for the
 //! mirrors of the distributions nor fails with them.
 //!
-//! The tag has a hash of all that decides what is installed. For a change of
+//! The tag has a hash of all that decides what is installed (words.rs: not of
+//! what a package says about uti). For a change of
 //! that, or if the registry does not answer, jobs get the plain container of
 //! the distribution and install the packages themselves.
 
-use crate::{pipe, root, try_output};
+use crate::{pipe, read, root, try_output, words};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::process::Command;
-use std::{env, fs, thread};
+use std::{env, thread};
 
 const REPOSITORY: &str = "noppomario/uti/ci";
 const FEDORA44: &str = "registry.fedoraproject.org/fedora:44";
@@ -56,7 +57,7 @@ const PLAIN: (&str, &str) = ("rawhide-gnome", "registry.fedoraproject.org/fedora
 fn image(name: &str, base: &str, files: &[&str]) -> String {
     let mut data = base.as_bytes().to_vec();
     for file in files {
-        data.extend(fs::read(root().join(file)).unwrap_or_else(|e| panic!("{file}: {e}")));
+        data.extend(words::without(file, &read(file)).as_bytes());
     }
     format!("ghcr.io/{REPOSITORY}:{name}-{}", &sha256(&data)[..12])
 }

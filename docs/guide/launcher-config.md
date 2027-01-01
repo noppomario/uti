@@ -1,6 +1,7 @@
 # Launcher Configuration Guide
 
-This document explains how to configure `~/.config/uti/launcher.json`.
+This document explains how to configure `~/.config/uti/launcher.json`. The other files: [Configuration](configuration.md).
+All pages: [README](../../README.md#-documentation).
 
 ## File Location
 

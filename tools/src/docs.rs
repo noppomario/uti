@@ -1,4 +1,4 @@
-//! Tests that the docs name what exists: files, recipes, jobs, options.
+//! Tests that the docs name what exists: files, recipes, jobs, options, keys, launcher items.
 
 use crate::{all, output, read, regex};
 use regex::Regex;
@@ -10,6 +10,10 @@ type Names = BTreeSet<String>;
 
 /// Read from old files, without effect.
 const IGNORED: [&str; 2] = ["theme.color", "theme.accentColor"];
+
+/// Keys in the docs that no shortcut of uti has: those of other apps, of the
+/// editor's text, and an example of `hotkey`.
+const OTHER_KEYS: [&str; 4] = ["Alt+Tab", "Ctrl+V", "Ctrl+Enter", "Ctrl+Shift+V"];
 
 fn files() -> Names {
     output("git", &["ls-files"]).lines().map(String::from).collect()
@@ -81,6 +85,19 @@ fn paths_exist() {
         }
     }
     assert!(seen > 50);
+}
+
+#[test]
+fn every_page_is_linked() {
+    let readme = read("README.md");
+    let page = regex(r"^docs/(guide/)?[^/]+\.md$");
+    for page in files().iter().filter(|file| page.is_match(file)) {
+        assert!(readme.contains(&format!("]({page})")), "README.md has no link to {page}");
+        assert!(
+            regex(r"\]\((\.\./)+README\.md").is_match(&read(page)),
+            "{page} has no link back"
+        );
+    }
 }
 
 #[test]
@@ -156,16 +173,71 @@ fn versions_of_fedora_and_gnome() {
 
 #[test]
 fn options_of_the_configuration() {
-    let (source, readme) = (read("app/src/config/mod.rs"), read("README.md"));
+    let (source, docs) = (read("app/src/config/mod.rs"), read("docs/guide/configuration.md"));
     let mut options: Names = fields(&source, "AppConfig").into_iter().collect();
     for (group, name) in [("theme", "ThemeConfig"), ("mouse", "MouseConfig")] {
         assert!(options.remove(group));
         options.extend(fields(&source, name).iter().map(|field| format!("{group}.{field}")));
     }
-    let (rows, after) = table(&readme, "| Option | Type | Default | Description |\n");
+    let (rows, after) = table(&docs, "| Option | Type | Default | Description |\n");
     let after = after.split("\n\n").next().unwrap();
     assert!(IGNORED.iter().all(|option| after.contains(&format!("`{option}`"))));
     assert_eq!(options, rows.into_iter().chain(IGNORED).map(String::from).collect());
+}
+
+/// The shortcuts in the code, as the docs write them: `<Control>d` is `Ctrl+D`.
+fn shortcuts() -> Names {
+    let code = ["app", "settings", "ui"]
+        .map(|file| read(format!("app/src/{file}.rs")))
+        .concat();
+    let key = regex(r"^(<(Control|Shift|Alt)>)+\w+$|^(F\d+|Delete|Menu)$");
+    let literals = all(r#""([^"\n]*)""#, &code).into_iter().flat_map(str::split_whitespace);
+    let keys = literals.filter(|word| key.is_match(word)).map(|word| {
+        let (modifiers, key) = word.rsplit_once('>').unwrap_or(("", word));
+        let key = match key {
+            "comma" => ",".to_string(),
+            "question" => "?".to_string(),
+            key => key[..1].to_uppercase() + &key[1..],
+        };
+        modifiers.replace("Control", "Ctrl").replace('<', "").replace('>', "+")
+            + if modifiers.is_empty() { "" } else { "+" }
+            + &key
+    });
+    keys.collect()
+}
+
+#[test]
+fn keys_exist() {
+    let shortcuts = shortcuts();
+    assert!(["Ctrl+D", "Ctrl+?", "Shift+F10", "F2"]
+        .iter()
+        .all(|key| shortcuts.contains(*key)));
+    // A single letter, too: what was a key once stays in a sentence.
+    let key = r"(?:\*\*|`)((?:(?:Ctrl|Shift|Alt)\+)+[^\s*`]+|F\d+|[A-Z])(?:\*\*|`)";
+    for (doc, text) in docs().into_iter().filter(|(doc, _)| !doc.starts_with(".claude/")) {
+        for key in all(key, &text) {
+            assert!(shortcuts.contains(key) || OTHER_KEYS.contains(&key), "{doc}: {key}");
+        }
+    }
+    let usage = read("docs/guide/usage.md");
+    for key in shortcuts {
+        assert!(usage.contains(&format!("**{key}**")), "docs/guide/usage.md lacks {key}");
+    }
+}
+
+#[test]
+fn items_of_the_launcher() {
+    let code = read("app/src/launcher/mod.rs");
+    let kinds = code.split_once("\npub enum NodeKind {\n").expect("the enum").1;
+    let kinds = kinds.split_once("\n}").expect("its end").0;
+    let mut kinds: Names =
+        all(r"(?m)^    ([A-Z]\w+)", kinds).into_iter().map(str::to_lowercase).collect();
+    assert!(kinds.remove("raw"));
+    let guide = read("docs/guide/launcher-config.md");
+    let (_, types) = guide.split_once("\n## Item Types\n").expect("the section");
+    let types = types.split("\n## ").next().unwrap().split_once("\n| ---").expect("the table").1;
+    let rows = all(r"(?m)^\| `(\w+)` +\|", types);
+    assert_eq!(rows.into_iter().map(String::from).collect::<Names>(), kinds);
 }
 
 #[test]

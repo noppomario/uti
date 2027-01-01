@@ -23,8 +23,9 @@ uti watches input and the clipboard, so this is what it does with them:
 ## What to know on Linux
 
 `uti-daemon` needs your user in the `input` group. That lets **every** program you run read all
-keyboards, not only uti ([why it is needed](docs/DEVELOPMENT.md#why-input-group)). Without the
-daemon and the group, open the popup from a key binding with `uti --toggle`.
+keyboards and mice, and type and click as you through `/dev/uinput`, not only uti
+([why it is needed](docs/DEVELOPMENT.md#why-input-group)). Without the daemon and the group, open the
+popup from a key binding with `uti --toggle`.
 
 ## Threat model
 
