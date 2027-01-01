@@ -17,6 +17,10 @@ pub trait Backend {
     fn motion(&self, from: Point, to: Point);
     fn button(&self, code: u16, down: bool);
     fn chord(&self, ctrl: bool, key: Key);
+    /// Puts a finger on the screen, or takes it away; `false` if no program can.
+    fn touch(&self, _: Option<Point>) -> bool {
+        false
+    }
 }
 
 /// Presses the keys of `key` one after the other and releases them.
@@ -86,6 +90,16 @@ impl Input {
     pub fn right_click(&self) {
         self.backend.button(BTN_RIGHT, true);
         self.backend.button(BTN_RIGHT, false);
+    }
+
+    /// Holds a finger on `at` for `ms`; `false` if no program can here.
+    pub fn touch(&self, at: Point, ms: u64) -> bool {
+        let can = self.backend.touch(Some(at));
+        if can {
+            sleep(ms);
+            self.backend.touch(None);
+        }
+        can
     }
 
     /// Presses a key, or the one that types a character.

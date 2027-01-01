@@ -67,3 +67,4 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [059](records.md#adr-059) | Known bugs that are not fixed are closed issues | 2026-12-29 | Accepted (updates ADR-058) |
 | [060](records.md#adr-060) | Glass only where the desktop blurs, and pictures checked against what they should show | 2027-01-01 | Accepted |
 | [061](records.md#adr-061) | Pinning changes nothing in the rows | 2027-01-01 | Accepted (updates ADR-038) |
+| [062](records.md#adr-062) | Three hints under the list, and a list of all keys | 2027-01-01 | Accepted |

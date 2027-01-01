@@ -50,6 +50,8 @@ pub struct State {
     pub scrollbar: Option<String>,
     /// The entry, where it is shown.
     pub search: Option<Rect>,
+    /// The key hints under the list that are not cut.
+    pub hints: Vec<Hint>,
     pub dark: bool,
     /// Whether the popup is see-through.
     pub glass: bool,
@@ -58,6 +60,12 @@ pub struct State {
     /// Whether the text of the popup is light, as it has to be on a dark background.
     pub light_text: bool,
     pub settings: Option<Settings>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Hint {
+    pub text: String,
+    pub rect: Rect,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -142,4 +150,6 @@ pub struct Settings {
     pub told: Option<String>,
     /// Whether it asks something.
     pub dialog: bool,
+    /// Whether the list of keys is open.
+    pub shortcuts: bool,
 }

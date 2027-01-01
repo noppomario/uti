@@ -15,6 +15,7 @@ use crate::i18n::{tr, LANGUAGES};
 use crate::launcher::{default_file, get_launcher_config_path, LauncherFile};
 use crate::snippets::SnippetsStore;
 use crate::state::appearance::ColorScheme;
+use crate::state::menu::MenuItem;
 use crate::state::scrollbar::Scrollbar;
 use crate::state::settings::SettingsPage;
 use crate::sys::{autostart, update};
@@ -44,6 +45,8 @@ pub enum Event {
     Reload,
     /// Show the popup with the item palette open.
     OpenPalette,
+    /// Show the list of keys.
+    Shortcuts,
     /// Replace launcher.json with the default items (confirmed).
     ResetLauncher,
 }
@@ -78,6 +81,13 @@ pub struct SettingsUi {
 }
 
 impl SettingsUi {
+    /// Shows the list of keys, unless something is open already.
+    pub fn show_shortcuts(&self, lang: &str) {
+        if self.window.visible_dialog().is_none() {
+            shortcuts(lang).present(Some(&self.window));
+        }
+    }
+
     /// Enables the reset button if the popup was `resized`.
     pub fn set_resized(&self, resized: bool) {
         self.reset_size.set_sensitive(resized);
@@ -171,6 +181,7 @@ impl SettingsUi {
             "disabled": disabled,
             "told": ui::told(&self.window),
             "dialog": self.window.visible_dialog().is_some(),
+            "shortcuts": self.window.visible_dialog().is_some_and(|d| d.is::<adw::ShortcutsDialog>()),
         })
     }
 
@@ -281,6 +292,13 @@ pub fn populate(
         }
     });
     general.add(&language);
+    let e = on_event.clone();
+    general.add(&link_row(
+        &t("shortcuts.label"),
+        Some(&t("shortcuts.description")),
+        "go-next-symbolic",
+        move || e(Event::Shortcuts),
+    ));
 
     // Mouse
     let mouse = group(&t("sections.mouse"));
@@ -591,6 +609,61 @@ fn link_row(
     row.add_suffix(&gtk::Image::from_icon_name(icon));
     row.connect_activated(move |_| on_activate());
     row
+}
+
+/// The keys of the popup by where they work: what the popup does not show, not
+/// what anyone tries (Enter, Esc).
+fn shortcuts(lang: &str) -> adw::ShortcutsDialog {
+    let key_of = |item| ui::menu_action(item).1.unwrap_or_default();
+    let sections = [
+        (
+            "shortcuts.everywhere",
+            vec![
+                ("shortcuts.menu", "<Shift>F10 Menu"),
+                ("shortcuts.number", "1...9"),
+                ("shortcuts.search", "<Control>f"),
+                ("shortcuts.move", "Left Right Up Down"),
+            ],
+        ),
+        (
+            "sections.clipboard",
+            vec![
+                ("main.menu.addToSnippets", key_of(MenuItem::AddToSnippets)),
+                ("main.menu.deleteFromHistory", key_of(MenuItem::DeleteFromHistory)),
+            ],
+        ),
+        (
+            "sections.snippets",
+            vec![
+                ("main.menu.edit", key_of(MenuItem::Edit)),
+                ("main.menu.delete", key_of(MenuItem::Delete)),
+            ],
+        ),
+        (
+            "sections.launcher",
+            vec![
+                ("shortcuts.open", "Right Left"),
+                ("main.menu.edit", key_of(MenuItem::Edit)),
+                ("main.menu.delete", key_of(MenuItem::Delete)),
+            ],
+        ),
+    ];
+    let dialog = adw::ShortcutsDialog::new();
+    for (title, keys) in sections {
+        let section = adw::ShortcutsSection::new(Some(&tr(lang, title)));
+        for (title, key) in keys {
+            let item = adw::ShortcutsItem::new(&tr(lang, title), key);
+            // What works without the key.
+            match title {
+                "shortcuts.menu" => item.set_subtitle(&tr(lang, "shortcuts.rightClick")),
+                "shortcuts.search" => item.set_subtitle(&tr(lang, "shortcuts.typing")),
+                _ => {},
+            }
+            section.add(item);
+        }
+        dialog.add(section);
+    }
+    dialog
 }
 
 /// A row showing a selectable shell `command` with a copy button.

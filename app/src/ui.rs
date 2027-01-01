@@ -49,18 +49,70 @@ pub fn search_placeholder(tab: Tab) -> &'static str {
     }
 }
 
-/// Footer key hints for a tab (Pango markup).
-pub fn key_hints(tab: Tab) -> &'static str {
-    match tab {
-        Tab::Clipboard => t("main.hints.clipboard"),
-        Tab::Snippets => t("main.hints.snippets"),
-        Tab::Launcher => t("main.hints.launcher"),
-    }
+/// Key hints under the list, the same on every tab: that rows have a menu, and
+/// where the other keys are listed.
+pub struct KeyHints {
+    pub bar: gtk::Box,
+    /// The first one to go in a narrow popup: the rows show their numbers, too.
+    pub number: gtk::Label,
+    menu: gtk::Label,
+    /// What Ctrl+? shows, the next to go.
+    pub list: gtk::Label,
+    key: gtk::Label,
 }
 
-/// Footer key hints while a Launcher level is open.
-pub fn cascade_hints() -> &'static str {
-    t("main.hints.cascade")
+impl KeyHints {
+    pub fn new() -> Self {
+        let hint = || gtk::Label::builder().use_markup(true).build();
+        let (number, menu, key, list) = (hint(), hint(), hint(), hint());
+        // Should it still not fit: never wider than the popup.
+        menu.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let keys = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        keys.append(&key);
+        keys.append(&list);
+        let keys = gtk::Button::builder()
+            .child(&keys)
+            .action_name("app.shortcuts")
+            .css_classes(["flat"])
+            .focusable(false)
+            .hexpand(true)
+            .halign(gtk::Align::End)
+            .build();
+        let bar = gtk::Box::builder().css_classes(["dim-label", "caption", "uti-footer"]).build();
+        bar.append(&number);
+        bar.append(&menu);
+        bar.append(&keys);
+        let hints = Self {
+            bar,
+            number,
+            menu,
+            list,
+            key,
+        };
+        hints.translate();
+        hints
+    }
+
+    /// Sets the texts in the current language.
+    pub fn translate(&self) {
+        self.number.set_markup(t("main.hints.number"));
+        self.menu.set_markup(t("main.hints.menu"));
+        self.key.set_markup("<b>Ctrl+?</b>");
+        self.list.set_markup(t("main.hints.keys"));
+    }
+
+    /// The hints that are shown in full and where in `root`, for e2e tests.
+    pub fn debug_state(&self, root: &impl IsA<gtk::Widget>) -> serde_json::Value {
+        [&self.number, &self.menu, &self.key, &self.list]
+            .into_iter()
+            .filter(|hint| hint.is_mapped() && !hint.layout().is_ellipsized())
+            .filter_map(|hint| {
+                let b = hint.compute_bounds(root)?;
+                let rect = [b.x(), b.y(), b.width(), b.height()];
+                Some(serde_json::json!({"text": hint.text().as_str(), "rect": rect}))
+            })
+            .collect()
+    }
 }
 
 /// Empty-state page shown as the list placeholder.
@@ -342,11 +394,6 @@ pub fn cascade_popover(parent: &gtk::ListBox) -> (gtk::Popover, gtk::ListBox) {
     popover.set_parent(parent);
     crate::desktop::keep_popover_above(&popover);
     (popover, list)
-}
-
-/// Footer key hints while the item palette has the keys.
-pub fn palette_hints() -> &'static str {
-    t("main.hints.palette")
 }
 
 /// Widgets of the item palette.

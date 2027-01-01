@@ -36,6 +36,7 @@ windows = "Windows"
 hotkey = ["windows"]
 look = ["sway", "windows"] # in the others uti draws the same
 screens = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # the runner has one screen,
+touch = ["kwin"] # in the others a test cannot put a finger on the screen
 scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # at 100%
 upgrade = ["ubuntu"] # where a released package can be installed as it is
 
@@ -78,6 +79,7 @@ scaled = 9
 screens = 8
 settings = 13
 snippet-edit = 11
+touch = 6
 tray = 6
 upgrade = 9
 
@@ -245,6 +247,7 @@ unpin = "unpinned, a click elsewhere hides it again"
 
 [settings]
 open = "Settings opens in front with all its rows"
+shortcuts = "the list of keys opens from Settings and with Ctrl+?"
 autostart = "Launch at Login starts uti hidden with the session, or not, and says when it cannot"
 size = "each window size applies at once; keys, search and clicks work in it"
 scrollbar = "each scrollbar style applies at once"
@@ -258,6 +261,7 @@ broken-files = "with broken files uti starts, and nothing written in them is los
 first-start = "uti starts without any files, with default Launcher items"
 
 [appearance]
+hints = "the hints under the list are the same on every tab, fit the narrowest popup, and open the list of keys"
 scheme = "light, dark or the system's colors, as Settings says, at once and after a restart"
 glass = "frosted glass is on from the start and can be turned off; where the desktop has no blur, Settings says so"
 contrast = "with high contrast nothing shines through"
@@ -273,6 +277,10 @@ invalid = "a hotkey that does not exist leaves double Ctrl"
 [mouse]
 left-right = "right click while holding left opens the Launcher, only when turned on"
 desktop-double-click = "a double click on the desktop, not on apps, opens the Launcher, only when turned on"
+
+[touch]
+menu = "a finger that stays on a row opens its menu"
+tap = "a short touch copies"
 
 [tray]
 icon = "uti is in the panel or tray, on GNOME until its setting or the extension is turned off"

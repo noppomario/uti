@@ -599,6 +599,19 @@ impl Backend for Wayland {
         self.sent();
     }
 
+    fn touch(&self, at: Option<Point>) -> bool {
+        let Device::KWin(fake) = &self.device else {
+            return false;
+        };
+        match at {
+            Some([x, y]) => fake.touch_down(0, x, y),
+            None => fake.touch_up(0),
+        }
+        fake.touch_frame();
+        self.sent();
+        true
+    }
+
     fn chord(&self, ctrl: bool, key: Key) {
         if let Device::KWin(fake) = &self.device {
             return press(ctrl, key, |code, down| {
