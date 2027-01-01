@@ -114,8 +114,14 @@ fn edit() {
         uti.click(uti.entry(1, "Programming"));
         2
     };
+    // The level with its recent files is about to appear: not over the menu.
+    uti.hover(uti.entry(level, "E2E Editor"));
+    if uti.desktop != Desktop::Windows {
+        uti.expect("its recent files open", level + 2, || uti.state().levels.len());
+    }
+    input.right_click();
     uti.expect("a generated app offers Add to Launcher", ["add-to-launcher"], || {
-        uti.menu(uti.entry(level, "E2E Editor"))
+        uti.menu_actions()
     });
     uti.pick("add-to-launcher");
     uti.check("the app is saved before Applications", || {
