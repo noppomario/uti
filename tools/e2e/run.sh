@@ -187,6 +187,9 @@ EOF
 }
 
 start_kwin() {
+  # Plasma gives GTK its own icon theme, which lacks some of GNOME's icons.
+  mkdir -p "$work/config/gtk-4.0"
+  printf '[Settings]\ngtk-icon-theme-name=breeze\n' >"$work/config/gtk-4.0/settings.ini"
   XDG_CURRENT_DESKTOP=KDE KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 XDG_CONFIG_HOME="$work/shell" \
     kwin_wayland --virtual --width "${size%x*}" --height "${size#*x}" --scale "$scale" \
     --output-count "$outputs" --no-lockscreen --socket "$display" >"$work/shell.log" 2>&1 &

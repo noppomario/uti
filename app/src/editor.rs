@@ -155,9 +155,9 @@ fn browse_button(
 ) -> gtk::Button {
     let button = gtk::Button::builder()
         .icon_name(if folder {
-            "folder-open-symbolic"
+            "uti-folder-open-symbolic"
         } else {
-            "document-open-symbolic"
+            "uti-document-open-symbolic"
         })
         .tooltip_text(t("launcher.editor.browse"))
         .valign(gtk::Align::Center)

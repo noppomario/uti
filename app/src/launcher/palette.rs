@@ -48,14 +48,14 @@ impl PaletteCategory {
         }
     }
 
-    /// Theme icon name of its tab.
+    /// Icon name of its tab.
     pub fn icon(self) -> &'static str {
         match self {
-            Self::Basic => "folder-symbolic",
-            Self::Applications => "view-app-grid-symbolic",
-            Self::Power => "system-shutdown-symbolic",
-            Self::Settings => "preferences-system-symbolic",
-            Self::Places => "user-home-symbolic",
+            Self::Basic => "uti-folder-symbolic",
+            Self::Applications => "uti-view-app-grid-symbolic",
+            Self::Power => "uti-system-shutdown-symbolic",
+            Self::Settings => "uti-preferences-system-symbolic",
+            Self::Places => "uti-user-home-symbolic",
         }
     }
 }
@@ -100,7 +100,7 @@ fn places_items(p: &Places) -> Vec<PaletteItem> {
     }
     out.push(item(
         t("main.rows.recentFiles"),
-        &["document-open-recent-symbolic"],
+        &["uti-document-open-recent-symbolic"],
         NodeKind::Recent { name: None },
     ));
     out
@@ -168,12 +168,12 @@ pub fn items(
                     children: Vec::new(),
                 },
             ),
-            item(t("main.palette.separator"), &["list-remove-symbolic"], NodeKind::Separator),
+            item(t("main.palette.separator"), &["uti-list-remove-symbolic"], NodeKind::Separator),
         ],
         PaletteCategory::Applications => {
             let all = item(
                 t("main.rows.applications"),
-                &["view-app-grid-symbolic"],
+                &["uti-view-app-grid-symbolic"],
                 NodeKind::Apps {
                     name: None,
                     category: None,
@@ -182,7 +182,7 @@ pub fn items(
             let categories = apps::group(apps).into_iter().map(|(c, _)| {
                 item(
                     c.label(),
-                    c.icons(),
+                    &[c.icon()],
                     NodeKind::Apps {
                         name: None,
                         category: Some(c),
@@ -194,7 +194,7 @@ pub fn items(
         PaletteCategory::Power => {
             let all = item(
                 t("main.rows.power"),
-                &["system-shutdown-symbolic"],
+                &["uti-system-shutdown-symbolic"],
                 NodeKind::Power {
                     name: None,
                     action: None,
@@ -203,7 +203,7 @@ pub fn items(
             let actions = PowerAction::ALL.into_iter().map(|a| {
                 item(
                     a.label(),
-                    a.icons(),
+                    &[a.icon()],
                     NodeKind::Power {
                         name: None,
                         action: Some(a),
@@ -222,7 +222,7 @@ pub fn items(
                     icons: vec![p
                         .icon
                         .clone()
-                        .unwrap_or_else(|| "preferences-system-symbolic".to_string())],
+                        .unwrap_or_else(|| "uti-preferences-system-symbolic".to_string())],
                     kind: NodeKind::Command(CommandItem {
                         name: p.name.clone(),
                         command: CONTROL_CENTER.to_string(),
@@ -293,7 +293,7 @@ mod tests {
                 category: Some(Category::Game)
             }
         );
-        assert_eq!(items[1].icons, ["applications-games-symbolic"]);
+        assert_eq!(items[1].icons, ["uti-applications-games-symbolic"]);
     }
 
     #[test]
@@ -325,7 +325,7 @@ mod tests {
         ];
         let items = items(PaletteCategory::Settings, &[], &panels, &Places::default());
         assert_eq!(names(&items), ["about", "Wi-Fi"]);
-        assert_eq!(items[0].icons, ["preferences-system-symbolic"]);
+        assert_eq!(items[0].icons, ["uti-preferences-system-symbolic"]);
         assert!(matches!(&items[0].kind, NodeKind::Command(c) if c.args == ["system", "about"]));
         let NodeKind::Command(c) = &items[1].kind else {
             panic!("not a command");

@@ -31,11 +31,11 @@ impl SettingsPage {
     /// one of the popup's tab.
     pub fn icon(self) -> &'static str {
         match self {
-            Self::General => "emblem-system-symbolic",
-            Self::Appearance => "preferences-desktop-appearance-symbolic",
-            Self::Snippets => "starred-symbolic",
-            Self::Launcher => "view-app-grid-symbolic",
-            Self::About => "help-about-symbolic",
+            Self::General => "uti-emblem-system-symbolic",
+            Self::Appearance => "uti-preferences-desktop-appearance-symbolic",
+            Self::Snippets => "uti-starred-symbolic",
+            Self::Launcher => "uti-view-app-grid-symbolic",
+            Self::About => "uti-help-about-symbolic",
         }
     }
 
