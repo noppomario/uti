@@ -24,13 +24,29 @@ fn background(dark: bool) -> Color {
 
 /// The background of the popup, as opaque as it should be.
 fn popup(dark: bool, glass: bool) -> Color {
-    let opacity = match (glass, dark) {
-        (false, _) => 1.0,
-        (true, false) => 0.60,
-        (true, true) => 0.72,
+    let opacity = match (glass, dark, cfg!(windows)) {
+        (false, ..) => 1.0,
+        (true, false, false) => 0.60,
+        (true, true, false) => 0.72,
+        // Acrylic has a tint, too.
+        (true, false, true) => 0.35,
+        (true, true, true) => 0.45,
     };
     let [r, g, b, _] = background(dark);
     [r, g, b, (opacity * 255.0_f64).round() as u8]
+}
+
+/// What the glass shows of a gray `level` behind it, before uti's color: as it
+/// is, or through the tint of acrylic. Without transparency Windows would show
+/// 249 in light and 44 in dark, whatever is behind.
+fn behind(level: u8, dark: bool) -> Color {
+    let level = if cfg!(windows) {
+        let tint = if dark { 40.0 } else { 170.0 };
+        (tint + f64::from(level) * 0.31) as u8
+    } else {
+        level
+    };
+    [level, level, level, 255]
 }
 
 /// The list row that is selected on the shown tab.
@@ -130,6 +146,9 @@ fn appearance() {
     for (size, gap) in [("Minimal", 4.0), ("Wide", 8.0), ("Normal", 8.0)] {
         uti.check(&format!("{size} chosen"), || uti.set("Window Size", size));
         uti.check("shown", || uti.show(POINTER));
+        // Windows trims it to whole rows for the next time only.
+        uti.hide();
+        uti.check("shown again", || uti.show(POINTER));
         uti.settle();
         let name = format!("shape-{size}");
         uti.snapshot(&name);
@@ -204,7 +223,7 @@ fn appearance() {
                     });
                 }
                 // The worst that can be behind it.
-                let behind = if dark { WHITE } else { BLACK };
+                let behind = behind(if dark { 255 } else { 0 }, dark);
                 let contrast = text_contrast(&picture, row, over(drawn, behind), behind);
                 uti.expect(&format!("{tab}: text, contrast {contrast:.1}"), true, || {
                     contrast >= 4.5
@@ -230,8 +249,8 @@ fn appearance() {
                 uti.check(&name, || uti.show(POINTER));
                 uti.settle();
                 // Gray is what is left of the stripes.
-                let wanted = over(popup(dark, glass), [128, 128, 128, 255]);
-                let tolerance = if glass { 30 } else { ROUNDING };
+                let wanted = over(popup(dark, glass), behind(128, dark));
+                let tolerance = if glass { 15 } else { ROUNDING };
                 let height = uti.state().size[1];
                 let mut sides = Vec::new();
                 // The first picture of a slow machine may be from before.

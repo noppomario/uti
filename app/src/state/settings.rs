@@ -49,6 +49,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_page_has_an_icon_of_its_own_in_one_color() {
+        let icons = SettingsPage::ALL.map(SettingsPage::icon);
+        for (i, icon) in icons.iter().enumerate() {
+            assert!(icon.ends_with("-symbolic"), "{icon}");
+            assert!(!icons[..i].contains(icon), "{icon}");
+        }
+    }
+
+    #[test]
     fn ids_round_trip_and_are_unique() {
         for page in SettingsPage::ALL {
             assert_eq!(SettingsPage::from_id(page.id()), Some(page));

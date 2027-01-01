@@ -493,9 +493,9 @@ pub fn palette_popover(
 
 /// Pixels a Launcher level overlaps the level it opens from.
 pub const CASCADE_OVERLAP: i32 = -2;
-/// Padding above a level's first row (`popover.uti-cascade > contents`), so
+/// Padding above a level's first row (style.css, the same in every size), so
 /// the row lines up with the row it opened from.
-const CASCADE_PADDING: i32 = 4;
+const CASCADE_PADDING: i32 = 6;
 
 /// The text that `row` shows, for checks: of its label, not of its data.
 pub fn shown_text(row: &gtk::ListBoxRow) -> Option<String> {

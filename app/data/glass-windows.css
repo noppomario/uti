@@ -1,16 +1,27 @@
 /* Windows only (appended to glass.css). Acrylic fills the whole native window
    (desktop/windows/glass.rs): no shadow of GTK's around it, and the corners
-   that Windows cuts. */
+   that Windows cuts. It has a tint of its own, light or dark, so less of
+   uti's color gives the same glass as elsewhere. */
 window.uti-popup {
   margin: 0;
   border-radius: 8px;
-  box-shadow: none;
   outline: none;
+  box-shadow: none;
+  background-color: alpha(var(--window-bg-color), 0.35);
   backdrop-filter: none;
 }
 popover.uti-cascade > contents {
   margin: 0;
   border-radius: 8px;
   box-shadow: none;
+  background-color: alpha(var(--window-bg-color), 0.42);
   backdrop-filter: none;
+}
+@media (prefers-color-scheme: dark) {
+  window.uti-popup {
+    background-color: alpha(var(--window-bg-color), 0.45);
+  }
+  popover.uti-cascade > contents {
+    background-color: alpha(var(--window-bg-color), 0.5);
+  }
 }

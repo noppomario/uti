@@ -40,7 +40,7 @@ app.connect('activate', () => {
         if (fullscreen !== undefined) fullscreen ? window.fullscreen() : window.unfullscreen();
         if (stripes) {
             const css = new Gtk.CssProvider();
-            css.load_from_string('textview, textview text { background: repeating-linear-gradient(0deg, black 0 20px, white 20px 40px); }');
+            css.load_from_string('textview, textview text { background: repeating-linear-gradient(0deg, black 0 10px, white 10px 20px); }');
             Gtk.StyleContext.add_provider_for_display(window.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
         }
         GLib.unlink(path);

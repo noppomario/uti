@@ -215,8 +215,8 @@ popover.uti-cascade > contents {
   background-color: var(--window-bg-color);
   color: var(--window-fg-color);
 }
-window.density-minimal popover.uti-cascade > contents {
-  padding: 0;
+window.density-minimal popover.uti-cascade:not(.uti-palette):not(.uti-editor) > contents {
+  padding: 2px 0;
   border-radius: 10px;
 }
 /* The item palette (ADR-040): title, tabs and category above, a hint
