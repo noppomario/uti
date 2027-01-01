@@ -624,6 +624,7 @@ impl Backend for Wayland {
             Key::Enter => "Return".into(),
             Key::Char(' ') => "space".into(),
             Key::Char(',') if ctrl => "comma".into(),
+            Key::Char('?') => "question".into(),
             Key::Char(ch) => ch.to_string(),
             named => format!("{named:?}"),
         };
