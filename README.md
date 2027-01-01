@@ -39,11 +39,7 @@ Find what you copied, paste snippets, open apps.
 - ⭐ **Snippets**: texts you use often, added from the history or written by you
 - 🚀 **App launcher**: your apps by category, many with their recent files, and your own folders, files, links and commands
 
-<p align="center">
-<img src="docs/assets/screenshot_1.png" alt="Clipboard tab" width="200">
-<img src="docs/assets/screenshot_2.png" alt="Launcher tab" width="200">
-<img src="docs/assets/screenshot_3.png" alt="Folder open in the launcher" width="294">
-</p>
+<p align="center"><img src="docs/assets/demo.webp" alt="Finding a copied text and pasting it, pasting a snippet, and opening an app from a folder, with the keys that do it" width="800"></p>
 
 Also:
 
