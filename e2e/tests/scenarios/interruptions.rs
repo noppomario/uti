@@ -116,6 +116,8 @@ fn look(uti: &Uti) -> Value {
     look["hovered"].take();
     // True for a moment after each change of the picture.
     look["drawing"].take();
+    // On Windows they arrive some seconds after the start.
+    look["icons"].take();
     // The offer to undo what the situation before deleted ends by itself.
     look["told"].take();
     look["undo"].take();

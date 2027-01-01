@@ -1608,14 +1608,9 @@ impl App {
             return;
         }
         if tab == Tab::Launcher {
-            // A level that is still about to appear would cover the menu, and get
-            // the click meant for it.
-            let mapped = |level: &CascadeLevel| {
-                level.popover.surface().is_some_and(|surface| surface.is_mapped())
-            };
-            if self.cascade.get(depth).is_some_and(|level| !mapped(level)) {
-                self.nav.tree_mut().close_below(depth);
-            }
+            // A level beside the row can lie in front of the menu and get the
+            // click meant for it: on Hyprland always, elsewhere if it appears later.
+            self.nav.tree_mut().close_below(depth);
             self.nav.tree_mut().select(depth, index);
             self.sync_tree();
         } else {
