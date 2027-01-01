@@ -9,7 +9,7 @@
 #   uti\gspawn-win64-helper*.exe  GLib starts every other program through them
 #   uti\lib\gdk-pixbuf-2.0\       image loaders
 #   uti\share\icons\hicolor\      the app icon
-#   uti\share\uti\icons.gresource  Adwaita's symbolic and 16 px icons (sys/icons)
+#   uti\share\uti\icons.gresource  uti's own icons, Adwaita's symbolic and 16 px ones (sys/icons)
 #   uti\share\glib-2.0\schemas\   compiled GSettings schemas
 #   uti\share\locale\ja\          GTK and libadwaita translations
 #   uti\LICENSES-libraries.txt    the licenses of those libraries and icons
@@ -66,14 +66,15 @@ foreach ($helper in "gspawn-win64-helper.exe", "gspawn-win64-helper-console.exe"
 
 Copy-Item "$Gtk\share\glib-2.0\schemas\gschemas.compiled" "$app\share\glib-2.0\schemas\"
 
-# Icons: the app icon in hicolor; Adwaita's symbolic and 16 px icons as one
+# Icons: the app icon in hicolor; uti's own, Adwaita's symbolic and 16 px ones as one
 # resource file (sys/icons) instead of hundreds of small files, which unpack
 # slowly under security software. Adwaita's full-color SVGs would need the
 # SVG loader, which is left out. GTK looks in a resource only for the folders
 # that the theme hicolor has, and "legacy" is none of them.
 New-Item -ItemType Directory -Force "$app\share\icons\hicolor", "$app\share\uti" | Out-Null
 Copy-Item "$Gtk\share\icons\hicolor\index.theme" "$app\share\icons\hicolor\"
-Copy-Item -Recurse "$root\app\packaging\icons\hicolor\*" "$app\share\icons\hicolor\" -Force
+$own = "$root\app\packaging\icons\hicolor"
+Copy-Item -Recurse "$own\*" "$app\share\icons\hicolor\" -Exclude "scalable" -Force
 & "$Gtk\bin\gtk4-update-icon-cache.exe" -q -t -f "$app\share\icons\hicolor"
 $adwaita = "$Gtk\share\icons\Adwaita"
 if (-not (Test-Path "$adwaita\symbolic")) { throw "No Adwaita symbolic icons in $adwaita" }
@@ -87,6 +88,9 @@ $entries = foreach ($set in @{ dir = "symbolic"; as = "scalable"; filter = "*.sv
         }
     }
 }
+$entries += Get-ChildItem "$own\scalable\actions" -Filter *.svg | ForEach-Object {
+    "    <file>scalable/actions/$($_.Name)</file>"
+}
 $xml = Join-Path ([IO.Path]::GetTempPath()) "uti-icons.gresource.xml"
 Set-Content -Encoding utf8 $xml @"
 <?xml version="1.0" encoding="UTF-8"?>
@@ -96,7 +100,7 @@ $($entries -join "`n")
   </gresource>
 </gresources>
 "@
-& "$Gtk\bin\glib-compile-resources.exe" "--sourcedir=$adwaita" "--target=$app\share\uti\icons.gresource" $xml
+& "$Gtk\bin\glib-compile-resources.exe" "--sourcedir=$adwaita" "--sourcedir=$own" "--target=$app\share\uti\icons.gresource" $xml
 if ($LASTEXITCODE -ne 0) { throw "glib-compile-resources failed" }
 Write-Host "Icons in the resource: $($entries.Count)"
 

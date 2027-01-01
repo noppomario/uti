@@ -9,7 +9,7 @@ pkgrel=1 # raise it to publish the same version again; `just bump` resets it
 pkgdesc="Clipboard history, snippets and launcher popup, opened by double Ctrl"
 arch=(x86_64 aarch64)
 url="https://github.com/noppomario/uti"
-license=(MIT)
+license=(MIT 'LGPL-3.0-only OR CC-BY-SA-3.0') # the second for GNOME's icons: LICENSE-icons
 makedepends=(cargo gtk4 libadwaita gtk4-layer-shell)
 # makepkg's -flto=auto turns the bundled SQLite (cc crate) into GCC LTO objects,
 # which Rust's default linker (lld) cannot read.
@@ -43,7 +43,7 @@ package_uti() {
     install -Dm644 app/packaging/io.github.noppomario.uti.desktop -t "$pkgdir/usr/share/applications"
     install -Dm644 app/packaging/io.github.noppomario.uti.metainfo.xml -t "$pkgdir/usr/share/metainfo"
     cp -R app/packaging/icons "$pkgdir/usr/share/"
-    install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+    install -Dm644 LICENSE app/packaging/LICENSE-icons -t "$pkgdir/usr/share/licenses/$pkgname"
 }
 
 package_uti-daemon() {

@@ -96,28 +96,21 @@ impl Category {
         }
     }
 
-    /// Theme icon names, best first: the icon naming spec's name, then
-    /// names Adwaita has.
-    pub fn icons(self) -> &'static [&'static str] {
+    /// Name of its icon, one of uti's own.
+    pub fn icon(self) -> &'static str {
         match self {
-            Self::Utility => {
-                &["applications-utilities-symbolic", "applications-accessories-symbolic"]
-            },
-            Self::Education => {
-                &["applications-education-symbolic", "accessories-dictionary-symbolic"]
-            },
-            Self::Game => &["applications-games-symbolic"],
-            Self::Graphics => &["applications-graphics-symbolic"],
-            Self::Network => &["applications-internet-symbolic", "web-browser-symbolic"],
-            Self::Office => &["applications-office-symbolic", "x-office-document-symbolic"],
-            Self::Development => {
-                &["applications-development-symbolic", "utilities-terminal-symbolic"]
-            },
-            Self::Science => &["applications-science-symbolic"],
-            Self::Settings => &["preferences-system-symbolic"],
-            Self::AudioVideo => &["applications-multimedia-symbolic"],
-            Self::System => &["applications-system-symbolic"],
-            Self::Other => &["applications-other-symbolic", "view-app-grid-symbolic"],
+            Self::Utility => "uti-applications-utilities-symbolic",
+            Self::Education => "uti-accessories-dictionary-symbolic",
+            Self::Game => "uti-applications-games-symbolic",
+            Self::Graphics => "uti-applications-graphics-symbolic",
+            Self::Network => "uti-web-browser-symbolic",
+            Self::Office => "uti-x-office-document-symbolic",
+            Self::Development => "uti-utilities-terminal-symbolic",
+            Self::Science => "uti-applications-science-symbolic",
+            Self::Settings => "uti-preferences-system-symbolic",
+            Self::AudioVideo => "uti-applications-multimedia-symbolic",
+            Self::System => "uti-applications-system-symbolic",
+            Self::Other => "uti-view-app-grid-symbolic",
         }
     }
 }
@@ -227,7 +220,7 @@ mod tests {
         let mut sorted = labels.clone();
         sorted[..11].sort();
         assert_eq!(labels, sorted, "main categories are in label order, Other last");
-        assert!(all.iter().all(|c| !c.icons().is_empty()));
+        assert!(all.iter().all(|c| !c.icon().is_empty()));
     }
 
     #[test]

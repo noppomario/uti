@@ -3476,3 +3476,43 @@ does not merge a change of its pictures before someone approves them.
 **Negative**: an AI that works with the account of the owner can write the comment itself; only its rules
 forbid that. Desktops other than Sway and Windows, and what no picture shows, are not covered. An update of
 GTK or a font changes pictures as well, and has to be approved.
+
+---
+
+## ADR-065
+
+### uti brings its icons, under names of its own
+
+**Date**: 2027-01-01
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+uti took its symbolic icons from the icon theme of the desktop. On KDE that is Breeze, also if GNOME's
+Adwaita is installed, and GTK does not look there for what Breeze lacks: the pin button and "Appearance" in
+Settings had the sign for a missing picture, and the other icons were Breeze's.
+[Apps of GNOME have met the same](https://bugs.kde.org/show_bug.cgi?id=460449). The
+[guidelines](https://developer.gnome.org/hig/guidelines/ui-icons.html) let an app carry the icons it uses.
+
+### Decision
+
+- The 40 icons that the code names are copied unchanged from adwaita-icon-theme, as `uti-NAME-symbolic`. GTK
+  asks the theme of the desktop first, so a name that it may have would show its picture.
+- They are files in `hicolor` on Linux, as uti's app icon, and in the resource file of the zip on Windows.
+- Icons of apps, files and folders, those a user names in `launcher.json`, and those inside the widgets of GTK
+  (arrows, window buttons) stay the desktop's.
+- The checks on KWin run with Breeze.
+
+### Alternatives Considered
+
+1. A resource inside the program: needs `glib-compile-resources` for the build, on Arch one more package.
+2. Adwaita as the icon theme of uti: the icons of apps and files would no longer be those of the desktop.
+3. Names that each theme has: there is no such list for the pin, and the pictures would still differ.
+
+### Consequences
+
+**Positive**: the same icons everywhere.
+
+**Negative**: 95 KB more in the packages, and new drawings of GNOME have to be copied. A desktop with another
+style of symbolic icons, such as Ubuntu's, has GNOME's in uti.

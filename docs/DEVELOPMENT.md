@@ -88,6 +88,12 @@ just run          # ./app/run-dev.sh [--reset]
 
 `app/run-dev.sh` runs the app against a sandbox copy of `~/.config/uti` under `target/uti-dev` (`--reset` recreates it). It sets `UTI_DEV_SANDBOX=1` so apps launched from uti get the real XDG dirs. Stop the installed uti first: only one instance can own the bus name.
 
+### Icons
+
+An icon that the code names is a copy of GNOME's in `app/packaging/icons/hicolor/scalable/actions/`, called
+`uti-NAME-symbolic.svg`. To use another one, copy it from adwaita-icon-theme (`symbolic/`, unchanged); a test
+fails if a file is missing or no longer used. Why: [ADR-065](adr/records.md#adr-065).
+
 ### Debug Aids
 
 - `UTI_DEBUG_SNAPSHOT=file.png`: render the main or settings window to PNG after it is shown;
@@ -120,7 +126,8 @@ installs them in a container. `E2E_BIN` checks an installed `uti` with the scena
 `E2E_TEST`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending its
 signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses
 another `theme.size`. `snapshot` saves uti alone once nothing moves in it (`*.look.png`), and the
-scenario fails if the system lacks one of uti's icons in it. The
+scenario fails if one of the icons in it is missing; `kwin` uses KDE's icon theme, which lacks some of
+GNOME's. The
 scenario `look` takes such pictures in every size, color and language, the same bytes each time, so
 `uti-tools` (`tools/src/look.rs`) can tell on a pull request what looks different from main: that
 has to be approved ([REVIEW.md](../REVIEW.md#look)). Results, logs and

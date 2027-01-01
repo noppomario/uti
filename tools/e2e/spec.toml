@@ -265,6 +265,7 @@ broken-files = "with broken files uti starts, and nothing written in them is los
 first-start = "uti starts without any files, with default Launcher items"
 
 [appearance]
+icons = "uti has its icons on every desktop, also if the icon theme there lacks them, as KDE's does"
 hints = "the hints under the list are the same on every tab, fit the narrowest popup, and open the list of keys"
 scheme = "light, dark or the system's colors, as Settings says, at once and after a restart"
 glass = "frosted glass is on from the start and can be turned off; where the desktop has no blur, Settings says so"

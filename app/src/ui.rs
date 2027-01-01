@@ -19,9 +19,9 @@ pub fn page_name(tab: Tab) -> &'static str {
 /// Tab title and icon.
 pub fn tab_label(tab: Tab) -> (&'static str, &'static str) {
     match tab {
-        Tab::Clipboard => (t("main.tabs.clipboard"), "edit-paste-symbolic"),
-        Tab::Snippets => (t("main.tabs.snippets"), "starred-symbolic"),
-        Tab::Launcher => (t("main.tabs.launcher"), "view-app-grid-symbolic"),
+        Tab::Clipboard => (t("main.tabs.clipboard"), "uti-edit-paste-symbolic"),
+        Tab::Snippets => (t("main.tabs.snippets"), "uti-starred-symbolic"),
+        Tab::Launcher => (t("main.tabs.launcher"), "uti-view-app-grid-symbolic"),
     }
 }
 
@@ -118,14 +118,16 @@ impl KeyHints {
 /// Empty-state page shown as the list placeholder.
 pub fn empty_page(tab: Tab, searching: bool) -> adw::StatusPage {
     let (icon, title, description) = match tab {
-        _ if searching => ("edit-find-symbolic", t("main.empty.noMatch"), ""),
-        Tab::Clipboard => {
-            ("edit-paste-symbolic", t("main.empty.clipboard"), t("main.empty.clipboardBody"))
-        },
+        _ if searching => ("uti-edit-find-symbolic", t("main.empty.noMatch"), ""),
+        Tab::Clipboard => (
+            "uti-edit-paste-symbolic",
+            t("main.empty.clipboard"),
+            t("main.empty.clipboardBody"),
+        ),
         Tab::Snippets => {
-            ("starred-symbolic", t("main.empty.snippets"), t("main.empty.snippetsBody"))
+            ("uti-starred-symbolic", t("main.empty.snippets"), t("main.empty.snippetsBody"))
         },
-        Tab::Launcher => ("view-app-grid-symbolic", t("main.empty.launcher"), ""),
+        Tab::Launcher => ("uti-view-app-grid-symbolic", t("main.empty.launcher"), ""),
     };
     adw::StatusPage::builder()
         .icon_name(icon)
@@ -396,7 +398,7 @@ pub fn build_row(spec: &RowSpec<'_>) -> gtk::ListBoxRow {
         // A marker, not a button: hovering or clicking the row opens it.
         content.append(
             &gtk::Image::builder()
-                .icon_name("go-next-symbolic")
+                .icon_name("uti-go-next-symbolic")
                 .valign(gtk::Align::Center)
                 .css_classes(["dim-label", "uti-row-button"])
                 .build(),
@@ -469,7 +471,7 @@ pub fn palette_popover(
     width: i32,
 ) -> PaletteUi {
     let close = gtk::Button::builder()
-        .icon_name("window-close-symbolic")
+        .icon_name("uti-window-close-symbolic")
         .tooltip_text(t("main.palette.close"))
         .focusable(false)
         .valign(gtk::Align::Center)

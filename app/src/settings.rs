@@ -310,7 +310,7 @@ pub fn populate(
     general.add(&link_row(
         &t("shortcuts.label"),
         Some(&t("shortcuts.description")),
-        "go-next-symbolic",
+        "uti-go-next-symbolic",
         move || e(Event::Shortcuts),
     ));
 
@@ -424,7 +424,7 @@ pub fn populate(
     snippets_group.add(&link_row(
         &t("snippets.openConfig.label"),
         Some(&t("snippets.openConfig.description")),
-        "document-edit-symbolic",
+        "uti-document-edit-symbolic",
         open_json(window, SnippetsStore::get_storage_path(), || {
             "{\n  \"items\": []\n}\n".to_owned()
         }),
@@ -439,26 +439,26 @@ pub fn populate(
         .css_classes(["error"])
         .visible(false)
         .build();
-    launcher_invalid.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+    launcher_invalid.add_prefix(&gtk::Image::from_icon_name("uti-dialog-warning-symbolic"));
     launcher_group.add(&launcher_invalid);
     let e = on_event.clone();
     launcher_group.add(&link_row(
         &t("launcher.palette.label"),
         Some(&t("launcher.palette.description")),
-        "list-add-symbolic",
+        "uti-list-add-symbolic",
         move || e(Event::OpenPalette),
     ));
     launcher_group.add(&link_row(
         &t("launcher.openConfig.label"),
         Some(&t("launcher.openConfig.description")),
-        "document-edit-symbolic",
+        "uti-document-edit-symbolic",
         open_json(window, get_launcher_config_path(), default_file),
     ));
     let (e, w, l) = (on_event.clone(), window.clone(), lang.to_owned());
     launcher_group.add(&link_row(
         &t("launcher.reset.label"),
         Some(&t("launcher.reset.description")),
-        "edit-undo-symbolic",
+        "uti-edit-undo-symbolic",
         move || {
             let t = |key: &str| tr(&l, key);
             let dialog = adw::AlertDialog::new(
@@ -485,7 +485,7 @@ pub fn populate(
     advanced.add(&link_row(
         &t("advanced.openConfigFolder"),
         None,
-        "folder-open-symbolic",
+        "uti-folder-open-symbolic",
         move || {
             let dir = AppConfig::get_config_dir();
             if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -500,7 +500,7 @@ pub fn populate(
     advanced.add(&link_row(
         &t("advanced.reloadConfig"),
         None,
-        "view-refresh-symbolic",
+        "uti-view-refresh-symbolic",
         move || e(Event::Reload),
     ));
     add_page(SettingsPage::General, &[general, mouse, clipboard, advanced]);
@@ -695,18 +695,18 @@ fn command_row(title: &str, command: &'static str, copy_label: &str) -> adw::Act
     // Not in the builder, which would still read it as markup.
     row.set_subtitle(command);
     let copy = gtk::Button::builder()
-        .icon_name("edit-copy-symbolic")
+        .icon_name("uti-edit-copy-symbolic")
         .tooltip_text(copy_label)
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
         .build();
     copy.connect_clicked(move |b| {
         b.clipboard().set_text(command);
-        b.set_icon_name("object-select-symbolic");
+        b.set_icon_name("uti-object-select-symbolic");
         let b = b.downgrade();
         glib::timeout_add_seconds_local_once(2, move || {
             if let Some(b) = b.upgrade() {
-                b.set_icon_name("edit-copy-symbolic");
+                b.set_icon_name("uti-edit-copy-symbolic");
             }
         });
     });
