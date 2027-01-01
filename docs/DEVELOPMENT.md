@@ -121,7 +121,7 @@ the daemon's signal, sent by the scenario; power actions and opened files and li
 Windows has no D-Bus: actions go to the file that `UTI_DEBUG_COMMANDS` names.
 
 `E2E_DESKTOP` picks the desktop: `gnome` (default, with the extension from this tree), `kwin`,
-`sway` or `hyprland` (needs a DRM device). `tools/e2e/setup.sh DESKTOP` lists the packages and
+`sway` or `hyprland` (needs a DRM device: `tools/e2e/displays.sh`). `tools/e2e/setup.sh DESKTOP` lists the packages and
 installs them in a container. `E2E_BIN` checks an installed `uti` with the scenarios built as
 `E2E_TEST`, `E2E_DAEMON` runs a real `uti-daemon` on a virtual keyboard instead of sending its
 signal (needs `/dev/uinput`), and `E2E_JOBS=3` runs three scenarios at once, `E2E_SIZE=minimal` uses

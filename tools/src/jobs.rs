@@ -156,11 +156,10 @@ fn selected(event: &str, files: &[&str], tested: bool) -> Names {
     }
 }
 
-/// Runners that share the scenarios: more where only one can run at a time,
-/// where everything waits for a build, and where a desktop is slow: GNOME 51
-/// blurs without a graphics card. The others run some at once: one job each
-/// leaves runners (20 at most) for the jobs that everything waits for.
-const HYPRLAND_RUNNERS: usize = 5;
+/// Runners that share the scenarios: more where everything waits for a build,
+/// and where a desktop is slow: GNOME 51 and Hyprland blur without a graphics
+/// card. One job for each other leaves runners (20 at most) for the jobs that
+/// everything waits for.
 const BLUR_RUNNERS: usize = 2;
 const UBUNTU_RUNNERS: usize = 2;
 const WINDOWS_RUNNERS: usize = 6;
@@ -185,8 +184,7 @@ pub fn matrix(names: &Names) -> Vec<Value> {
         let mut rows = shares(
             desktop,
             match *name {
-                "hyprland" => HYPRLAND_RUNNERS,
-                "gnome" => BLUR_RUNNERS,
+                "gnome" | "hyprland" => BLUR_RUNNERS,
                 _ => 1,
             },
         );
@@ -388,10 +386,10 @@ mod tests {
         let scenarios = Spec::real().scenarios("gnome").len();
         assert_eq!(row["scenarios"].as_str().unwrap().split(' ').count(), scenarios);
         let rows = matrix(&Names::from(["hyprland", "kwin"]));
-        assert_eq!(rows.len(), 6);
-        assert_eq!(rows[4]["image"], "arch-hyprland");
-        assert_eq!(rows[4]["shard"], "5/5");
-        assert_eq!(rows[5]["image"], "fedora45-kwin");
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[1]["image"], "arch-hyprland");
+        assert_eq!(rows[1]["shard"], "2/2");
+        assert_eq!(rows[2]["image"], "fedora45-kwin");
     }
 
     fn found(results: &[(&str, &str)], expected: &[&str]) -> Vec<String> {

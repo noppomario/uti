@@ -25,13 +25,22 @@ pub fn without<'a>(file: &str, text: &'a str) -> Cow<'a, str> {
     words.map_or(text.into(), |(_, words)| regex(words).replace_all(text, ""))
 }
 
-/// Whether nothing else differs in `file` between the commits `old` and `new`.
+/// Whether they differ in `file` between the commits `old` and `new`, and
+/// nothing else does.
 pub fn only(file: &str, old: &str, new: &str) -> bool {
     let show = |commit: &str| try_output("git", &["show", &format!("{commit}:{file}")]).ok();
-    let (Some(old), Some(new)) = (show(old), show(new)) else {
+    let mode = |commit: &str| {
+        let entry = try_output("git", &["ls-tree", commit, "--", file]).ok()?;
+        entry.split(' ').next().map(String::from)
+    };
+    let (Some(before), Some(after)) = (show(old), show(new)) else {
         return false;
     };
-    without(file, &old) == without(file, &new)
+    mode(old) == mode(new) && differ_only(file, &before, &after)
+}
+
+fn differ_only(file: &str, before: &str, after: &str) -> bool {
+    before != after && without(file, before) == without(file, after)
 }
 
 #[cfg(test)]
@@ -81,6 +90,17 @@ mod tests {
     fn a_file_without_words_stays_whole() {
         let text = "Summary: x\nDescription: y\n";
         assert_eq!(without("tools/ci/setup.sh", text), text);
+    }
+
+    #[test]
+    fn only_a_change_of_the_words_counts() {
+        let spec = |summary: &str, needs: &str| format!("Summary: {summary}\nRequires: {needs}\n");
+        let differ = |before: &str, after: &str| differ_only("packaging/uti.spec", before, after);
+        assert!(differ(&spec("a", "x"), &spec("b", "x")));
+        assert!(!differ(&spec("a", "x"), &spec("b", "y")));
+        // Something else did change, such as whether it can be executed.
+        assert!(!differ(&spec("a", "x"), &spec("a", "x")));
+        assert!(!differ_only("tools/e2e/run.sh", "Summary: a\n", "Summary: b\n"));
     }
 
     #[test]

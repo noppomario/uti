@@ -30,8 +30,13 @@ Seconds here instead of minutes in CI: the gate checks every desktop, this one G
    mise trust && mise install
    ```
 
-   Then `just ci` in two parts: `just lint-rust test` in the container, as it compiles the app, and the rest
-   outside: `just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes deny test-tools`.
+   Then `just ci` in two parts: `just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes deny test-tools`
+   outside, and in the container what compiles the app, as in `lint-rust` and `test`:
+
+   ```bash
+   docker exec uti-verify bash -ec 'PATH=/root/.cargo/bin:$PATH; cargo fmt --all --check
+     cargo clippy --workspace --all-targets --locked -- -D warnings; cargo test --workspace --exclude uti-tools --locked'
+   ```
 
 2. Run the scenarios of what changed (`tools/e2e/spec.toml` names them). It builds uti first:
 
