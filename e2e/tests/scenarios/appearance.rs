@@ -85,7 +85,13 @@ fn appearance() {
         ("en", ["1–9 Choose", "Right-click Menu", "Ctrl+?", "Keys"]),
         ("ja", ["1–9 選択", "右クリック メニュー", "Ctrl+?", "キー一覧"]),
     ];
-    for (language, all) in hints {
+    // The container of Hyprland has no Japanese font: boxes instead, which are wider.
+    let fonts = if uti.desktop == Desktop::Hyprland {
+        1
+    } else {
+        2
+    };
+    for (language, all) in hints.into_iter().take(fonts) {
         // The narrowest that the edges can be dragged to.
         for (width, shown) in [(200, &all[1..3]), (320, &all[..])] {
             let mut config = at_first.clone();
