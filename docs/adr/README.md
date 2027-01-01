@@ -38,7 +38,7 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [030](records.md#adr-030) | Native GTK4 UI with libadwaita | 2026-11-14 | Accepted (supersedes ADR-027; shipped in v0.3.0) |
 | [031](records.md#adr-031) | App owns state; extension and daemon are D-Bus services | 2026-11-14 | Accepted (supersedes ADR-016, ADR-023) |
 | [032](records.md#adr-032) | Distribute via COPR from a single spec | 2026-11-15 | Accepted (first release: v0.4.0) |
-| [033](records.md#adr-033) | Tooling pinned in the repository (mise, just, lefthook) | 2026-11-15 | Accepted |
+| [033](records.md#adr-033) | Tooling pinned in the repository (mise, just, lefthook) | 2026-11-15 | Accepted (amended by ADR-066) |
 | [034](records.md#adr-034) | Trunk-based development on main | 2026-11-14 | Accepted (supersedes ADR-021, ADR-022) |
 | [035](records.md#adr-035) | Pointer input: each sensor reports what only it can see | 2026-11-22 | Accepted |
 | [036](records.md#adr-036) | Context menus in the popup: focus loss is ignored while a menu is open | 2026-11-23 | Accepted |
@@ -71,3 +71,4 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [063](records.md#adr-063) | Deleting can be undone, and standard keys | 2027-01-01 | Accepted (updates ADR-038) |
 | [064](records.md#adr-064) | The gate stops a change of the look until the owner approves it | 2027-01-01 | Accepted (updates ADR-056) |
 | [065](records.md#adr-065) | uti brings its icons, under names of its own | 2027-01-01 | Accepted |
+| [066](records.md#adr-066) | Claude merges the updates of Dependabot | 2027-01-02 | Accepted |

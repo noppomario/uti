@@ -2037,7 +2037,7 @@ spec on every packaging change.
 ### Tooling pinned in the repository (mise, just, lefthook)
 
 **Date**: 2026-11-15
-**Status**: Accepted
+**Status**: Accepted (amended by ADR-066)
 **Decision Makers**: Project team
 
 ### Context
@@ -2056,7 +2056,7 @@ lint-staged. Lint tools were unpinned, so local results could differ from CI.
   Commits, pre-push runs `just lint-rust test`.
 - CI: SHA-pinned actions, least-privilege tokens, no PAT, jobs skipped by
   changed files, one required check (`Merge gate`). Dependabot monthly with a
-  7-day cooldown, merged by hand. CodeQL off PRs.
+  7-day cooldown, merged by hand (amended by ADR-066). CodeQL off PRs.
 
 ### Consequences
 
@@ -3517,3 +3517,36 @@ Settings had the sign for a missing picture, and the other icons were Breeze's.
 
 **Negative**: 95 KB more in the packages, and new drawings of GNOME have to be copied. A desktop with another
 style of symbolic icons, such as Ubuntu's, has GNOME's in uti.
+
+---
+
+## ADR-066
+
+### Claude merges the updates of Dependabot
+
+**Date**: 2027-01-02
+**Status**: Accepted (amends ADR-033)
+**Decision Makers**: Project team
+
+### Context
+
+Dependabot's pull requests waited until somebody asked about them. The owner wants those without a problem on
+`main` without being asked. They reach users with the next release, as before.
+
+### Decision
+
+The weekly upkeep, a scheduled task of Claude outside this repository, merges them with the `merge` skill, which
+lists the conditions. What does not meet them stays open, and the owner is asked.
+
+### Alternatives Considered
+
+1. A workflow that turns on GitHub's auto-merge: nobody would read the release notes or see a new package. A
+   merge with the token of a workflow also starts no run on `main`, which writes the caches, and `main` has to
+   be merged into each branch first, which needs a token of a person or an app.
+2. Renovate: one more tool, with the same gaps.
+
+### Consequences
+
+**Positive**: no secret and no new tool; the same review as for any other change.
+
+**Negative**: an update can wait up to a week, and without the scheduled task nothing is merged.

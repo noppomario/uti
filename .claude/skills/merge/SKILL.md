@@ -6,6 +6,7 @@ description: Review and merge a pull request of uti. Use before every merge into
 # Merge a Pull Request
 
 `N` is its number. Needs the user's approval to merge; being told to finish a change with a PR is not one.
+Only Dependabot's have it already, see the end.
 
 Steps 1 to 4 come before the push, also before the first one, so that CI runs once, on the final commit.
 
@@ -47,3 +48,29 @@ Steps 1 to 4 come before the push, also before the first one, so that CI runs on
    ```
 
 Tell the user what the review found, what was left and why, and what was not checked (the look, a system without a check).
+
+## Updates by Dependabot
+
+The user approved these from now on (ADR-066), without a release. One at a time, merge a PR of `dependabot[bot]` if all of
+this is true; otherwise leave it open and tell the user what is in the way:
+
+- Only Dependabot's commits are in it, besides merges of `main`, and they change versions only.
+- No package is new in `Cargo.lock`, and no action is new. Step 3 holds here as well.
+- The SHA of an action is the one its own repository has for the tag in the comment (`git ls-remote`, with `^{}` for
+  an annotated tag).
+- The release notes of every version in between, read at the source and not only in the PR, have nothing that
+  breaks what uti uses. No security advisory is open for the new version.
+- The review has no finding, and every check of the head commit is done and green, also those that `Merge gate`
+  does not wait for (`codeql.yml`, `images.yml`), without an approval of the look.
+- For an action in a workflow or job that did not run on the PR: a run of `ci.yml` by hand on the branch is green. What
+  only `release.yml` does cannot be tried, so compare the inputs and outputs it uses with the release notes.
+
+A branch behind `main` is updated first, which runs CI again. GitHub makes that commit, so take its SHA from there,
+for this, for the checks and for step 7:
+
+```bash
+sha=$(gh api repos/noppomario/uti/pulls/N --jq .head.sha)
+gh api -X PUT repos/noppomario/uti/pulls/N/update-branch -f expected_head_sha="$sha"
+```
+
+Dependabot's text stays as it is: the review goes into the report to the user, not into a section of the PR.
