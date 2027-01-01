@@ -151,6 +151,8 @@ fn snippet_edit() {
     uti.expect("as before", saved, || uti.state().snippets.texts);
     show();
     input.type_text("a");
+    uti.expect("searched", "a", || uti.state().query);
+    uti.settle();
     uti.expect("no moves among the hits of a search", ["edit", "new", "delete"], || {
         uti.menu(row(0))
     });
