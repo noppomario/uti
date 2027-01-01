@@ -102,7 +102,12 @@ fn snippet_edit() {
     uti.expect("Delete", saved[1..].to_vec(), values);
     uti.expect("the rows as well", saved[1..].to_vec(), || uti.state().snippets.texts);
     uti.feature("undo");
-    choose(0, "delete");
+    // With the key: the menu of a slow machine takes longer than the offer stays.
+    uti.check("the list has the keyboard again", || {
+        let state = uti.state();
+        state.focused && state.focus == "List" && state.snippets.selected == Some(0)
+    });
+    input.key(Key::Delete);
     uti.expect("two are offered", Some("2 items deleted".into()), || uti.state().told);
     // The pointer on it keeps it.
     uti.hover(uti.state().undo.expect("a button"));
