@@ -504,12 +504,10 @@ pub fn keep_popover_above(popover: &gtk::Popover) {
     });
 }
 
-/// Resizes `window` to its new default size, if it is shown and resizable.
+/// Resizes `window` to its new default size, if it is shown.
 pub fn resize(window: &gtk::Window, width: i32, height: i32) {
     use gtk::prelude::*;
-    if let Some(hwnd) =
-        window::hwnd(window).filter(|_| window.is_visible() && window.is_resizable())
-    {
+    if let Some(hwnd) = window::hwnd(window).filter(|_| window.is_visible()) {
         window::resize(hwnd, window, width, height);
     }
 }

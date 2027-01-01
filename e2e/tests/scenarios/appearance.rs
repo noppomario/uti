@@ -168,25 +168,21 @@ fn appearance() {
     }
 
     uti.feature("shape");
-    for (size, gap) in [("Minimal", 4.0), ("Wide", 8.0), ("Normal", 8.0)] {
+    for (size, gap, wide) in [("Minimal", 4.0, 300.0), ("Wide", 8.0, 500.0), ("Normal", 8.0, 320.0)]
+    {
         uti.check(&format!("{size} chosen"), || uti.set("Window Size", size));
         uti.check("shown", || uti.show(POINTER));
+        uti.expect("as wide as chosen", wide, || uti.state().size[0]);
         uti.settle();
         uti.expect("key hints, except in Minimal", size != "Minimal", || {
             !uti.state().hints.is_empty()
         });
         if size == "Minimal" {
             // No key hints below the list: it ends with a whole row.
-            uti.check("whole rows and the gap below", || {
+            uti.expect("whole rows and the gap below", 0.0, || {
                 let state = uti.state();
                 let rows = state.clipboard.rows;
-                let whole = (state.size[1] - gap - rows[0][1]) % (rows[1][1] - rows[0][1]) == 0.0;
-                if !whole {
-                    // Windows trims a window for the next time it is shown.
-                    uti.hide();
-                    uti.show(POINTER);
-                }
-                whole
+                (state.size[1] - gap - rows[0][1]) % (rows[1][1] - rows[0][1])
             });
         }
         uti.settle();
