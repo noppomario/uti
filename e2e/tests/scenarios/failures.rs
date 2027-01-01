@@ -58,6 +58,15 @@ fn failures() {
     uti.check("saved again it is there", || {
         !editor() && uti.items("snippets.json")[0]["value"] == "New"
     });
+    let saved = uti.config("snippets.json");
+    input.key(Key::Delete);
+    uti.check("deleted", || uti.config("snippets.json") != saved);
+    uti.fail("snippets.json");
+    input.ctrl('z');
+    told("Could not save snippets.json");
+    uti.fail("");
+    input.ctrl('z');
+    uti.expect("undone once it can be saved", saved, || uti.config("snippets.json"));
 
     uti.feature("launcher");
     let saved = uti.config("launcher.json");
@@ -74,6 +83,15 @@ fn failures() {
     uti.check("deleted again it goes", || {
         !uti.state().levels[0].has("Settings")
             && !names(&uti.items("launcher.json")).iter().any(|n| n == "Settings")
+    });
+    uti.fail("launcher.json");
+    input.ctrl('z');
+    told("Could not save launcher.json");
+    uti.fail("");
+    input.ctrl('z');
+    uti.check("undone once it can be saved", || {
+        uti.state().levels[0].has("Settings")
+            && names(&uti.items("launcher.json")).iter().any(|n| n == "Settings")
     });
     uti.hide();
 

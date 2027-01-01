@@ -49,6 +49,8 @@ pub struct State {
     pub dialog: bool,
     /// The button that puts back what was just deleted.
     pub undo: Option<Rect>,
+    /// Whether that button has the keyboard.
+    pub undo_focus: bool,
     pub scrollbar: Option<String>,
     /// The entry, where it is shown.
     pub search: Option<Rect>,
@@ -146,6 +148,8 @@ pub struct Settings {
     pub page: String,
     /// Titles and values.
     pub rows: Map<String, Value>,
+    /// Title of the row with the keyboard.
+    pub focus: Option<String>,
     /// Titles of the rows that cannot be changed.
     pub disabled: Vec<String>,
     /// What it says at the bottom for some seconds.

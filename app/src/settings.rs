@@ -76,6 +76,8 @@ pub struct SettingsUi {
     launcher_invalid: adw::ActionRow,
     reset_size: gtk::Button,
     glass: adw::SwitchRow,
+    /// Reports a change of `glass`.
+    glass_changed: glib::SignalHandlerId,
     /// Subtitles of `glass` where it can be used and where not.
     glass_says: [String; 2],
 }
@@ -94,10 +96,11 @@ impl SettingsUi {
     }
 
     /// Shows whether the glass is `on`, or that it is not `available`. Not
-    /// reported as a change: the handler leaves an insensitive row alone.
+    /// reported as a change.
     pub fn set_glass(&self, available: bool, on: bool) {
-        self.glass.set_sensitive(false);
+        self.glass.block_signal(&self.glass_changed);
         self.glass.set_active(available && on);
+        self.glass.unblock_signal(&self.glass_changed);
         self.glass.set_subtitle(&self.glass_says[usize::from(!available)]);
         self.glass.set_sensitive(available);
     }
@@ -154,6 +157,7 @@ impl SettingsUi {
     pub fn debug_state(&self) -> serde_json::Value {
         let mut rows = serde_json::Map::new();
         let mut disabled = Vec::new();
+        let mut focus = None;
         self.find_row(&mut |row| {
             let value = if let Some(r) = row.downcast_ref::<adw::SwitchRow>() {
                 serde_json::json!(r.is_active())
@@ -167,6 +171,9 @@ impl SettingsUi {
             };
             if row.is_visible() {
                 rows.insert(row.title().to_string(), value);
+                if row.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN) {
+                    focus = Some(row.title().to_string());
+                }
                 if !row.get_sensitive() {
                     disabled.push(row.title().to_string());
                 }
@@ -178,11 +185,18 @@ impl SettingsUi {
             "active": self.window.is_active(),
             "page": self.page().id(),
             "rows": rows,
+            "focus": focus,
             "disabled": disabled,
             "told": ui::told(&self.window),
             "dialog": self.window.visible_dialog().is_some(),
             "shortcuts": self.window.visible_dialog().is_some_and(|d| d.is::<adw::ShortcutsDialog>()),
         })
+    }
+
+    /// Gives the row titled `title` the keyboard, as Tab does; `false` without it.
+    pub fn debug_focus(&self, title: &str) -> bool {
+        self.find_row(&mut |row| (row.title() == title).then(|| row.grab_focus()))
+            .unwrap_or(false)
     }
 
     /// Changes the row titled `title` to `value` (the shown option, `true`
@@ -344,11 +358,7 @@ pub fn populate(
         .sensitive(false)
         .build();
     let e = on_event.clone();
-    glass.connect_active_notify(move |row| {
-        if row.get_sensitive() {
-            e(Event::Glass(row.is_active()));
-        }
-    });
+    let glass_changed = glass.connect_active_notify(move |row| e(Event::Glass(row.is_active())));
     appearance.add(&glass);
     let size_labels: Vec<String> =
         SIZES.iter().map(|s| t(&format!("appearance.theme.size.options.{s}"))).collect();
@@ -579,6 +589,7 @@ pub fn populate(
         launcher_invalid,
         reset_size,
         glass,
+        glass_changed,
         glass_says: ["description", "unavailable"]
             .map(|says| t(&format!("appearance.theme.glass.{says}"))),
     };

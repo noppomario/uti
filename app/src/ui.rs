@@ -207,6 +207,13 @@ pub fn tell(window: &adw::ApplicationWindow, text: &str) {
     overlay.add_toast(adw::Toast::builder().title(text).use_markup(false).build());
 }
 
+/// Ends what [`tell`] and [`offer_undo`] show in `window`.
+pub fn tell_nothing(window: &adw::ApplicationWindow) {
+    if let Some(overlay) = window.content().and_downcast::<adw::ToastOverlay>() {
+        overlay.dismiss_all();
+    }
+}
+
 /// As [`tell`], that something with `name` failed: text `key`.
 pub fn tell_failed(window: &adw::ApplicationWindow, key: &'static str, name: &str) {
     tell(window, &crate::i18n::t(key).replace("{name}", name));
@@ -233,7 +240,6 @@ pub fn offer_undo(
     on_gone: impl Fn() + 'static,
 ) -> Option<adw::Toast> {
     let overlay = window.content().and_downcast::<adw::ToastOverlay>()?;
-    overlay.dismiss_all();
     let toast = adw::Toast::builder().title(title).button_label(t("main.undo.button")).build();
     toast.connect_button_clicked(move |_| on_undo());
     toast.connect_dismissed(move |_| on_gone());

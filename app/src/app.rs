@@ -843,12 +843,18 @@ impl App {
                     return;
                 }
                 let (title, value) = change.split_once('=').unwrap_or((&change, ""));
-                let done = self.settings.as_ref().is_some_and(|ui| {
-                    if title != "page" {
-                        return ui.debug_set(title, value);
-                    }
-                    SettingsPage::from_id(value).map(|page| ui.open(page)).is_some()
-                });
+                let undo = || ui::undo_button(&self.ui.root).is_some_and(|b| b.grab_focus());
+                let done = title == "focus-undo" && undo();
+                let done = done
+                    || self.settings.as_ref().is_some_and(|ui| {
+                        if title == "focus" {
+                            return ui.debug_focus(value);
+                        }
+                        if title != "page" {
+                            return ui.debug_set(title, value);
+                        }
+                        SettingsPage::from_id(value).map(|page| ui.open(page)).is_some()
+                    });
                 eprintln!("DEBUG setting {change}: {done}");
                 None
             },
@@ -2549,6 +2555,13 @@ impl App {
         let new = added(&change);
         self.changes.retain(|c| added(c) == new);
         self.changes.push(change);
+        ui::tell_nothing(&self.ui.root);
+        self.show_undo();
+    }
+
+    /// Shows the button that undoes `changes`, after what is told now.
+    fn show_undo(&mut self) {
+        let new = matches!(self.changes.last(), Some(Change::Added(_)));
         let title = match (new, self.changes.len()) {
             (true, 1) => crate::i18n::t("main.undo.added").to_owned(),
             (true, n) => crate::i18n::t("main.undo.addedMore").replace("{count}", &n.to_string()),
@@ -2568,32 +2581,43 @@ impl App {
     }
 
     /// Undoes what is offered, the last first: each item then has the place it had.
+    /// What cannot be saved now stays offered.
     fn undo(&mut self) {
         let changes = std::mem::take(&mut self.changes);
         if let Some(toast) = self.undo_toast.take() {
             toast.dismiss();
         }
+        let mut failed = Vec::new();
         for change in changes.into_iter().rev() {
-            let (tab, id) = match change {
+            let (tab, id) = match &change {
                 Change::Copy(at, item) => {
-                    let id = item.id.clone();
-                    self.history.restore(at, item);
+                    self.history.restore(*at, item.clone());
                     self.save_history();
                     self.refresh(Tab::Clipboard);
-                    (Tab::Clipboard, id)
+                    (Tab::Clipboard, item.id.clone())
                 },
                 Change::Snippet(at, item) => {
-                    let id = item.id.clone();
-                    self.edit_snippets(|s| s.restore(at, item));
-                    (Tab::Snippets, id)
+                    self.edit_snippets(|s| s.restore(*at, item.clone()));
+                    if !self.snippets.items.iter().any(|i| i.id == item.id) {
+                        failed.push(change);
+                        continue;
+                    }
+                    (Tab::Snippets, item.id.clone())
                 },
                 Change::Node(place, node) => {
-                    let id = node.id.clone();
-                    self.edit_launcher(Some(id), |nodes| edit::restore(nodes, &place, node));
+                    self.edit_launcher(Some(node.id.clone()), |nodes| {
+                        edit::restore(nodes, place, node.clone())
+                    });
+                    if edit::find(&self.launcher.nodes, &node.id).is_none() {
+                        failed.push(change);
+                    }
                     continue;
                 },
                 Change::Added(id) => {
-                    self.edit_snippets(|s| s.remove(&id).is_some());
+                    self.edit_snippets(|s| s.remove(id).is_some());
+                    if self.snippets.items.iter().any(|i| i.id == *id) {
+                        failed.push(change);
+                    }
                     continue;
                 },
             };
@@ -2602,6 +2626,11 @@ impl App {
                     self.nav.set_selected(tab, row);
                 }
             }
+        }
+        if !failed.is_empty() {
+            failed.reverse();
+            self.changes = failed;
+            self.show_undo();
         }
         self.sync_focus();
     }
@@ -3582,6 +3611,7 @@ impl App {
             "undo": ui::undo_button(root).and_then(|b| b.compute_bounds(root)).map(|b| {
                 [b.x(), b.y(), b.width(), b.height()]
             }),
+            "undoFocus": ui::undo_button(root).is_some_and(|b| b.has_focus()),
             // In a window of its own while the popup is unpinned.
             "dialog": self.question.upgrade().is_some_and(|question| {
                 desktop::is_in_front(&question, root.upcast_ref())
@@ -4022,6 +4052,15 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
         let on_list = focus.as_ref().is_some_and(|w| w.is_ancestor(&stack_k));
         // Not in a dialog.
         let in_popup = focus.as_ref().is_none_or(|w| w.is_ancestor(&toolbar_k));
+        // The button of `ui::offer_undo`.
+        let on_undo = !in_popup
+            && root_k
+                .content()
+                .zip(focus.as_ref())
+                .is_some_and(|(content, w)| w.is_ancestor(&content));
+        if on_undo && matches!(key, gdk::Key::Return | gdk::Key::KP_Enter) {
+            return glib::Propagation::Proceed;
+        }
         let in_search = focus.is_some_and(|w| w.is_ancestor(&search_k) || w == search_k);
         // In the search entry it undoes typing.
         if in_popup && !in_search && ui::is_ctrl(state) && matches!(key, gdk::Key::z | gdk::Key::Z)

@@ -151,8 +151,8 @@ text = "plain text is not taken"
 
 [failures]
 settings = "settings that cannot be saved are named, the file stays as it is, and the next change is saved"
-snippet = "nor does a snippet that cannot be saved get lost: its editor stays open until it can"
-launcher = "a Launcher item whose change cannot be saved stays"
+snippet = "nor does a snippet that cannot be saved get lost: its editor stays open until it can, and one that was deleted can still be put back"
+launcher = "a Launcher item whose change cannot be saved stays, and a deleted one can be put back later"
 history = "copies that cannot be saved are there to pick, and are saved with the next one; a failure to delete is told"
 link = "a link that no app opens is named, and the popup stays"
 power = "a power action that is refused is named in the popup"
@@ -204,7 +204,7 @@ unpinned = "it cannot be resized while unpinned"
 
 [snippet-edit]
 menu = "a snippet's menu edits, adds, moves and deletes"
-undo = "the button Undo puts all snippets just deleted back in their places"
+undo = "the button Undo, clicked or pressed with Enter, puts all snippets just deleted back in their places"
 new = "a new snippet can have several lines and is saved with Ctrl+Enter"
 edit = "F2 or the menu edits a snippet: Esc keeps it, Save saves its label"
 outside = "a click on another app closes the editor and the popup; it works when opened again"

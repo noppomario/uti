@@ -158,6 +158,14 @@ fn appearance() {
         uti.open_settings();
         uti.check("turned on", || uti.set("Frosted Glass", "true"));
         uti.expect("applied", true, || uti.state().glass);
+        let focus = || uti.state().settings.and_then(|s| s.focus);
+        uti.check("its page", || uti.set("page", "appearance"));
+        uti.check("its row", || uti.set("focus", "Frosted Glass"));
+        uti.expect("with the keyboard on it", Some("Frosted Glass".into()), focus);
+        for on in [false, true] {
+            uti.input.key(' ');
+            uti.expect("Space changes it each time", on, || uti.state().glass);
+        }
     }
 
     if uti.desktop != Desktop::Windows {
@@ -317,6 +325,29 @@ fn appearance() {
                 uti.input.key('2');
                 uti.expect("opens", 2, || uti.state().levels.len());
                 uti.settle();
+                if glass {
+                    // Only what changed is drawn again. Above and below a separator, where
+                    // the last tab had texts, nothing of them may be left.
+                    let mut left = None;
+                    let clean = wait_for(|| {
+                        let level = &uti.state().levels[0];
+                        let gaps =
+                            level.texts.iter().zip(&level.rows).filter(|(t, _)| t.is_empty());
+                        uti.screenshot(&format!("{name}-gaps"));
+                        let picture = uti.screen_picture(&format!("{name}-gaps"));
+                        left = gaps
+                            .flat_map(|(_, &[x, y, width, height])| {
+                                let lines = [y, y + 1.0, y + height - 2.0, y + height - 1.0];
+                                lines.into_iter().flat_map(move |y| {
+                                    (10..width as u32 - 10).map(move |dx| [x + f64::from(dx), y])
+                                })
+                            })
+                            .map(|[x, y]| picture.at(uti.place([x, y, 0.0, 0.0], 0.0)))
+                            .find(|&color| !near(color, over(popup(dark, glass), GRAY), 20));
+                        left.is_none()
+                    });
+                    uti.expect(&format!("nothing left of the last tab, {left:?}"), true, || clean);
+                }
                 let mut side = BLACK;
                 let right = wait_for(|| {
                     let rows = &uti.state().levels[1].rows;

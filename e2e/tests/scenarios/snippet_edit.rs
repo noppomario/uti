@@ -112,6 +112,12 @@ fn snippet_edit() {
     uti.expect("Undo puts both back in their places", saved, values);
     uti.expect("the rows as well", saved, || uti.state().snippets.texts);
     uti.check("the popup stays", || uti.visible() && uti.state().undo.is_none());
+    choose(0, "delete");
+    uti.check("Undo is there", || uti.set("focus-undo", ""));
+    uti.check("the keyboard on the button", || uti.state().undo_focus);
+    input.key(Key::Enter);
+    uti.expect("Enter presses it", saved, values);
+    uti.check("and not the row", || uti.visible());
 
     uti.feature("menu");
     choose(0, "delete");
