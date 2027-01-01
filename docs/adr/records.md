@@ -3430,3 +3430,49 @@ keys for settings and for closing a window did nothing.
 
 **Negative**: `S` no longer adds, which users of earlier versions have to learn. A recent file removed from
 the system's history does not come back: that list is not uti's.
+
+---
+
+## ADR-064
+
+### The gate stops a change of the look until the owner approves it
+
+**Date**: 2027-01-01
+**Status**: Accepted (updates ADR-056)
+**Decision Makers**: Project team
+
+### Context
+
+A green gate is meant to be enough to merge, but for the look it was not: pictures that differ from main
+were only listed. The scenario `appearance` (ADR-060) knows some colors and gaps, not whether a change was
+wanted or is beautiful. Of the 19 pull requests merged since the pictures are compared, 6 had differences:
+3 real ones, one of the version number, and 2 that had nothing to do with the change.
+
+[Flutter](https://github.com/flutter/flutter/blob/master/docs/contributing/testing/Writing-a-golden-file-test-for-package-flutter.md)
+does not merge a change of its pictures before someone approves them.
+[egui](https://github.com/emilk/egui) keeps the right pictures in the repository.
+
+### Decision
+
+- Any picture of the scenario `look` that is changed, new or gone fails the job "Results by desktop", until
+  the owner of the repository approves it in a comment. The comment names an ID made of these very
+  pictures, so a later commit that changes them again needs a new approval.
+- The right pictures are those of main: nothing gets there without approval. None are in the repository.
+- What changed without reason is fixed at its source: pictures wait for the icons of the apps and are taken
+  without animations, and Settings shows no real version in them.
+
+### Alternatives Considered
+
+1. Pictures in the repository: 160 more files with each change of the look, and a new file is easily
+   committed without a look at it.
+2. A service such as [Argos](https://github.com/argos-ci/argos): another account and dependency.
+3. Required reviewers of a GitHub environment: a button in another place than the pictures.
+4. Ignoring small differences: needs a decoder of PNG files, and hides a line that moved by one pixel.
+
+### Consequences
+
+**Positive**: nothing changes the look unnoticed, and a green gate also stands for it.
+
+**Negative**: an AI that works with the account of the owner can write the comment itself; only its rules
+forbid that. Desktops other than Sway and Windows, and what no picture shows, are not covered. An update of
+GTK or a font changes pictures as well, and has to be approved.

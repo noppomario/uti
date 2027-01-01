@@ -34,7 +34,8 @@ description: Review and merge a pull request of uti. Use before every merge into
    A PR with an undecided finding is not merged.
 
 6. Wait for `Merge gate` on the last commit. Red: find the cause, never skip or loosen a check.
-   One re-run at most, and only for trouble outside uti.
+   One re-run at most, and only for trouble outside uti. Red for the look alone: the user has to approve
+   the pictures ("Look" in `REVIEW.md`), then run it again.
 
 7. Merge that very commit:
 

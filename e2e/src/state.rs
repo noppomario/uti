@@ -21,6 +21,8 @@ pub struct State {
     pub tab: String,
     /// The last tab still fades out, and takes the pointer.
     pub fading: bool,
+    /// The icons of the apps are there, on Windows some seconds after the start.
+    pub icons: bool,
     /// All tab buttons together.
     pub tabs: Rect,
     pub tab_tips: Vec<String>,

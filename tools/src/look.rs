@@ -1,11 +1,13 @@
 //! Finds the pictures of the scenario `look` that differ from those of main.
-//! They show the same each time, so any other byte is a change; whether it is
-//! meant is for the review to say. Pictures of other scenarios are left out:
-//! there the pointer moves, and a row or button is still lit, or not yet.
+//! They show the same each time, so any other byte is a change, and only the
+//! owner of the repository can say whether it is meant: until a comment of theirs
+//! on the pull request approves these very pictures, the check fails. So those
+//! of main are approved ones. Pictures of other scenarios are left out: there
+//! the pointer moves, and a row or button is still lit, or not yet.
 
 use crate::results::{entries, name};
 use crate::spec::Spec;
-use crate::{output, try_output};
+use crate::{output, pipe, try_output};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -16,6 +18,8 @@ const COMMITS: &str = "-30";
 /// Of the page, pictures included.
 const MAX_BYTES: usize = 12_000_000;
 const PICTURE: &str = ".look.png";
+/// Starts the line that approves, before what [`Differences::id`] says.
+const APPROVED: &str = "Look approved:";
 
 const HEAD: &str = r#"<!DOCTYPE html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -162,9 +166,9 @@ impl Differences {
     fn new(new: &Pictures, old: &Pictures) -> Self {
         let mut found = Self::default();
         for (environment, now) in new {
-            let Some(before) = old.get(environment) else {
-                continue;
-            };
+            // All of them are new where main has none: nobody has approved them.
+            let none = BTreeMap::new();
+            let before = old.get(environment).unwrap_or(&none);
             let add = |to: &mut BTreeMap<String, Vec<String>>, name: &String| {
                 to.entry(name.clone()).or_default().push(environment.clone());
             };
@@ -186,6 +190,25 @@ impl Differences {
         found
     }
 
+    /// Names these differences: another picture, or one more, gives another id.
+    /// None without a difference.
+    fn id(&self, new: &Pictures) -> Option<String> {
+        let mut all = Vec::new();
+        for (what, found) in
+            [("changed", &self.changed), ("added", &self.added), ("gone", &self.gone)]
+        {
+            for (name, environment) in
+                found.iter().flat_map(|(name, all)| all.iter().map(move |e| (name, e)))
+            {
+                let path = new.get(environment).and_then(|pictures| pictures.get(name));
+                let bytes = path.map_or(Vec::new(), |path| fs::read(path).expect("a picture"));
+                all.extend(format!("{what} {environment}/{name} {}\n", bytes.len()).bytes());
+                all.extend(bytes);
+            }
+        }
+        (!all.is_empty()).then(|| pipe("sha256sum", &[], &all).chars().take(12).collect())
+    }
+
     /// The pictures before and after, one environment of each first; says how
     /// many of them did not fit into `max` bytes.
     fn page(&self, new: &Pictures, old: &Pictures, max: usize) -> String {
@@ -193,20 +216,30 @@ impl Differences {
             let data = output("base64", &["-w0", path.to_str().expect("UTF-8")]);
             format!(r#"<img src="data:image/png;base64,{data}">"#)
         };
-        let turns = self.changed.values().map(Vec::len).max().unwrap_or(0);
+        let shown = || self.changed.iter().chain(&self.added);
+        let turns = shown().map(|(_, environments)| environments.len()).max().unwrap_or(0);
         let (mut page, mut size, mut left) = (HEAD.to_string(), 0, 0);
         for (turn, (name, environments)) in
-            (0..turns).flat_map(|turn| self.changed.iter().map(move |change| (turn, change)))
+            (0..turns).flat_map(|turn| shown().map(move |change| (turn, change)))
         {
             let Some(environment) = environments.get(turn) else {
                 continue;
             };
-            let (before, after) = (image(&old[environment][name]), image(&new[environment][name]));
+            let after = image(&new[environment][name]);
+            let before = old.get(environment).and_then(|pictures| pictures.get(name)).map(image);
+            let figures = before.map_or_else(
+                || format!("<figure><figcaption>new</figcaption>{after}</figure>"),
+                |before| {
+                    format!(
+                        r#"<figure><figcaption>main</figcaption>{before}</figure>
+<figure><figcaption>this change</figcaption>{after}</figure>
+<figure><figcaption>difference</figcaption><div class="difference">{before}{after}</div></figure>"#
+                    )
+                },
+            );
             let section = format!(
                 r#"<section><h2>{name} ({environment})</h2><div class="pair">
-<figure><figcaption>main</figcaption>{before}</figure>
-<figure><figcaption>this change</figcaption>{after}</figure>
-<figure><figcaption>difference</figcaption><div class="difference">{before}{after}</div></figure>
+{figures}
 </div></section>
 "#
             );
@@ -256,17 +289,41 @@ impl Differences {
     }
 }
 
+/// Whether a line of `comments` approves the differences `id`.
+fn approved(comments: &str, id: &str) -> bool {
+    comments
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix(APPROVED))
+        .any(|approved| approved.trim().trim_matches('`') == id)
+}
+
+/// What the owner of the repository wrote below the pull request.
+fn comments(pull_request: &str) -> String {
+    let query = format!("repos/{{owner}}/{{repo}}/issues/{pull_request}/comments?per_page=100");
+    let bodies = r#".[] | select(.author_association == "OWNER") | .body"#;
+    output("gh", &["api", "--paginate", &query, "--jq", bodies])
+}
+
 /// Prints a report about two folders of results, and writes `page` if some
-/// pictures changed.
-pub fn compare(new: &Path, old: &Path, page: &Path) -> bool {
+/// pictures changed or are new. Whether nothing looks different, or that is approved.
+pub fn compare(new: &Path, old: &Path, page: &Path, pull_request: &str) -> bool {
     let absolute = |path: &Path| std::path::absolute(path).expect("a folder");
     let (new, old) = (pictures(&absolute(new)), pictures(&absolute(old)));
     let differences = Differences::new(&new, &old);
     print!("{}", differences.report(&new, &old));
-    if !differences.changed.is_empty() {
+    if !(differences.changed.is_empty() && differences.added.is_empty()) {
         fs::write(page, differences.page(&new, &old, MAX_BYTES)).expect("the page");
     }
-    true
+    let Some(id) = differences.id(&new) else {
+        return true;
+    };
+    let good = approved(&comments(pull_request), &id);
+    if good {
+        println!("\n\u{2705} These differences are approved: `{id}`");
+    } else {
+        println!("\n\u{274c} Not approved yet (REVIEW.md, \"Look\"). `{APPROVED} {id}`");
+    }
+    good
 }
 
 #[cfg(test)]
@@ -334,12 +391,63 @@ mod tests {
         let found = Differences::new(&new, &old);
         let one = |name: &str, e: &[&str]| BTreeMap::from([(name.to_string(), strings(e))]);
         assert_eq!(found.changed, one("menu", &["gnome", "kwin"]));
-        assert_eq!(found.added, one("new", &["gnome"]));
+        assert_eq!(
+            found.added,
+            BTreeMap::from([
+                ("new".to_string(), strings(&["gnome"])),
+                ("menu".to_string(), strings(&["sway"])),
+            ])
+        );
         assert_eq!(found.gone, one("gone", &["gnome"]));
         let text = found.report(&new, &old);
         assert!(text.contains("3 pictures compared with main, 2 look different"), "{text}");
         assert!(text.contains("- `menu`: gnome, kwin"), "{text}");
         assert!(text.contains("No pictures of main to compare with: sway"), "{text}");
+    }
+
+    #[test]
+    fn only_the_very_same_differences_are_approved() {
+        let folder = tempfile::tempdir().unwrap();
+        let old = results(
+            &folder.path().join("old"),
+            &[("sway/look/menu.look.png", "a"), ("sway/look/same.look.png", "s")],
+        );
+        let id = |name: &str, files: &[(&str, &str)]| {
+            let new = results(&folder.path().join(name), files);
+            Differences::new(&new, &old).id(&new)
+        };
+        let same = ("sway/look/same.look.png", "s");
+        assert_eq!(id("none", &[("sway/look/menu.look.png", "a"), same]), None);
+        let changed = id("changed", &[("sway/look/menu.look.png", "b"), same]).expect("an id");
+        // In another folder, as in the next run.
+        let again = id("again", &[("sway/look/menu.look.png", "b"), same]);
+        assert_eq!(again.as_ref(), Some(&changed));
+        let others = [
+            id("other", &[("sway/look/menu.look.png", "c"), same]),
+            id("more", &[("sway/look/menu.look.png", "b"), ("sway/look/same.look.png", "t")]),
+            id(
+                "added",
+                &[("sway/look/menu.look.png", "b"), same, ("sway/look/new.look.png", "n")],
+            ),
+            id("gone", &[same]),
+            id(
+                "unknown",
+                &[("sway/look/menu.look.png", "a"), same, ("kwin/look/menu.look.png", "a")],
+            ),
+        ];
+        let different: std::collections::BTreeSet<_> =
+            others.iter().flatten().chain([&changed]).collect();
+        assert_eq!(different.len(), 6, "{others:?}");
+
+        assert!(approved(
+            &format!("Fine.\r\n\r\nLook approved: {changed}\r\nhttps://x"),
+            &changed
+        ));
+        assert!(approved(&format!("Look approved: `{changed}`"), &changed));
+        assert!(!approved(&format!("Look approved: {}", others[0].as_ref().unwrap()), &changed));
+        assert!(!approved(&format!("Not yet: Look approved: {changed}"), &changed));
+        assert!(!approved("Look approved:", &changed));
+        assert!(!approved("", &changed));
     }
 
     #[test]
@@ -351,6 +459,9 @@ mod tests {
         let found = Differences::new(&new, &old);
         let sections = |page: &str| page.matches("<section>").count();
         assert_eq!(sections(&found.page(&new, &old, MAX_BYTES)), 3);
+        let nothing = Pictures::new();
+        let page = Differences::new(&new, &nothing).page(&new, &nothing, MAX_BYTES);
+        assert_eq!((sections(&page), page.matches("<figcaption>new<").count()), (3, 3));
         let page = found.page(&new, &old, 700);
         assert_eq!(sections(&page), 1);
         assert!(page.contains("2 more did not fit"), "{page}");

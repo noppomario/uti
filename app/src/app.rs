@@ -3576,6 +3576,7 @@ impl App {
             // The last tab still fades out, and takes the pointer.
             "fading": self.ui.stack.is_transition_running(),
             "drawing": self.is_drawing(),
+            "icons": crate::sys::apps::icons_loaded(),
             "active": tree.active(),
             "levels": levels,
             "menu": self.ui.menu.is_visible(),
@@ -4515,6 +4516,15 @@ fn register_actions(app: &adw::Application, tx: &Sender) {
                 // As when the system has removed a recent file, which takes
                 // a moment too short to do anything in.
                 Some("refresh-launcher") => return send(&t, Msg::LauncherRefresh),
+                // Every change is drawn at once, until uti ends: a slow machine
+                // gives no frames for a while, and a picture taken then shows a
+                // color on its way to another one.
+                Some("still") => {
+                    if let Some(settings) = gtk::Settings::default() {
+                        settings.set_gtk_enable_animations(false);
+                    }
+                    return;
+                },
                 // The Settings window's close button.
                 Some("close-settings") => return send(&t, Msg::DebugSetting("close".into())),
                 Some("snap-settings") => return send(&t, Msg::DebugSnapshotSettings),

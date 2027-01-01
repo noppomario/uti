@@ -3,11 +3,11 @@
 #[cfg(unix)]
 mod linux;
 #[cfg(unix)]
-pub use linux::{categories, icon, id, launch, load};
+pub use linux::{categories, icon, icons_loaded, id, launch, load};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{categories, icon, id, launch, load};
+pub use windows::{categories, icon, icons_loaded, id, launch, load};
 
 /// Whether a Start menu entry is an app, not a document or uninstaller it
 /// links to. `parsing` is its parsing name (an AppUserModelID or a path).

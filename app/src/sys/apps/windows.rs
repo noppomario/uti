@@ -48,6 +48,7 @@ thread_local! {
     static ENTRIES: RefCell<HashMap<String, Entry>> = RefCell::new(HashMap::new());
     /// Bumped by each load; icons of an older load are dropped.
     static GENERATION: Cell<u64> = const { Cell::new(0) };
+    static ICONS_LOADED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The Start menu's apps, sorted by name. `icons_loaded` runs once their
@@ -91,11 +92,13 @@ pub fn load(icons_loaded: impl FnOnce() + 'static) -> Vec<gio::AppInfo> {
 fn load_icons(ids: Vec<(String, String)>, done: impl FnOnce() + 'static) {
     let generation = GENERATION.get() + 1;
     GENERATION.set(generation);
+    ICONS_LOADED.set(false);
     let context = glib::MainContext::default();
     let (tx, rx) = async_channel::bounded::<()>(1);
     glib::spawn_future_local(async move {
         if rx.recv().await.is_ok() && GENERATION.get() == generation {
             done();
+            ICONS_LOADED.set(true);
         }
     });
     std::thread::spawn(move || {
@@ -122,6 +125,11 @@ fn load_icons(ids: Vec<(String, String)>, done: impl FnOnce() + 'static) {
             let _ = tx.try_send(());
         });
     });
+}
+
+/// Whether the icons of the last [`load`] are there.
+pub fn icons_loaded() -> bool {
+    ICONS_LOADED.get()
 }
 
 /// Command line that names Apps folder item `id`; the key of [`ENTRIES`].

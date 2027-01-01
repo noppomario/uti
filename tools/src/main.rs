@@ -31,7 +31,9 @@ images build NAME [--push]
 scenarios DESKTOP           those to run there
 results DIR [DESKTOP..]     compares DIR/<desktop>/<scenario>.txt with spec.toml
 look fetch DIR DESKTOP..    the pictures of the last commits of main
-look compare NEW MAIN PAGE  reports what differs; PAGE shows it
+look compare NEW MAIN PAGE PR
+                            reports what differs, PAGE shows it; exit status 1
+                            unless the owner approved that on the pull request
 release check DIR VERSION NOTES
                             exit status 1 unless DIR has the files of VERSION;
                             writes its notes, the first of CHANGELOG.md
@@ -123,7 +125,9 @@ fn main() {
         },
         ["results", folder, ref desktops @ ..] => results::report(&path(folder), desktops),
         ["look", "fetch", folder, ref desktops @ ..] => look::fetch(&path(folder), desktops),
-        ["look", "compare", new, main, page] => look::compare(&path(new), &path(main), &path(page)),
+        ["look", "compare", new, main, page, pull_request] => {
+            look::compare(&path(new), &path(main), &path(page), pull_request)
+        },
         ["release", "check", folder, version, notes] => {
             report(&release::check(&path(folder), version, &path(notes)))
         },

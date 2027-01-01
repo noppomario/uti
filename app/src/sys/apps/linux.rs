@@ -8,6 +8,11 @@ pub fn load(_icons_loaded: impl FnOnce() + 'static) -> Vec<gio::AppInfo> {
     gio::AppInfo::all().into_iter().filter(|a| a.should_show()).collect()
 }
 
+/// Whether the icons of the last [`load`] are there.
+pub fn icons_loaded() -> bool {
+    true
+}
+
 /// Desktop file id: `org.gnome.Nautilus.desktop`.
 pub fn id(app: &gio::AppInfo) -> String {
     app.id().map(|i| i.to_string()).unwrap_or_default()

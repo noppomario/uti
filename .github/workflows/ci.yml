@@ -233,12 +233,13 @@ jobs:
           echo "EXPECTED=$expected" >> "$GITHUB_ENV"
           gh run download ${{ github.run_id }} -p 'results-*' &
           # shellcheck disable=SC2086
-          [[ $GITHUB_EVENT_NAME != pull_request ]] || uti-tools look fetch main $expected ||
-            echo "::warning::The pictures of main are not all there"
+          [[ $GITHUB_EVENT_NAME != pull_request ]] || uti-tools look fetch main $expected
           wait
       - name: Compare with tools/e2e/spec.toml
         id: compare
         env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           # results-<desktop>[-<shard>] into <desktop>
@@ -251,8 +252,10 @@ jobs:
           # shellcheck disable=SC2086
           uti-tools results results $EXPECTED > table.md || status=$?
           mkdir -p main
-          [[ $GITHUB_EVENT_NAME != pull_request ]] || uti-tools look compare results main look.html > look.md
+          look=0
+          [[ -z $PULL_REQUEST ]] || uti-tools look compare results main look.html "$PULL_REQUEST" > look.md || look=$?
           echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "look=$look" >> "$GITHUB_OUTPUT"
           {
             echo "<!-- desktop-results -->"
             echo "### Desktop checks of ${{ github.event.pull_request.head.sha || github.sha }}"
@@ -269,6 +272,11 @@ jobs:
         with:
           path: look.html
           archive: false
+          overwrite: true # when this job runs again
+      # Where only the log can be read, such as in a cloud session.
+      - name: The page as text
+        if: hashFiles('look.html') != ''
+        run: base64 -w 8000 look.html
       - name: Report
         env:
           LOOK: ${{ steps.look.outputs.artifact-url }}
@@ -301,6 +309,12 @@ jobs:
         env:
           STATUS: ${{ steps.compare.outputs.status }}
         run: exit "$STATUS"
+      - name: What looks different is approved
+        env:
+          LOOK: ${{ steps.compare.outputs.look }}
+        run: |
+          [[ $LOOK == 0 ]] || echo "::error::The look changed: REVIEW.md says who approves that, and how"
+          exit "$LOOK"
 
   lint:
     name: Docs and tools lint

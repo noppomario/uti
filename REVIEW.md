@@ -95,14 +95,20 @@ feature's name in `README.md`, `docs/`, `app/packaging/` (metainfo) and the text
 ## Look
 
 The comment with the results of the desktops lists the pictures that differ from main, with a page to
-see them. The gate does not judge them:
+see them. The gate stays red until the user has approved them:
 
 - Each listed picture is meant to change, and the new one looks right. None is listed that the change
-  has nothing to do with.
+  has nothing to do with: find out why, and do not ask the user to approve it.
+- Only then show the user the old and new pictures, a few that stand for all, and say what changed. An
+  answer to these pictures is the approval; an earlier one, or being told to merge, is not. Never decide
+  it yourself.
+- Write the line `Look approved: ID` from the report in a comment on the pull request, then run the
+  failed jobs again (`gh api -X POST repos/noppomario/uti/actions/runs/RUN/rerun-failed-jobs`). Other
+  pictures have another ID, and need another answer.
 - A new widget or state is in a picture: the scenario `look` takes them in each `theme.size`, light and
   dark, in both languages.
-- Look at the pictures. If the page cannot be opened, take them yourself on both commits (`just e2e
-  look`, `target/e2e/look/*.look.png`), or say in the review that the look was not checked.
+- Look at the pictures. If the page cannot be opened, it is in the log of the job "Results by desktop",
+  in Base64.
 
 ## Systems
 
