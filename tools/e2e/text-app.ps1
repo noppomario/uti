@@ -56,19 +56,6 @@ $timer.add_Tick({
         $form.BackgroundImage = $stripes
         $box.Visible = $false
     }
-    if ($has -contains "show") {
-        $w = $form.ClientSize.Width; $h = $form.ClientSize.Height
-        $picture = [Drawing.Bitmap]::new($w, $h)
-        $pen = [Drawing.Graphics]::FromImage($picture)
-        $x = -300
-        foreach ($c in "#1a5fb4", "#62a0ea", "#f6d32d", "#ff7800", "#c01c28", "#813d9c", "#33d17a", "#f6f5f4") {
-            $brush = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml($c))
-            $points = [Drawing.Point[]] @([Drawing.Point]::new($x, 0), [Drawing.Point]::new($x + 300, 0), [Drawing.Point]::new($x + 600, $h), [Drawing.Point]::new($x + 300, $h))
-            $pen.FillPolygon($brush, $points)
-            $x += 230
-        }
-        $form.BackgroundImage = $picture
-    }
     Retry { [IO.File]::Delete("$Out.do") }
 })
 $timer.Start()

@@ -27,7 +27,7 @@ app.connect('activate', () => {
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
         const path = `${out}.do`;
         if (!GLib.file_test(path, GLib.FileTest.EXISTS)) return GLib.SOURCE_CONTINUE;
-        const {text, secret, clear, fullscreen, stripes, show} = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(path)[1]));
+        const {text, secret, clear, fullscreen, stripes} = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(path)[1]));
         if (text !== undefined) area.buffer.text = text;
         if (secret !== undefined)
             window.get_clipboard().set_content(
@@ -42,11 +42,6 @@ app.connect('activate', () => {
             const css = new Gtk.CssProvider();
             css.load_from_string('textview, textview text { background: repeating-linear-gradient(0deg, black 0 10px, white 10px 20px); }');
             Gtk.StyleContext.add_provider_for_display(window.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
-        }
-        if (show) {
-            const css = new Gtk.CssProvider();
-            css.load_from_string('textview, textview text { background: linear-gradient(115deg, #1a5fb4 0 22%, #62a0ea 22% 34%, #f6d32d 34% 44%, #ff7800 44% 54%, #c01c28 54% 64%, #813d9c 64% 76%, #33d17a 76% 88%, #f6f5f4 88%); }');
-            Gtk.StyleContext.add_provider_for_display(window.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
         }
         GLib.unlink(path);
         return GLib.SOURCE_CONTINUE;

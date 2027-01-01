@@ -271,26 +271,5 @@ fn appearance() {
             }
         }
     }
-    {
-        let app = (uti.desktop != Desktop::Kwin).then(|| TextApp::start(&uti));
-        if let Some(app) = &app {
-            app.ask(json!({"stripes": true, "show": true}));
-        }
-        uti.set("Frosted Glass", "true");
-        for (label, id, dark) in schemes {
-            uti.set("Color Scheme", label);
-            wait_for(|| uti.state().dark == dark);
-            uti.show(POINTER);
-            uti.settle();
-            if dark {
-                to_tab("launcher");
-                uti.input.key('2');
-                uti_e2e::poll(std::time::Duration::from_millis(1200), || false);
-            }
-            uti_e2e::poll(std::time::Duration::from_millis(1500), || false);
-            uti.screenshot(&format!("show-{id}"));
-            uti.hide();
-        }
-    }
     uti.finish();
 }
