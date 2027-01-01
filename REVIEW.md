@@ -80,7 +80,7 @@ feature's name in `README.md`, `docs/`, `app/packaging/` (metainfo) and the text
 (`app/data/i18n/`).
 
 - They still describe what uti does: steps, defaults, keys, limits, supported systems.
-- A new feature, option or key that users have to know is in `README.md`.
+- A new feature, option or key that users have to know is in `README.md`, or in the page of `docs/` for its details.
 - The same fact is not stated in a second file.
 - `CLAUDE.md`, `.claude/rules/` and the skills still say how work is done here; nothing in them repeats
   what the code or a check says by itself.

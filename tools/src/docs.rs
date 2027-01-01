@@ -156,13 +156,13 @@ fn versions_of_fedora_and_gnome() {
 
 #[test]
 fn options_of_the_configuration() {
-    let (source, readme) = (read("app/src/config/mod.rs"), read("README.md"));
+    let (source, docs) = (read("app/src/config/mod.rs"), read("docs/configuration.md"));
     let mut options: Names = fields(&source, "AppConfig").into_iter().collect();
     for (group, name) in [("theme", "ThemeConfig"), ("mouse", "MouseConfig")] {
         assert!(options.remove(group));
         options.extend(fields(&source, name).iter().map(|field| format!("{group}.{field}")));
     }
-    let (rows, after) = table(&readme, "| Option | Type | Default | Description |\n");
+    let (rows, after) = table(&docs, "| Option | Type | Default | Description |\n");
     let after = after.split("\n\n").next().unwrap();
     assert!(IGNORED.iter().all(|option| after.contains(&format!("`{option}`"))));
     assert_eq!(options, rows.into_iter().chain(IGNORED).map(String::from).collect());

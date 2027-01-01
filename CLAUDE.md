@@ -21,7 +21,8 @@ Toggled by double Ctrl. Components:
 
 Details: [ARCHITECTURE](docs/ARCHITECTURE.md) (components, D-Bus, file locations),
 [DEVELOPMENT](docs/DEVELOPMENT.md) (setup, CI, release, packaging),
-[README](README.md) (usage, config files), [PRODUCT](docs/PRODUCT.md) (what uti wants to be; read it
+[README](README.md) (installation, first steps), [usage](docs/usage.md), [desktops](docs/desktops.md),
+[configuration](docs/configuration.md), [PRODUCT](docs/PRODUCT.md) (what uti wants to be; read it
 before proposing a feature), [SECURITY](SECURITY.md) (threat model). Rules for one part are in
 `.claude/rules/`. Past decisions and their reasons: [docs/adr/](docs/adr/).
 

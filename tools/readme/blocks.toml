@@ -20,26 +20,23 @@ step = "status"
 on = ["fedora", "ubuntu", "arch"]
 
 [[blocks]]
-block = "Uninstallation"
-number = 1
+block = "Remove from Fedora"
 step = "remove"
 on = ["fedora"]
 
 [[blocks]]
-block = "Uninstallation"
-number = 2
+block = "Remove from Ubuntu"
 step = "remove"
 on = ["ubuntu"]
 
 [[blocks]]
-block = "Uninstallation"
-number = 3
+block = "Remove from Omarchy and Arch Linux"
 step = "remove"
 on = ["arch"]
 
 [[blocks]]
-block = "Uninstallation"
-number = 4
+block = "Remove from Omarchy and Arch Linux"
+number = 2
 step = "leave-group"
 on = ["fedora", "ubuntu", "arch"]
 
@@ -65,5 +62,5 @@ step = "manual"
 on = ["arch"]
 
 [[blocks]]
-block = "Windows 11"
+block = "Windows"
 skip = "installs the published release: its manifest is checked by tools/src/release.rs"
