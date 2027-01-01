@@ -23,6 +23,8 @@ pub struct State {
     pub fading: bool,
     /// The icons of the apps are there, on Windows some seconds after the start.
     pub icons: bool,
+    /// The icon theme that the desktop gives uti.
+    pub icon_theme: String,
     /// All tab buttons together.
     pub tabs: Rect,
     pub tab_tips: Vec<String>,

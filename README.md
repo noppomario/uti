@@ -297,4 +297,4 @@ On Windows, turn off Settings > Launch at Login, quit uti, then run
 
 ## 📄 License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The icons are GNOME's: [LGPL 3 or CC BY-SA 3.0](app/packaging/LICENSE-icons).

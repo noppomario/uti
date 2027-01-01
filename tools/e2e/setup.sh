@@ -11,7 +11,7 @@ case "$ID" in
   fedora)
     case "$desktop" in
       gnome) packages=(gnome-shell gnome-control-center) ;;
-      kwin) packages=(kwin-wayland libglvnd-gles) ;;
+      kwin) packages=(kwin-wayland libglvnd-gles breeze-icon-theme) ;;
       sway) packages=(sway wtype grim) ;;
       *) echo "no packages for $desktop on Fedora" >&2; exit 1 ;;
     esac

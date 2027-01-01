@@ -1,6 +1,6 @@
-//! Adwaita's icons from one resource file
+//! uti's own icons and Adwaita's from one resource file
 //!
-//! The portable zip carries the icon theme as `share\uti\icons.gresource`
+//! The portable zip carries them as `share\uti\icons.gresource`
 //! (built by `packaging/windows/bundle.ps1`) instead of hundreds of small
 //! files, which unpack slowly where security software scans each file.
 

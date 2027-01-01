@@ -1,4 +1,9 @@
-//! The system's icon theme has everything
+//! uti's own icons, which its package puts in the folders of the system
 
-/// Nothing to add.
-pub fn register(_display: &gtk::gdk::Display) {}
+/// Lets a debug build, which has no package, find them in the sources.
+pub fn register(display: &gtk::gdk::Display) {
+    if cfg!(debug_assertions) {
+        gtk::IconTheme::for_display(display)
+            .add_search_path(concat!(env!("CARGO_MANIFEST_DIR"), "/packaging/icons"));
+    }
+}

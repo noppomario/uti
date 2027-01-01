@@ -34,14 +34,14 @@ impl PowerAction {
         }
     }
 
-    /// Theme icon names, best first.
-    pub fn icons(self) -> &'static [&'static str] {
+    /// Name of its icon, one of uti's own.
+    pub fn icon(self) -> &'static str {
         match self {
-            Self::Lock => &["system-lock-screen-symbolic"],
-            Self::Suspend => &["system-suspend-symbolic", "media-playback-pause-symbolic"],
-            Self::LogOut => &["system-log-out-symbolic"],
-            Self::Restart => &["system-reboot-symbolic"],
-            Self::PowerOff => &["system-shutdown-symbolic"],
+            Self::Lock => "uti-system-lock-screen-symbolic",
+            Self::Suspend => "uti-media-playback-pause-symbolic",
+            Self::LogOut => "uti-system-log-out-symbolic",
+            Self::Restart => "uti-system-reboot-symbolic",
+            Self::PowerOff => "uti-system-shutdown-symbolic",
         }
     }
 }
@@ -52,7 +52,7 @@ mod tests {
 
     #[test]
     fn every_action_has_a_label_and_an_icon() {
-        assert!(PowerAction::ALL.iter().all(|a| !a.label().is_empty() && !a.icons().is_empty()));
+        assert!(PowerAction::ALL.iter().all(|a| !a.label().is_empty() && !a.icon().is_empty()));
         crate::i18n::tests::assert_translated(PowerAction::ALL.map(PowerAction::key));
     }
 }

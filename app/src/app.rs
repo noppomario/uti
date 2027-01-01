@@ -3391,10 +3391,10 @@ impl App {
                 match entry::node_at(&self.launcher.nodes, path).map(|n| &n.kind) {
                     Some(NodeKind::Folder { .. }) => themed(&["folder"]),
                     Some(NodeKind::Apps { category, .. }) => {
-                        themed(category.map_or(&["view-app-grid-symbolic"], Category::icons))
+                        themed(&[category.map_or("uti-view-app-grid-symbolic", Category::icon)])
                     },
                     Some(NodeKind::Power { action, .. }) => {
-                        themed(action.map_or(&["system-shutdown-symbolic"], PowerAction::icons))
+                        themed(&[action.map_or("uti-system-shutdown-symbolic", PowerAction::icon)])
                     },
                     Some(NodeKind::App {
                         icon: Some(icon), ..
@@ -3421,9 +3421,9 @@ impl App {
                         let scheme = url.split(':').next().unwrap_or("https");
                         gio::AppInfo::default_for_uri_scheme(scheme)
                             .and_then(|a| a.icon())
-                            .unwrap_or_else(|| themed(&["web-browser-symbolic"]))
+                            .unwrap_or_else(|| themed(&["uti-web-browser-symbolic"]))
                     },
-                    Some(NodeKind::Recent { .. }) => themed(&["document-open-recent-symbolic"]),
+                    Some(NodeKind::Recent { .. }) => themed(&["uti-document-open-recent-symbolic"]),
                     Some(NodeKind::Command(c)) => {
                         if let Some(icon) = &c.icon {
                             return named_icon(icon, &self.home);
@@ -3435,8 +3435,8 @@ impl App {
                     _ => generic(),
                 }
             },
-            Entry::Category(c) => themed(c.icons()),
-            Entry::Power(p) => themed(p.icons()),
+            Entry::Category(c) => themed(&[c.icon()]),
+            Entry::Power(p) => themed(&[p.icon()]),
             Entry::Recent { file, .. } => file_icon(&file.path),
             Entry::App(a) => app_icon(*a),
             Entry::Listed { path, dir: true } => {
@@ -3444,7 +3444,7 @@ impl App {
             },
             Entry::Listed { path, .. } => file_icon(path),
             Entry::OpenDir(_) => themed(&["folder-open"]),
-            Entry::More { .. } => themed(&["view-more-horizontal-symbolic", "view-more-symbolic"]),
+            Entry::More { .. } => themed(&["uti-view-more-horizontal-symbolic"]),
             Entry::Gap => generic(),
         }
     }
@@ -3580,6 +3580,7 @@ impl App {
             "fading": self.ui.stack.is_transition_running(),
             "drawing": self.is_drawing(),
             "icons": crate::sys::apps::icons_loaded(),
+            "iconTheme": gtk::IconTheme::for_display(&WidgetExt::display(root)).theme_name().as_str(),
             "active": tree.active(),
             "levels": levels,
             "menu": self.ui.menu.is_visible(),
@@ -3877,7 +3878,7 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
     });
 
     let pin = gtk::ToggleButton::builder()
-        .icon_name("view-pin-symbolic")
+        .icon_name("uti-view-pin-symbolic")
         .tooltip_text(crate::i18n::t("main.pin"))
         .build();
     let t = tx.clone();
@@ -4416,8 +4417,8 @@ fn debug_snapshot(root: &adw::ApplicationWindow, popovers: &[gtk::Popover]) {
     });
 }
 
-/// Development aid: tells of each symbolic icon shown in `widget` that the icon
-/// theme does not have. GTK draws a sign for it, and says nothing. Others are
+/// Development aid: tells of each symbolic icon shown in `widget` that neither uti
+/// nor the icon theme has. GTK draws a sign for it, and says nothing. Others are
 /// those of apps and files, which the system may lack.
 fn missing_icons(widget: &gtk::Widget) {
     if !widget.is_mapped() {
@@ -4432,6 +4433,14 @@ fn missing_icons(widget: &gtk::Widget) {
         let own = names.first().is_some_and(|name| name.ends_with("-symbolic"));
         if own && !names.iter().any(|name| theme.has_icon(name)) {
             eprintln!("Missing icon: {names:?}");
+        }
+        // GIO adds each name without "-symbolic".
+        let own = |name: &&glib::GString| name.starts_with("uti-") && name.ends_with("-symbolic");
+        for name in names.iter().filter(own) {
+            let mirrored = format!("{name}-rtl");
+            if theme.has_icon(&mirrored["uti-".len()..]) && !theme.has_icon(&mirrored) {
+                eprintln!("Missing icon: {mirrored}");
+            }
         }
     }
     let mut child = widget.first_child();

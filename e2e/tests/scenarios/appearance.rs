@@ -79,6 +79,17 @@ fn appearance() {
         uti.on_tab(tab)
     };
 
+    uti.feature("icons");
+    // A picture fails if an icon in it is missing.
+    uti.check("shown", || uti.show(POINTER));
+    for tab in TABS {
+        uti.check(tab, || to_tab(tab));
+        uti.snapshot(&format!("icons-{tab}"));
+    }
+    if uti.desktop == Desktop::Kwin {
+        uti.expect("also with the icon theme of KDE", "breeze", || uti.state().icon_theme);
+    }
+
     uti.feature("hints");
     let texts = || uti.state().hints.into_iter().map(|hint| hint.text).collect::<Vec<_>>();
     let hints = [

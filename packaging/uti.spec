@@ -11,7 +11,8 @@ Release:        1%{?dist}
 Summary:        Clipboard manager and app launcher in one
 
 # uti itself; vendored crates are limited to the licenses allowed in deny.toml.
-License:        MIT
+# GNOME's icons: LICENSE-icons.
+License:        MIT AND (LGPL-3.0-only OR CC-BY-SA-3.0)
 URL:            https://github.com/noppomario/uti
 Source0:        %{name}-%{version}.tar.gz
 
@@ -102,11 +103,12 @@ udevadm trigger --subsystem-match=misc --sysname-match=uinput 2>/dev/null || :
 %systemd_user_postun_with_restart uti-daemon.service
 
 %files
-%license LICENSE
+%license LICENSE app/packaging/LICENSE-icons
 %{_bindir}/uti
 %{_datadir}/applications/io.github.noppomario.uti.desktop
 %{_metainfodir}/io.github.noppomario.uti.metainfo.xml
 %{_datadir}/icons/hicolor/*/apps/io.github.noppomario.uti.png
+%{_datadir}/icons/hicolor/scalable/actions/uti-*.svg
 
 %files -n uti-daemon
 %license LICENSE
