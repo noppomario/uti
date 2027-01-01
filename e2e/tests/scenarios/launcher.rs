@@ -32,7 +32,7 @@ fn launcher() {
 
     // Into Dev's level, crossing Office.
     uti.feature("diagonal");
-    uti.hover(uti.row(1, 2));
+    input.glide(uti.place(uti.row(1, 2), 0.5));
     uti.expect("Tools opens on hover", 3, levels);
     uti.expect("Dev stays open", Some(1), || uti.state().levels[1].owner);
     uti.expect("Tools is the one", Some(2), || uti.state().levels[2].owner);

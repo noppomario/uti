@@ -420,7 +420,7 @@ impl Uti {
 
     /// Moves the pointer to the middle of `rect`.
     pub fn hover(&self, rect: Rect) {
-        self.input.glide(self.place(rect, 0.5));
+        self.input.glide_around(self.place(rect, 0.5));
     }
 
     /// Points at row `text` of level `level`, and waits until it is selected.
