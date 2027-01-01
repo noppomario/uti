@@ -21,10 +21,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     IsWindow, IsWindowVisible, SendMessageTimeoutW, SendMessageW, SetForegroundWindow,
     SetWindowLongPtrW, SetWindowPos, WindowFromPoint, EVENT_SYSTEM_FOREGROUND, GA_ROOT,
     GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, GW_ENABLEDPOPUP, GW_OWNER, HWND_NOTOPMOST,
-    HWND_TOPMOST, MA_NOACTIVATE, SMTO_ABORTIFHUNG, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, WINEVENT_OUTOFCONTEXT, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION,
-    WM_IME_NOTIFY, WM_IME_STARTCOMPOSITION, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
-    WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WNDPROC, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    HWND_TOPMOST, MA_NOACTIVATE, MINMAXINFO, SMTO_ABORTIFHUNG, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINEVENT_OUTOFCONTEXT, WM_GETMINMAXINFO,
+    WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_NOTIFY, WM_IME_STARTCOMPOSITION,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP,
+    WNDPROC, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
 use super::emit;
@@ -342,12 +343,22 @@ unsafe extern "system" fn window_proc(
             }
         }
         point_before_button(hwnd, msg, wparam, lparam);
-        gdk_proc(hwnd, msg, wparam, lparam)
+        let result = gdk_proc(hwnd, msg, wparam, lparam);
+        // For a window that is not resizable, GDK allows only the size it has,
+        // so that Windows refused the new one that GDK itself asks for.
+        if msg == WM_GETMINMAXINFO {
+            let info = &mut *(lparam as *mut MINMAXINFO);
+            let (min, max) = (&mut info.ptMinTrackSize, &mut info.ptMaxTrackSize);
+            if (min.x, min.y) == (max.x, max.y) {
+                (*min, *max) = (POINT { x: 1, y: 1 }, POINT { x: 32767, y: 32767 });
+            }
+        }
+        result
     }
 }
 
-/// Resizes the shown `window` to `width` x `height`: for a resizable window
-/// GDK keeps the native size over a new default size.
+/// Resizes the shown `window` to `width` x `height`: GDK keeps the native
+/// size over a new default size.
 pub fn resize(hwnd: HWND, window: &gtk::Window, width: i32, height: i32) {
     let Some(surface) = window.surface() else {
         return;

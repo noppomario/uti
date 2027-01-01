@@ -65,7 +65,7 @@ pub fn open_level(popover: &gtk::Popover) {
 }
 
 /// Sets the default size of `window` and, where that does not resize a shown
-/// one (Windows, while it is resizable), its size.
+/// one (Windows), its size.
 pub fn set_size(window: &gtk::Window, width: i32, height: i32) {
     gtk::prelude::GtkWindowExt::set_default_size(window, width, height);
     #[cfg(windows)]
