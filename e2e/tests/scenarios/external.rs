@@ -104,7 +104,7 @@ fn external() {
             uti.input.nudge();
             uti.state().levels.len()
         });
-        uti.input.glide(at(1, "Sub", 0.2));
+        uti.input.glide_around(at(1, "Sub", 0.2));
         uti.check("a line shows the spot in it", || uti.over(|d| d.list == 1 && d.line.is_some()));
     });
     uti.check("both files go before Sub in Drop", || {

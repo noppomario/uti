@@ -55,7 +55,7 @@ fn dnd() {
             uti.texts(1).into_iter().next()
         });
         uti.snapshot("dnd-spring");
-        input.glide(at(1, "Terminal", 0.2));
+        input.glide_around(at(1, "Terminal", 0.2));
         uti.check("a line shows the spot in it", || uti.over(|d| d.list == 1 && d.line.is_some()));
     });
     let dev = || names(&children(&items(), "Dev"));

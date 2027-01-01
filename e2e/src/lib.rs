@@ -522,14 +522,14 @@ impl Uti {
     /// and waits for the end of the drag.
     pub fn drag(&self, from: Point, to: Point, during: impl FnOnce()) {
         self.begin_drag(from);
-        self.input.glide(to);
+        self.input.glide_around(to);
         during();
         self.end_drag();
     }
 
     /// Presses at `from` and moves past the distance where a drag begins.
     pub fn begin_drag(&self, from: Point) {
-        self.input.glide(from);
+        self.input.glide_around(from);
         self.input.button(true);
         self.input.glide([from[0] + 20.0, from[1] + 12.0]);
         // Not for long: some rows cannot be dragged.
