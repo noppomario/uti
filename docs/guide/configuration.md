@@ -1,7 +1,7 @@
 # Configuration
 
 Most of this is in Settings (**Ctrl+,**) too. On Windows the files are in `uti\data` (portable zip) or
-`%APPDATA%\uti`. All pages: [README](../README.md#-documentation).
+`%APPDATA%\uti`. All pages: [README](../../README.md#-documentation).
 
 ## Settings
 
@@ -65,26 +65,7 @@ To add snippets manually, edit this file.
 Launcher items: `~/.config/uti/launcher.json`. Without it, the Launcher shows installed apps
 by category and power actions. Right-click an item (or press F2 / Del) to edit it from the popup.
 
-```json
-{
-  "commands": [
-    {
-      "id": "nautilus",
-      "name": "Files",
-      "command": "nautilus",
-      "historySource": { "type": "recently-used", "appName": "org.gnome.Nautilus" }
-    },
-    {
-      "id": "vscode",
-      "name": "VSCode",
-      "command": "code",
-      "historySource": { "type": "vscode", "path": "~/.config/Code/User/globalStorage/state.vscdb" }
-    }
-  ]
-}
-```
-
-For detailed configuration options, see [Launcher Configuration Guide](launcher-config.md).
+To write the file by hand: [Launcher Configuration Guide](launcher-config.md).
 
 ## What Gets Installed
 

@@ -44,7 +44,7 @@ Add a `## X.Y.Z` section at the top of `CHANGELOG.md` (rules: docs/DEVELOPMENT.m
 1. Read every commit since then with its body (`git log --no-merges vA.B.C..origin/main`) and the
    merged PR descriptions. `build` commits count too: packages are user-visible.
 2. For each fix, check in that release's code that it had the bug. Leave out the others.
-3. Compare with `git diff vA.B.C origin/main -- README.md docs/usage.md docs/desktops.md docs/configuration.md`: every new feature there is in the notes.
+3. Compare with `git diff vA.B.C origin/main -- README.md docs/guide`: every new feature there is in the notes.
 4. Show the user the notes in their language before the PR merges.
 
 ## Version Format

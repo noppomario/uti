@@ -1,6 +1,6 @@
 # Desktops
 
-What differs between the desktops. How to install: [README](../README.md#-quick-start).
+What differs between the desktops. How to install: [README](../../README.md#-quick-start).
 
 ## GNOME
 

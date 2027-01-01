@@ -1,8 +1,8 @@
 # uti
 
-Clipboard history, snippets and launcher popup for GNOME (Fedora 44, GNOME 50, Wayland) and
-Windows 11 (portable zip); also packaged for Ubuntu and Arch, and used on KDE, Sway and Hyprland.
-Toggled by double Ctrl. Components:
+Clipboard manager and app launcher in one popup, for Linux (Fedora, Ubuntu, Arch, Omarchy; GNOME, KDE
+Plasma, Hyprland and Sway on Wayland) and Windows 11. Opened by double Ctrl, a key binding or the mouse.
+Components:
 
 - `app/` - GTK4 / libadwaita app (`uti`); pure, unit-tested UI logic in `app/src/state/`;
   desktop integration in `app/src/desktop/` (`gnome.rs`, `wayland/`, `windows/`), OS services in
@@ -17,12 +17,13 @@ Toggled by double Ctrl. Components:
   releases, stores, and tests that the docs are true), `ci/` (packages of the containers), `e2e/`
   (runs the scenarios on every desktop of Linux; `spec.toml` lists what works), `readme/`
 - `packaging/` - COPR, PPA, Arch (OBS), winget, Scoop, zip; `install.sh` picks the repository
-- `docs/` - see below; screenshots of the README in `docs/assets/`
+- `docs/` - `guide/` is for users, one subject per page, in lower case. In capitals beside it, as in
+  the root: what holds for the whole project, for those who work on it. Pictures of the README in `assets/`
 
 Details: [ARCHITECTURE](docs/ARCHITECTURE.md) (components, D-Bus, file locations),
 [DEVELOPMENT](docs/DEVELOPMENT.md) (setup, CI, release, packaging),
-[README](README.md) (installation, first steps), [usage](docs/usage.md), [desktops](docs/desktops.md),
-[configuration](docs/configuration.md), [PRODUCT](docs/PRODUCT.md) (what uti wants to be; read it
+[README](README.md) (installation, first steps), [guide](docs/guide/) (keys,
+desktops, settings files), [PRODUCT](docs/PRODUCT.md) (what uti wants to be; read it
 before proposing a feature), [SECURITY](SECURITY.md) (threat model). Rules for one part are in
 `.claude/rules/`. Past decisions and their reasons: [docs/adr/](docs/adr/).
 

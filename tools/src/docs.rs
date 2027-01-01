@@ -86,10 +86,13 @@ fn paths_exist() {
 #[test]
 fn every_page_is_linked() {
     let readme = read("README.md");
-    let page = regex(r"^docs/[^/]+\.md$");
+    let page = regex(r"^docs/(guide/)?[^/]+\.md$");
     for page in files().iter().filter(|file| page.is_match(file)) {
         assert!(readme.contains(&format!("]({page})")), "README.md has no link to {page}");
-        assert!(read(page).contains("](../README.md"), "{page} has no link back");
+        assert!(
+            regex(r"\]\((\.\./)+README\.md").is_match(&read(page)),
+            "{page} has no link back"
+        );
     }
 }
 
@@ -166,7 +169,7 @@ fn versions_of_fedora_and_gnome() {
 
 #[test]
 fn options_of_the_configuration() {
-    let (source, docs) = (read("app/src/config/mod.rs"), read("docs/configuration.md"));
+    let (source, docs) = (read("app/src/config/mod.rs"), read("docs/guide/configuration.md"));
     let mut options: Names = fields(&source, "AppConfig").into_iter().collect();
     for (group, name) in [("theme", "ThemeConfig"), ("mouse", "MouseConfig")] {
         assert!(options.remove(group));

@@ -18,11 +18,11 @@ Find what you copied, paste snippets, open apps.
 [![Omarchy](https://img.shields.io/badge/Omarchy-1A1B26?logo=omarchy&logoColor=white)](#-linux)
 [![Windows 11](https://img.shields.io/badge/Windows%2011-0078D4)](#-windows)
 
-[![Wayland](https://img.shields.io/badge/Wayland-FFBC00?logo=wayland&logoColor=black)](docs/desktops.md)
-[![GNOME](https://img.shields.io/badge/GNOME-4A86CF?logo=gnome&logoColor=white)](docs/desktops.md)
-[![KDE Plasma](https://img.shields.io/badge/KDE%20Plasma-1D99F3?logo=kdeplasma&logoColor=white)](docs/desktops.md)
-[![Hyprland](https://img.shields.io/badge/Hyprland-58E1FF?logo=hyprland&logoColor=black)](docs/desktops.md#hyprland-and-omarchy)
-[![Sway](https://img.shields.io/badge/Sway-68751C?logo=sway&logoColor=white)](docs/desktops.md)
+[![Wayland](https://img.shields.io/badge/Wayland-FFBC00?logo=wayland&logoColor=black)](docs/guide/desktops.md)
+[![GNOME](https://img.shields.io/badge/GNOME-4A86CF?logo=gnome&logoColor=white)](docs/guide/desktops.md)
+[![KDE Plasma](https://img.shields.io/badge/KDE%20Plasma-1D99F3?logo=kdeplasma&logoColor=white)](docs/guide/desktops.md)
+[![Hyprland](https://img.shields.io/badge/Hyprland-58E1FF?logo=hyprland&logoColor=black)](docs/guide/desktops.md#hyprland-and-omarchy)
+[![Sway](https://img.shields.io/badge/Sway-68751C?logo=sway&logoColor=white)](docs/guide/desktops.md)
 
 [![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![GTK4](https://img.shields.io/badge/GTK4-4A86CF?logo=gtk&logoColor=white)](https://gtk-rs.org/)
@@ -135,7 +135,7 @@ It is safe to run again, for example after installing a missing package.
 #### Desktops
 
 GNOME 50 or 51 on Wayland (recommended), KDE Plasma 6.5+, Hyprland and Sway. What differs between
-them, and key bindings for Hyprland and Omarchy: [Desktops](docs/desktops.md). Other systems need
+them, and key bindings for Hyprland and Omarchy: [Desktops](docs/guide/desktops.md). Other systems need
 libadwaita 1.9+ and systemd, which runs the service that detects double Ctrl (so not Alpine, Artix
 or Void); other Wayland and X11 desktops work with limits.
 
@@ -157,7 +157,7 @@ scoop update uti  # later; quit uti first
 
 Then start `uti` and press **Ctrl twice**. Settings > Launch at Login starts uti with Windows.
 
-If security software blocks double Ctrl, [use another shortcut](docs/desktops.md#windows).
+If security software blocks double Ctrl, [use another shortcut](docs/guide/desktops.md#windows).
 
 ## 📖 Usage
 
@@ -171,7 +171,7 @@ If security software blocks double Ctrl, [use another shortcut](docs/desktops.md
 | **Ctrl+?** | Lists all keys |
 | **Ctrl+,** | Opens the settings |
 
-All operations: [Usage](docs/usage.md). Settings files and more: [Documentation](#-documentation).
+All operations: [Usage](docs/guide/usage.md). Settings files and more: [Documentation](#-documentation).
 
 ### Updating
 
@@ -188,7 +188,7 @@ On Linux, log out and back in afterwards. The daemon restarts itself, but the ru
 - **The history is a file that is not encrypted**, which on Linux only your user can read. Text that password
   managers mark as secret is skipped.
 - **On Linux, uti needs your user in the `input` group** to notice double Ctrl and the mouse triggers.
-  Every program you run can then read all keyboards and mice, not only uti. Without the group and
+  Every program you run can then read all keyboards and mice, and type and click as you, not only uti. Without the group and
   `uti-daemon`, open uti from a key binding with `uti --toggle`.
 
 Details: [SECURITY](SECURITY.md).
@@ -291,10 +291,10 @@ Using uti:
 
 | Page | What is in it |
 | ---- | ------------- |
-| [Usage](docs/usage.md) | Every operation: keys, menus, editing, dragging, pinning |
-| [Desktops](docs/desktops.md) | What differs on GNOME, KDE Plasma, Hyprland, Sway and Windows; key bindings |
-| [Configuration](docs/configuration.md) | The settings files, and what an installation changes on your system |
-| [Launcher](docs/launcher-config.md) | Your own launcher menu, written by hand |
+| [Usage](docs/guide/usage.md) | Every operation: keys, menus, editing, dragging, pinning |
+| [Desktops](docs/guide/desktops.md) | What differs on GNOME, KDE Plasma, Hyprland, Sway and Windows; key bindings |
+| [Configuration](docs/guide/configuration.md) | The settings files, and what an installation changes on your system |
+| [Launcher](docs/guide/launcher-config.md) | Your own launcher menu, written by hand |
 | [Security](SECURITY.md) | What uti reads and stores, and how to report a problem |
 | [Changelog](CHANGELOG.md) | What is new in each version |
 

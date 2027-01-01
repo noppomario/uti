@@ -4,8 +4,8 @@ What uti wants to be, to decide what goes in and what stays out. What it does: [
 
 ## For whom
 
-People who work with the keyboard and want what they copied, their snippets and their apps one
-double Ctrl away, on the Linux desktop at home as on a Windows PC at work where they may not install
+People who work with the keyboard and want what they copied, their snippets and their apps a
+few keys away, on the Linux desktop at home as on a Windows PC at work where they may not install
 anything.
 
 ## Principles
@@ -25,4 +25,5 @@ anything.
 ## Systems
 
 Windows 11, Fedora 44 and later, Ubuntu 26.04 and later, and Omarchy are the ones that a change has to
-work on. Others with the same desktops are welcome, but do not hold up a change.
+work on, with GNOME, KDE Plasma, Hyprland and Sway on Linux. Other systems with these desktops are
+welcome, but do not hold up a change.

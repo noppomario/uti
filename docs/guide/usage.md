@@ -1,6 +1,6 @@
 # Usage
 
-Everything uti does, in detail. The start is in the [README](../README.md#-usage).
+Everything uti does, in detail. The start is in the [README](../../README.md#-usage).
 What differs between the desktops: [Desktops](desktops.md).
 
 ## Operation

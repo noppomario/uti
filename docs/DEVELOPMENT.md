@@ -6,7 +6,7 @@ Complete setup guide for developing **uti** on Fedora 44. All pages: [README](..
 
 ## Prerequisites
 
-- **OS**: Fedora 44 (GNOME 50/Wayland). Ubuntu cannot build the app (no libadwaita 1.9); CI builds in a `fedora:44` container.
+- **OS**: Fedora 44 (GNOME 50/Wayland). Ubuntu 26.04 works too: `packaging/deb/install-build-deps.sh` installs what the build needs.
 - **Rust**: Install [rustup](https://rustup.rs/); `rust-toolchain.toml` pins the version (Fedora 44's rust, used by COPR/RPM builds) with `rustfmt` and `clippy`
 - **mise**: Install [mise](https://mise.jdx.dev/); `mise.toml` + `mise.lock` pin just, lefthook, biome, cargo-deny, rumdl, actionlint, shellcheck and Caddy (the hosts in `tools/readme/`)
 
@@ -140,7 +140,6 @@ GPU).
 - → from the Launcher tab reaches the pin (an item with children opens it instead); ← returns
 - Launcher levels open on hover after the delay, and moving diagonally into an open level keeps it
 - Typing or Ctrl+F shows the search bar (hidden in `minimal` until searching)
-- The more button is clickable while the scrollbar is shown, in every `theme.scrollbar`
 
 ### Why input group?
 
