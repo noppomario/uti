@@ -27,6 +27,18 @@ impl SettingsPage {
         }
     }
 
+    /// Sidebar icon: GNOME Settings' own where it has such a page, else the
+    /// one of the popup's tab.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::General => "emblem-system-symbolic",
+            Self::Appearance => "preferences-desktop-appearance-symbolic",
+            Self::Snippets => "starred-symbolic",
+            Self::Launcher => "view-app-grid-symbolic",
+            Self::About => "help-about-symbolic",
+        }
+    }
+
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|p| p.id() == id)
     }
@@ -35,6 +47,15 @@ impl SettingsPage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_page_has_an_icon_of_its_own_in_one_color() {
+        let icons = SettingsPage::ALL.map(SettingsPage::icon);
+        for (i, icon) in icons.iter().enumerate() {
+            assert!(icon.ends_with("-symbolic"), "{icon}");
+            assert!(!icons[..i].contains(icon), "{icon}");
+        }
+    }
 
     #[test]
     fn ids_round_trip_and_are_unique() {

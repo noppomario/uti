@@ -17,6 +17,10 @@ pub trait Backend {
     fn motion(&self, from: Point, to: Point);
     fn button(&self, code: u16, down: bool);
     fn chord(&self, ctrl: bool, key: Key);
+    /// Puts a finger on the screen, or takes it away; `false` if no program can.
+    fn touch(&self, _: Option<Point>) -> bool {
+        false
+    }
 }
 
 /// Presses the keys of `key` one after the other and releases them.
@@ -65,9 +69,20 @@ impl Input {
 
     /// Moves to a place in a straight line.
     pub fn glide(&self, to: Point) {
+        self.line(to, 10);
+    }
+
+    /// Moves to a place sideways first and then up or down: into an open folder
+    /// not across other rows, which close it if they are told of first.
+    pub fn glide_around(&self, to: Point) {
+        self.line([to[0], self.at.get()[1]], 5);
+        self.line(to, 5);
+    }
+
+    fn line(&self, to: Point, steps: u32) {
         let from = self.at.get();
-        for step in 1..=10 {
-            let part = f64::from(step) / 10.0;
+        for step in 1..=steps {
+            let part = f64::from(step) / f64::from(steps);
             self.motion([0, 1].map(|i| from[i] + (to[i] - from[i]) * part));
             sleep(10);
         }
@@ -86,6 +101,16 @@ impl Input {
     pub fn right_click(&self) {
         self.backend.button(BTN_RIGHT, true);
         self.backend.button(BTN_RIGHT, false);
+    }
+
+    /// Holds a finger on `at` for `ms`; `false` if no program can here.
+    pub fn touch(&self, at: Point, ms: u64) -> bool {
+        let can = self.backend.touch(Some(at));
+        if can {
+            sleep(ms);
+            self.backend.touch(None);
+        }
+        can
     }
 
     /// Presses a key, or the one that types a character.

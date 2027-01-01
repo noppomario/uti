@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/packaging/icons/hicolor/256x256/apps/io.github.noppomario.uti.png" alt="uti icon" width="128" style="border-radius: 16px; box-shadow: 0 4px 8px rgba(0,0,0,0.3);">
+<img src="docs/assets/hero.png" alt="Copy. Find. Launch. uti: clipboard history and app launcher in one">
 
 # uti
 
@@ -14,25 +14,22 @@
 [![libadwaita](https://img.shields.io/badge/libadwaita-4A86CF?logo=gnome&logoColor=white)](https://gnome.pages.gitlab.gnome.org/libadwaita/)
 [![Biome](https://img.shields.io/badge/Biome-60A5FA?logo=biome&logoColor=white)](https://biomejs.dev/)
 
-> A modern clipboard manager and app launcher for Linux and Windows with double-Ctrl toggle
-
-<img src="docs/assets/screenshot_1.png" alt="Clipboard tab" width="200">
-<img src="docs/assets/screenshot_2.png" alt="Launcher tab" width="200">
-<img src="docs/assets/screenshot_3.png" alt="Jump list expanded" width="200">
+> Everything you copied and everything you open, in one small popup.
+> Clipboard history, snippets and an app launcher for Linux and Windows.
 
 </div>
 
 ## ✨ Features
 
-- 🎹 **Double Ctrl Toggle**: Press Ctrl twice quickly (within 300ms) to show/hide the window
 - 📋 **Clipboard History**: Stores copied texts for quick access
 - ⭐ **Snippets**: Keep frequently used text; add from clipboard history, manage in Settings
 - 🚀 **App Launcher**: Cascading menu of installed apps by category, power actions, folders, files, links and your own commands, with recent files for each app
 - 🔍 **Search**: Filter clipboard history or search system applications in real-time
+- 🎹 **Quick to Open**: Press Ctrl twice quickly (within 300ms) to show/hide the window; mouse triggers and key bindings work too
 - 📌 **Window Pinning**: Pin button keeps the window always-on-top with auto-hide disabled
 - 🖥️ **Panel Menu**: Show/Hide, Settings and more from the GNOME panel (uti for GNOME) or the tray (KDE Plasma, Hyprland, Windows)
 - 📍 **Cursor Positioning**: Window appears at cursor location on GNOME, KDE Plasma, Hyprland and Windows
-- 🎨 **Native Look**: GTK4 / libadwaita; follows the system light/dark style and accent color
+- 🎨 **Native Look**: GTK4 / libadwaita; follows the system light/dark style (or your choice) and accent color, with frosted glass where the desktop can blur
 - 🔄 **Auto-start**: Optional auto-start on login (Settings)
 
 ## 📋 System Requirements
@@ -224,6 +221,14 @@ XDG autostart.
 
 ## 📖 Usage
 
+<div align="center">
+
+<img src="docs/assets/screenshot_1.png" alt="Clipboard tab" width="200">
+<img src="docs/assets/screenshot_2.png" alt="Launcher tab" width="200">
+<img src="docs/assets/screenshot_3.png" alt="Folder open in the launcher" width="294">
+
+</div>
+
 ### Basic Operation
 
 1. Press **Ctrl twice quickly** to toggle window visibility; it opens on the Clipboard tab. Optional mouse triggers (Settings > Mouse) open the Launcher tab. `uti --toggle` toggles it from a key binding or script
@@ -233,16 +238,19 @@ XDG autostart.
 4. Press **1-9** to quickly select an item by its number
 5. Press **Ctrl+F** to focus the search bar
 6. **Type to search**: Filter items or search system applications
-7. **Escape** clears search and returns focus to the list
-8. **Right-click** a row, click its **⋮** button, or press **Menu** / **Shift+F10** for its actions:
-   - Clipboard: Add to Snippets (**S**; the item stays in history), Delete from History (**Delete**)
+7. **Escape** clears search and returns focus to the list. **Ctrl+?** (or Settings > General) lists the keys
+8. **Right-click** a row (on a touchscreen hold it) or press **Menu** / **Shift+F10** for its actions:
+   - Clipboard: Add to Snippets (**Ctrl+D**; the item stays in history), Delete from History (**Delete**)
    - Snippets: Edit (**F2**), New Snippet, Move Up / Down, Delete (**Delete**)
    - Launcher: Edit (**F2**), Add Folder / Separator / Command / File / Folder Link / URL,
      All Items, Move Up / Down, Delete (**Delete**). New items go before the row
+   - **Ctrl+Z** or **Undo** puts back what was just deleted (not a recent file), or takes an added snippet
+     out again, for a few seconds
    - Edit and the add entries open an editor beside the popup: **Enter** saves (**Ctrl+Enter**
      in a snippet's text), **Escape** cancels
-9. In **Launcher tab**, hover a row with **›** or press **→** to open its folder or recent files
-10. Click **📌** (pin button) to keep window always-on-top and disable auto-hide; double Ctrl does
+9. Press **Ctrl+,** to open the settings; **Ctrl+W** closes them, or hides the popup
+10. In **Launcher tab**, hover a row with **›** or press **→** to open its folder or recent files
+11. Click **📌** (pin button) to keep window always-on-top and disable auto-hide; double Ctrl does
     not hide it either
     - While pinned, drag rows to reorder snippets and organize the Launcher: drop on the
       middle of a folder to move into it, or rest on it to open it. Rows inside generated
@@ -282,6 +290,8 @@ Configuration file: `~/.config/uti/config.json`
 ```json
 {
   "theme": {
+    "colorScheme": "system",
+    "glass": true,
     "size": "normal",
     "scrollbar": "overlay"
   },
@@ -296,6 +306,8 @@ Configuration file: `~/.config/uti/config.json`
 
 | Option | Type | Default | Description |
 | ------ | ---- | ------- | ----------- |
+| `theme.colorScheme` | string | `system` | `system` (follow its light/dark style), `light`, `dark` |
+| `theme.glass` | boolean | `true` | Frosted glass: the blurred background shows through the window. GNOME 51, KDE Plasma 6.7 and Hyprland 0.56 or later, with GTK 4.24; elsewhere, and with high contrast, the window is opaque |
 | `theme.size` | string | `normal` | `minimal` (dense; key hints hidden, search bar shown while searching), `normal`, `wide` |
 | `theme.windowSizes` | object | none | Window `[width, height]` by `theme.size`, saved when the pinned window is resized |
 | `theme.scrollbar` | string | `overlay` | List scrollbar: `overlay` (shown while scrolling), `always`, `hidden` (still scrolls) |
@@ -305,7 +317,7 @@ Configuration file: `~/.config/uti/config.json`
 | `mouse.leftRightClick` | boolean | `false` | Show the window on a right click while holding left, anywhere. Mice with real buttons only; uti-daemon grabs them and re-emits their events (left is the left button, also when the desktop swaps them), and the desktop's left long-press menu is disabled |
 | `hotkey` | string | none | Windows only: a shortcut such as `Ctrl+Shift+V` that replaces double Ctrl (read at start); Shift alone is not enough for a letter, digit or Space |
 
-Colors follow the system style (on Omarchy, the theme's accent); `theme.color` and `theme.accentColor` are ignored.
+The accent color is the system's (on Omarchy, the theme's); `theme.color` and `theme.accentColor` are ignored.
 
 A `config.json` or `snippets.json` that cannot be read is kept beside as `.broken` (`.broken-2` and
 so on if there is one already) when uti writes a new one.

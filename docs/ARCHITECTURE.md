@@ -168,10 +168,11 @@ No extension: the app does in-process what uti for GNOME does in the Shell.
 | Function | How |
 | -------- | --- |
 | Double Ctrl, mouse triggers | uti-daemon, as on GNOME |
-| Placement, above, task lists | gtk4-layer-shell: overlay layer (`uti-layer` class restores the rounded corners), anchored top-left with margins from the pointer's monitor (`state/place.rs`); no anchors (centered) without a pointer position |
+| Placement, above, task lists | gtk4-layer-shell: overlay layer (`uti-layer` class restores the outline), anchored top-left with margins from the pointer's monitor (`state/place.rs`); no anchors (centered) without a pointer position |
 | Focus | KWin activates a layer surface when it starts accepting focus and keeps an on-demand one focused until a click elsewhere; Hyprland activates an on-demand one when mapped; Sway (1.11) drops an on-demand surface's focus on every layer rearrange, so elsewhere the unpinned popup is exclusive. Except on KWin, invisible surfaces under the unpinned popup (`catcher.rs`) take outside clicks, which hide it. A pinned popup is on demand |
 | Pointer position, desktop hit test | `CursorLocator`; KWin: a one-shot script (`workspace.cursorPos`, topmost window under it) loaded through `org.kde.KWin /Scripting`, which reports to `KWinScript1.Report` on the app's bus name; Hyprland: `j/cursorpos`, `j/clients`, `j/layers` and `j/monitors` on its IPC socket (desktop = no window of a shown workspace and no panel); others (Sway, COSMIC): none |
 | Clipboard watch | `ext-data-control-v1` (else `wlr-data-control-unstable-v1`) on a second Wayland connection in a thread; skips selections marked `x-kde-passwordManagerHint` |
+| Frosted glass (GNOME too) | `data/glass.css`, loaded over `style.css` only while the compositor can blur; its `backdrop-filter` makes GTK (4.23.3 or later) ask through `ext-background-effect-v1`. `blur.rs` reads the protocol's capability on a connection of its own before each show, and on Hyprland `decoration:blur:enabled`, which the capability leaves out |
 | Panel menu | StatusNotifierItem (`/StatusNotifierItem`) with a dbusmenu (`/MenuBar`), registered with `org.kde.StatusNotifierWatcher` by object path: left click toggles, menu has Show, Settings, Quit |
 | Accent (Omarchy) | `accent` of `~/.local/state/omarchy/current/theme/colors.toml` (or `~/.config/omarchy/current/...`) as `--accent-bg-color` in a CSS provider (`state/accent.rs`); a directory monitor on `current` reloads it when a theme switch replaces `theme` |
 

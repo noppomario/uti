@@ -25,6 +25,21 @@ pub fn tab_label(tab: Tab) -> (&'static str, &'static str) {
     }
 }
 
+/// A provider of `css`, which knows whether uti is light or dark.
+pub fn stylesheet(css: &str) -> gtk::CssProvider {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(css);
+    if let Some(settings) = gtk::Settings::default() {
+        // GTK tells only its own stylesheets: without this, `@media (prefers-color-scheme)`
+        // in ours is always light.
+        settings
+            .bind_property("gtk-interface-color-scheme", &provider, "prefers-color-scheme")
+            .sync_create()
+            .build();
+    }
+    provider
+}
+
 /// Search placeholder for a list tab.
 pub fn search_placeholder(tab: Tab) -> &'static str {
     match tab {
@@ -34,18 +49,70 @@ pub fn search_placeholder(tab: Tab) -> &'static str {
     }
 }
 
-/// Footer key hints for a tab (Pango markup).
-pub fn key_hints(tab: Tab) -> &'static str {
-    match tab {
-        Tab::Clipboard => t("main.hints.clipboard"),
-        Tab::Snippets => t("main.hints.snippets"),
-        Tab::Launcher => t("main.hints.launcher"),
-    }
+/// Key hints under the list, the same on every tab: that rows have a menu, and
+/// where the other keys are listed.
+pub struct KeyHints {
+    pub bar: gtk::Box,
+    /// The first one to go in a narrow popup: the rows show their numbers, too.
+    pub number: gtk::Label,
+    menu: gtk::Label,
+    /// What Ctrl+? shows, the next to go.
+    pub list: gtk::Label,
+    key: gtk::Label,
 }
 
-/// Footer key hints while a Launcher level is open.
-pub fn cascade_hints() -> &'static str {
-    t("main.hints.cascade")
+impl KeyHints {
+    pub fn new() -> Self {
+        let hint = || gtk::Label::builder().use_markup(true).build();
+        let (number, menu, key, list) = (hint(), hint(), hint(), hint());
+        // Should it still not fit: never wider than the popup.
+        menu.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let keys = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        keys.append(&key);
+        keys.append(&list);
+        let keys = gtk::Button::builder()
+            .child(&keys)
+            .action_name("app.shortcuts")
+            .css_classes(["flat"])
+            .focusable(false)
+            .hexpand(true)
+            .halign(gtk::Align::End)
+            .build();
+        let bar = gtk::Box::builder().css_classes(["dim-label", "caption", "uti-footer"]).build();
+        bar.append(&number);
+        bar.append(&menu);
+        bar.append(&keys);
+        let hints = Self {
+            bar,
+            number,
+            menu,
+            list,
+            key,
+        };
+        hints.translate();
+        hints
+    }
+
+    /// Sets the texts in the current language.
+    pub fn translate(&self) {
+        self.number.set_markup(t("main.hints.number"));
+        self.menu.set_markup(t("main.hints.menu"));
+        self.key.set_markup("<b>Ctrl+?</b>");
+        self.list.set_markup(t("main.hints.keys"));
+    }
+
+    /// The hints that are shown in full and where in `root`, for e2e tests.
+    pub fn debug_state(&self, root: &impl IsA<gtk::Widget>) -> serde_json::Value {
+        [&self.number, &self.menu, &self.key, &self.list]
+            .into_iter()
+            .filter(|hint| hint.is_mapped() && !hint.layout().is_ellipsized())
+            .filter_map(|hint| {
+                let b = hint.compute_bounds(root)?;
+                let rect = [b.x(), b.y(), b.width(), b.height()];
+                Some(serde_json::json!({"text": hint.text().as_str(), "rect": rect}))
+            })
+            .collect()
+    }
 }
 
 /// Empty-state page shown as the list placeholder.
@@ -77,6 +144,13 @@ fn is_plain(state: gdk::ModifierType) -> bool {
     )
 }
 
+/// With Ctrl, and neither Shift, Alt nor Super.
+pub fn is_ctrl(state: gdk::ModifierType) -> bool {
+    state.contains(gdk::ModifierType::CONTROL_MASK)
+        && is_plain(state - gdk::ModifierType::CONTROL_MASK)
+        && !state.contains(gdk::ModifierType::SHIFT_MASK)
+}
+
 /// Whether a key press types something to search for: a character, or an
 /// accent for the next one (also with Compose). A space presses the button with the focus.
 pub fn starts_search(key: gdk::Key, state: gdk::ModifierType) -> bool {
@@ -88,6 +162,9 @@ pub fn starts_search(key: gdk::Key, state: gdk::ModifierType) -> bool {
 
 /// Maps a key press to a list key; `None` for keys the lists ignore.
 pub fn map_key(key: gdk::Key, state: gdk::ModifierType) -> Option<Key> {
+    if is_ctrl(state) && matches!(key, gdk::Key::d | gdk::Key::D) {
+        return Some(Key::AddSnippet);
+    }
     if !is_plain(state) {
         return None;
     }
@@ -101,7 +178,6 @@ pub fn map_key(key: gdk::Key, state: gdk::ModifierType) -> Option<Key> {
         gdk::Key::Right | gdk::Key::KP_Right => Key::Right,
         gdk::Key::Return | gdk::Key::KP_Enter => Key::Enter,
         gdk::Key::Escape => Key::Escape,
-        gdk::Key::s | gdk::Key::S => Key::AddSnippet,
         gdk::Key::Menu => Key::Menu,
         gdk::Key::Delete | gdk::Key::KP_Delete => Key::Delete,
         gdk::Key::F2 => Key::Rename,
@@ -131,6 +207,13 @@ pub fn tell(window: &adw::ApplicationWindow, text: &str) {
     overlay.add_toast(adw::Toast::builder().title(text).use_markup(false).build());
 }
 
+/// Ends what [`tell`] and [`offer_undo`] show in `window`.
+pub fn tell_nothing(window: &adw::ApplicationWindow) {
+    if let Some(overlay) = window.content().and_downcast::<adw::ToastOverlay>() {
+        overlay.dismiss_all();
+    }
+}
+
 /// As [`tell`], that something with `name` failed: text `key`.
 pub fn tell_failed(window: &adw::ApplicationWindow, key: &'static str, name: &str) {
     tell(window, &crate::i18n::t(key).replace("{name}", name));
@@ -148,6 +231,22 @@ pub fn not_opened(window: &adw::ApplicationWindow, name: &str, error: &glib::Err
     }
 }
 
+/// Says `title` at the bottom of `window`, with a button that calls `on_undo`;
+/// `on_gone` once that is no longer offered.
+pub fn offer_undo(
+    window: &adw::ApplicationWindow,
+    title: &str,
+    on_undo: impl Fn() + 'static,
+    on_gone: impl Fn() + 'static,
+) -> Option<adw::Toast> {
+    let overlay = window.content().and_downcast::<adw::ToastOverlay>()?;
+    let toast = adw::Toast::builder().title(title).button_label(t("main.undo.button")).build();
+    toast.connect_button_clicked(move |_| on_undo());
+    toast.connect_dismissed(move |_| on_gone());
+    overlay.add_toast(toast.clone());
+    Some(toast)
+}
+
 /// The content of a window that [`tell`] is for.
 pub fn toast_overlay(child: &impl IsA<gtk::Widget>) -> adw::ToastOverlay {
     let overlay = adw::ToastOverlay::new();
@@ -158,6 +257,25 @@ pub fn toast_overlay(child: &impl IsA<gtk::Widget>) -> adw::ToastOverlay {
 /// Whether `color` is nearer to white than to black, for e2e tests.
 pub fn is_light(color: &gtk::gdk::RGBA) -> bool {
     color.red() + color.green() + color.blue() > 1.5
+}
+
+/// The button in `widget` that says `label`.
+fn button(widget: &gtk::Widget, label: &str) -> Option<gtk::Button> {
+    if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+        if button.label().as_deref() == Some(label) {
+            return Some(button.clone());
+        }
+    }
+    std::iter::successors(widget.first_child(), gtk::Widget::next_sibling)
+        .find_map(|child| button(&child, label))
+}
+
+/// The button of [`offer_undo`] in `window`, while it is offered (for e2e tests).
+pub fn undo_button(window: &adw::ApplicationWindow) -> Option<gtk::Button> {
+    let overlay = window.content().and_downcast::<adw::ToastOverlay>()?;
+    std::iter::successors(overlay.first_child(), gtk::Widget::next_sibling)
+        .filter(|child| Some(child) != overlay.child().as_ref())
+        .find_map(|toast| button(&toast, t("main.undo.button")))
 }
 
 /// What [`tell`] shows in `window` (for e2e tests).
@@ -209,8 +327,6 @@ pub enum Branch {
 
 /// One row of a list.
 pub struct RowSpec<'a> {
-    /// Visible index, passed to `on_more`.
-    pub index: usize,
     /// Number shortcut shown (1-9).
     pub hint: Option<usize>,
     /// Shown in place of the number (Launcher rows).
@@ -219,8 +335,6 @@ pub struct RowSpec<'a> {
     pub tooltip: &'a str,
     /// Marker for children that open beside the row.
     pub branch: Option<Branch>,
-    /// The row has a context menu, also opened by its "more" button.
-    pub more: bool,
 }
 
 /// Where a row's context menu opens, in list coordinates.
@@ -228,17 +342,10 @@ pub struct RowSpec<'a> {
 pub struct MenuAnchor {
     pub x: f64,
     pub y: f64,
-    /// The menu opens to the left of `x` (under a button at the right edge)
-    /// instead of to the right, as at the pointer.
-    pub end: bool,
 }
 
-/// Builds a list row; `on_more` is called with the row's index and the
-/// anchor below its "more" button.
-pub fn build_row(
-    spec: &RowSpec<'_>,
-    on_more: impl Fn(usize, Option<MenuAnchor>) + 'static,
-) -> gtk::ListBoxRow {
+/// Builds a list row.
+pub fn build_row(spec: &RowSpec<'_>) -> gtk::ListBoxRow {
     let first_line = spec.text.lines().find(|l| !l.trim().is_empty());
 
     // Number shortcut hint for 1-9; kept as an empty slot after that so the
@@ -295,28 +402,6 @@ pub fn build_row(
                 .build(),
         );
     }
-    if spec.more {
-        let more = gtk::Button::builder()
-            .icon_name("view-more-symbolic")
-            .tooltip_text(t("main.more"))
-            .valign(gtk::Align::Center)
-            .css_classes(["flat", "uti-row-button", "uti-more"])
-            .focusable(false)
-            .build();
-        let index = spec.index;
-        more.connect_clicked(move |b| {
-            let point = b.ancestor(gtk::ListBox::static_type()).and_then(|list| {
-                b.compute_bounds(&list).map(|r| MenuAnchor {
-                    x: f64::from(r.x() + r.width()),
-                    y: f64::from(r.y() + r.height()),
-                    end: true,
-                })
-            });
-            on_more(index, point);
-        });
-        content.append(&more);
-    }
-
     gtk::ListBoxRow::builder()
         .child(&content)
         .tooltip_text(start_of(spec.tooltip, 2000))
@@ -360,11 +445,6 @@ pub fn cascade_popover(parent: &gtk::ListBox) -> (gtk::Popover, gtk::ListBox) {
     popover.set_parent(parent);
     crate::desktop::keep_popover_above(&popover);
     (popover, list)
-}
-
-/// Footer key hints while the item palette has the keys.
-pub fn palette_hints() -> &'static str {
-    t("main.hints.palette")
 }
 
 /// Widgets of the item palette.
@@ -478,9 +558,9 @@ pub fn palette_popover(
 
 /// Pixels a Launcher level overlaps the level it opens from.
 pub const CASCADE_OVERLAP: i32 = -2;
-/// Padding above a level's first row (`popover.uti-cascade > contents`), so
+/// Padding above a level's first row (style.css, the same in every size), so
 /// the row lines up with the row it opened from.
-const CASCADE_PADDING: i32 = 4;
+const CASCADE_PADDING: i32 = 6;
 
 /// The text that `row` shows, for checks: of its label, not of its data.
 pub fn shown_text(row: &gtk::ListBoxRow) -> Option<String> {
@@ -528,41 +608,33 @@ pub fn separator_row() -> gtk::ListBoxRow {
         .build()
 }
 
-/// Shows or hides the "more" buttons of `list`'s rows.
-pub fn show_more_buttons(list: &gtk::ListBox, visible: bool) {
-    let mut i = 0;
-    while let Some(row) = list.row_at_index(i) {
-        let mut child = row.child().and_then(|c| c.first_child());
-        while let Some(widget) = child {
-            if widget.has_css_class("uti-more") {
-                widget.set_visible(visible);
-            }
-            child = widget.next_sibling();
-        }
-        i += 1;
-    }
-}
-
-/// Number of shown "more" buttons in `list` (debug state).
-pub fn visible_more_buttons(list: &gtk::ListBox) -> usize {
-    let mut n = 0;
-    let mut i = 0;
-    while let Some(row) = list.row_at_index(i) {
-        let mut child = row.child().and_then(|c| c.first_child());
-        while let Some(widget) = child {
-            n += usize::from(widget.has_css_class("uti-more") && widget.is_visible());
-            child = widget.next_sibling();
-        }
-        i += 1;
-    }
-    n
-}
-
 /// Response id of the delete button of [`delete_folder_dialog`].
 pub const DELETE_RESPONSE: &str = "delete";
 
+/// Gives the button `cancel` of `dialog` the focus when it opens, so that Enter
+/// alone loses nothing. GTK 4.24 focuses the last button instead of the first.
+pub fn focus_cancel(dialog: &adw::AlertDialog, cancel: &str) {
+    let label = cancel.to_owned();
+    dialog.connect_map(move |dialog| {
+        if let Some(cancel) = button(dialog.upcast_ref(), &label) {
+            cancel.grab_focus();
+        }
+    });
+}
+
+/// Gives the focus back to the button `cancel` of the open `dialog`, if what is
+/// behind it got the focus.
+pub fn keep_focus(dialog: &adw::AlertDialog, cancel: &str) {
+    let inside = |root: gtk::Root| root.focus().is_some_and(|w| w.is_ancestor(dialog));
+    if dialog.is_mapped() && !dialog.root().is_some_and(inside) {
+        if let Some(cancel) = button(dialog.upcast_ref(), cancel) {
+            cancel.grab_focus();
+        }
+    }
+}
+
 /// Asks before deleting a folder with its items: `title`, `body` and the
-/// cancel and delete button labels.
+/// cancel and delete button labels. Enter cancels: deleting takes a choice.
 pub fn delete_folder_dialog(
     title: &str,
     body: &str,
@@ -572,8 +644,8 @@ pub fn delete_folder_dialog(
     let dialog = adw::AlertDialog::new(Some(title), Some(body));
     dialog.add_responses(&[("cancel", cancel), (DELETE_RESPONSE, delete)]);
     dialog.set_response_appearance(DELETE_RESPONSE, adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some(DELETE_RESPONSE));
     dialog.set_close_response("cancel");
+    focus_cancel(&dialog, cancel);
     dialog
 }
 
@@ -584,7 +656,7 @@ pub const ROW_ACTIONS: &str = "row";
 pub fn menu_action(item: MenuItem) -> (&'static str, Option<&'static str>) {
     use MenuItem::*;
     match item {
-        AddToSnippets => ("add-snippet", Some("s")),
+        AddToSnippets => ("add-snippet", Some("<Control>d")),
         DeleteFromHistory => ("delete", Some("Delete")),
         Edit => ("edit", Some("F2")),
         NewSnippet => ("new", None),
@@ -865,5 +937,20 @@ mod tests {
             assert!(!starts_search(key, none), "{key:?}");
         }
         assert!(!starts_search(gdk::Key::Shift_L, gdk::ModifierType::SHIFT_MASK));
+    }
+
+    #[test]
+    fn letters_search_and_ctrl_d_adds_to_the_snippets() {
+        use gdk::ModifierType as M;
+        for key in [gdk::Key::s, gdk::Key::S, gdk::Key::d, gdk::Key::D] {
+            assert_eq!(map_key(key, M::empty()), None, "{key:?}");
+            assert!(starts_search(key, M::empty()), "{key:?}");
+        }
+        assert_eq!(map_key(gdk::Key::d, M::CONTROL_MASK), Some(Key::AddSnippet));
+        // With Caps Lock.
+        assert_eq!(map_key(gdk::Key::D, M::CONTROL_MASK | M::LOCK_MASK), Some(Key::AddSnippet));
+        for more in [M::SHIFT_MASK, M::ALT_MASK, M::SUPER_MASK] {
+            assert_eq!(map_key(gdk::Key::d, M::CONTROL_MASK | more), None, "{more:?}");
+        }
     }
 }

@@ -24,6 +24,18 @@
       }
     }
   },
+  "shortcuts": {
+    "label": "Keyboard Shortcuts",
+    "description": "The keys and the right click in the popup",
+    "everywhere": "In Every Tab",
+    "menu": "Open the Menu of an Item",
+    "rightClick": "Or right-click the item, or tap it with two fingers",
+    "number": "Choose by Number",
+    "search": "Search",
+    "typing": "Or just type",
+    "move": "Switch Tabs and Select",
+    "open": "Open and Close a Folder"
+  },
   "mouse": {
     "desktopDoubleClick": {
       "label": "Double-Click Desktop to Show",
@@ -36,6 +48,19 @@
   },
   "appearance": {
     "theme": {
+      "colorScheme": {
+        "label": "Color Scheme",
+        "options": {
+          "system": "Follow System",
+          "light": "Light",
+          "dark": "Dark"
+        }
+      },
+      "glass": {
+        "label": "Frosted Glass",
+        "description": "Let the blurred background show through the window",
+        "unavailable": "Not available on this desktop"
+      },
       "size": {
         "label": "Window Size",
         "options": {
@@ -75,7 +100,7 @@
       "newTitle": "New Snippet",
       "label": "Label (optional)"
     },
-    "hint": "Right-click a snippet in the popup (or press F2) to edit it"
+    "hint": "Edit a snippet from its menu in the popup, or with F2"
   },
   "launcher": {
     "palette": {
@@ -87,7 +112,7 @@
       "description": "Open launcher configuration file in default editor"
     },
     "editor": {
-      "hint": "Right-click an item in the launcher to edit it, or press F2",
+      "hint": "Edit an item from its menu in the launcher, or with F2",
       "invalid": "launcher.json has errors, so items cannot be edited",
       "editFolder": "Edit Folder",
       "editCommand": "Edit Command",
@@ -180,21 +205,18 @@
       "launcher": "Search apps"
     },
     "hints": {
-      "clipboard": "<b>↵</b> Copy   <b>1–9</b> Pick   <b>S</b> Add to Snippets",
-      "snippets": "<b>↵</b> Copy   <b>1–9</b> Pick   <b>F2</b> Edit   <b>Del</b> Delete",
-      "launcher": "<b>↵</b> Launch   <b>→</b> Open   <b>F2</b> Edit   <b>Del</b> Delete",
-      "cascade": "<b>↵</b> Launch   <b>→</b> Open   <b>←</b> Back   <b>F2</b> Edit",
-      "palette": "<b>↵</b> Add   <b>←→</b> Category   <b>Esc</b> Close"
+      "number": "<b>1–9</b> Choose",
+      "menu": "<b>Right-click</b> Menu",
+      "keys": "Keys"
     },
     "empty": {
       "clipboard": "No Clipboard History",
       "clipboardBody": "Copied text appears here",
       "snippets": "No Snippets",
-      "snippetsBody": "Right-click a clipboard item or press S to add it",
+      "snippetsBody": "Add a clipboard item from its menu, or with Ctrl+D",
       "launcher": "No Apps",
       "noMatch": "No Results"
     },
-    "more": "More (Menu)",
     "pin": "Keep on Top",
     "menu": {
       "addToSnippets": "Add to Snippets",
@@ -263,9 +285,16 @@
       "restart": "Restart",
       "powerOff": "Power Off"
     },
+    "undo": {
+      "added": "Added to Snippets",
+      "addedMore": "{count} added to Snippets",
+      "deleted": "Deleted",
+      "deletedMore": "{count} items deleted",
+      "button": "Undo"
+    },
     "tray": {
       "show": "Show uti",
-      "settings": "Settings…",
+      "settings": "Settings",
       "quit": "Quit"
     },
     "failed": {

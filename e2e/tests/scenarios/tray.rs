@@ -50,7 +50,7 @@ fn tray() {
     let menu: &[&str] = if gnome {
         &["Show/Hide", "Settings", "Check for Updates", "GitHub", "Quit"]
     } else {
-        &["Show uti", "Settings\u{2026}", "Quit"]
+        &["Show uti", "Settings", "Quit"]
     };
     uti.expect("its menu", menu, || tray.labels());
     tray.choose(menu[0]);

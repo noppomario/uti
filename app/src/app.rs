@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
-use crate::clipboard::ClipboardStore;
+use crate::clipboard::{ClipboardItem, ClipboardStore};
 use crate::config::{AppConfig, ThemeConfig};
 use crate::desktop::{self, Desktop, DesktopEvent};
 use crate::editor::{self, EditorEvent, EditorUi, Saved};
@@ -31,7 +31,8 @@ use crate::launcher::power::PowerAction;
 use crate::launcher::recent_files;
 use crate::launcher::{get_launcher_config_path, LauncherFile, LauncherNode, NodeKind};
 use crate::settings;
-use crate::snippets::SnippetsStore;
+use crate::snippets::{SnippetItem, SnippetsStore};
+use crate::state::appearance::{self, ColorScheme};
 use crate::state::drop::{self, Hit, Spot};
 use crate::state::editor::{EditTarget, NewNode};
 use crate::state::launcher::{match_command, rank, SearchText};
@@ -46,6 +47,10 @@ use crate::state::tree::{Row, TreeAction, HOVER_DELAY};
 use crate::state::window::{WindowCommand, WindowState};
 use crate::ui;
 
+/// Popup widths up to which the key hints leave something out, for text at 100%.
+const NARROW: f64 = 300.0;
+const NARROWEST: f64 = 240.0;
+
 /// Title the GNOME extension uses to find the main window.
 pub const MAIN_WINDOW_TITLE: &str = "uti";
 /// How long after a menu closed focus is back in the window (ADR-036).
@@ -54,6 +59,8 @@ const MENU_SETTLE: std::time::Duration = std::time::Duration::from_millis(150);
 const DIALOG_SETTLE: std::time::Duration = std::time::Duration::from_millis(1500);
 /// Writes the config at most this often while the window is resized.
 const RESIZE_SAVE_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
+/// Frosted glass, on top of style.css.
+const GLASS: &str = include_str!("../data/glass.css");
 const RELEASES_URL: &str = "https://github.com/noppomario/uti/releases";
 
 /// Messages handled by the main window.
@@ -69,6 +76,8 @@ pub enum Msg {
     Resized,
     /// The extension has the position request; show the window now.
     Present,
+    /// High contrast was turned on or off.
+    ContrastChanged,
     FocusChanged(bool),
     /// GNOME Shell (desktop background, panel) was clicked.
     ShellPressed,
@@ -83,6 +92,8 @@ pub enum Msg {
     SetPinned(bool),
     /// Opens the settings window, at the General page for `None`.
     OpenSettings(Option<SettingsPage>),
+    /// Show the list of keys, over Settings.
+    OpenShortcuts,
     CheckUpdates,
     Quit,
     /// A tab button was clicked.
@@ -114,6 +125,10 @@ pub enum Msg {
     PowerFailed(PowerAction),
     /// The folder delete confirmation closed; the folder id when confirmed.
     DeleteConfirmed(Option<String>),
+    /// Undo what is offered ([`App::changes`]).
+    Undo,
+    /// The offer with this number to undo is gone.
+    UndoGone(u64),
     /// A Launcher row at this depth (0: the tab's list) was clicked.
     TreeClick(usize, usize),
     /// The pointer moved onto a Launcher row at this depth.
@@ -247,6 +262,15 @@ struct OpenEditor {
     name: String,
 }
 
+/// What can be undone: something deleted with where it was, or the id of a
+/// snippet added from the history.
+enum Change {
+    Copy(usize, ClipboardItem),
+    Snippet(usize, SnippetItem),
+    Node(Place, LauncherNode),
+    Added(String),
+}
+
 /// An open Launcher level below the tab's list.
 struct CascadeLevel {
     popover: gtk::Popover,
@@ -279,7 +303,7 @@ struct Ui {
     toolbar: adw::ToolbarView,
     lists: HashMap<Tab, gtk::ListBox>,
     pin: gtk::ToggleButton,
-    footer: gtk::Label,
+    hints: ui::KeyHints,
     /// Row context menu, parented to `stack`.
     menu: gtk::PopoverMenu,
     /// Whether the drop position under the pointer takes the dragged row
@@ -296,6 +320,11 @@ struct App {
     desktop: Box<dyn Desktop>,
     tabs: HashMap<Tab, TabData>,
     history: ClipboardStore,
+    /// What can be put back while `undo_toast` offers it, the first first.
+    changes: Vec<Change>,
+    undo_toast: Option<adw::Toast>,
+    /// Number of the last offer to undo.
+    undo_offer: u64,
     /// Text last read on focus ([`App::read_clipboard`]).
     clipboard_read: Option<String>,
     snippets: SnippetsStore,
@@ -330,6 +359,8 @@ struct App {
     cascade: Vec<CascadeLevel>,
     config: AppConfig,
     settings: Option<settings::SettingsUi>,
+    /// The stylesheet of the glass, while the popup is see-through.
+    glass: Option<gtk::CssProvider>,
     drag: Option<DragState>,
     palette: Option<OpenPalette>,
     /// The item editor beside the popup, when open.
@@ -522,6 +553,9 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         desktop,
         tabs: Tab::ALL.iter().map(|t| (*t, TabData::default())).collect(),
         history,
+        changes: Vec::new(),
+        undo_toast: None,
+        undo_offer: 0,
         clipboard_read: None,
         snippets: SnippetsStore::load(&SnippetsStore::get_storage_path()),
         menu_id: None,
@@ -540,6 +574,7 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         cascade: Vec::new(),
         config,
         settings: None,
+        glass: None,
         drag: None,
         drag_token: 0,
         drags: Rc::default(),
@@ -554,6 +589,10 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
     let t = tx.clone();
     let app_monitor = gio::AppInfoMonitor::get();
     app_monitor.connect_changed(move |_| send(&t, Msg::AppsChanged));
+    let t = tx.clone();
+    adw::StyleManager::default()
+        .connect_high_contrast_notify(move |_| send(&t, Msg::ContrastChanged));
+    model.apply_color_scheme();
     model.apply_scrollbar();
     for tab in Tab::ALL {
         model.refresh(tab);
@@ -640,7 +679,6 @@ impl App {
                     self.nav.close_palette();
                     self.sync_palette();
                 }
-                self.sync_more();
                 self.save_window_size();
                 let root = &self.ui.root;
                 if pinned {
@@ -684,7 +722,12 @@ impl App {
             },
             // Hidden again before the desktop knew where to show it.
             Msg::Present if !self.window.is_visible() => None,
+            Msg::ContrastChanged => {
+                self.sync_glass();
+                None
+            },
             Msg::Present => {
+                self.sync_glass();
                 self.desktop.present(self.ui.root.upcast_ref());
                 self.sync_focus();
                 if !self.rows_fitted.get() && !self.config.theme.resized() {
@@ -698,8 +741,10 @@ impl App {
                         if fitted.get() {
                             return;
                         }
-                        if let Some(size) = fit_to_rows(root, &lists, tab) {
+                        if let Some(height) = fit_to_rows(root, &lists, tab) {
                             fitted.set(true);
+                            // Not the width it has: that can be the one before.
+                            let size = (applied.get().0, height);
                             applied.set(size);
                             crate::desktop::set_size(root.upcast_ref(), size.0, size.1);
                         }
@@ -755,7 +800,15 @@ impl App {
             },
             Msg::OpenSettings(page) => {
                 self.open_settings(page.unwrap_or_default());
-                None
+                self.hide_for_settings()
+            },
+            Msg::OpenShortcuts => {
+                let page = self.settings.as_ref().map(settings::SettingsUi::page);
+                self.open_settings(page.unwrap_or_default());
+                if let Some(ui) = &self.settings {
+                    ui.show_shortcuts(&self.config.language);
+                }
+                self.hide_for_settings()
             },
             Msg::Setting(event) => {
                 self.apply_setting(event);
@@ -790,12 +843,18 @@ impl App {
                     return;
                 }
                 let (title, value) = change.split_once('=').unwrap_or((&change, ""));
-                let done = self.settings.as_ref().is_some_and(|ui| {
-                    if title != "page" {
-                        return ui.debug_set(title, value);
-                    }
-                    SettingsPage::from_id(value).map(|page| ui.open(page)).is_some()
-                });
+                let undo = || ui::undo_button(&self.ui.root).is_some_and(|b| b.grab_focus());
+                let done = title == "focus-undo" && undo();
+                let done = done
+                    || self.settings.as_ref().is_some_and(|ui| {
+                        if title == "focus" {
+                            return ui.debug_focus(value);
+                        }
+                        if title != "page" {
+                            return ui.debug_set(title, value);
+                        }
+                        SettingsPage::from_id(value).map(|page| ui.open(page)).is_some()
+                    });
                 eprintln!("DEBUG setting {change}: {done}");
                 None
             },
@@ -851,6 +910,10 @@ impl App {
             Msg::FocusMoved(focus) => {
                 self.nav.focus_moved(focus);
                 self.sync_search_bar();
+                // To a row that was made anew behind the question.
+                if let Some(question) = self.question.upgrade() {
+                    ui::keep_focus(&question, crate::i18n::t("launcher.editor.cancel"));
+                }
                 None
             },
             Msg::FocusSearch => {
@@ -891,12 +954,22 @@ impl App {
             },
             Msg::DeleteConfirmed(id) => {
                 if let Some(id) = id {
-                    self.edit_launcher(None, |nodes| edit::remove(nodes, &id).is_some());
+                    self.delete_node(&id);
                 }
                 self.nav.menu_closed();
                 self.sync_focus();
                 let t = self.tx.clone();
                 glib::timeout_add_local_once(MENU_SETTLE, move || send(&t, Msg::MenuSettled));
+                None
+            },
+            Msg::Undo => {
+                self.undo();
+                None
+            },
+            Msg::UndoGone(offer) => {
+                if offer == self.undo_offer {
+                    self.changes.clear();
+                }
                 None
             },
             Msg::ClipboardText(text) => {
@@ -1236,7 +1309,7 @@ impl App {
         list.connect_row_activated(move |_, r| send(&t, Msg::TreeClick(d, r.index() as usize)));
         track_pointer(&list, d, &self.tx);
         drop_target(&list, DropList::Launcher(d), &self.tx, &self.ui.drop_ok);
-        right_click_menu(&list, d, &self.tx);
+        open_menu_on_press(&list, d, &self.tx);
         if point_to_row(&popover, &parent, &row) {
             crate::desktop::open_level(&popover);
         } else {
@@ -1315,15 +1388,6 @@ impl App {
                 }
                 i += 1;
             }
-        }
-        if self.nav.tab() == Tab::Launcher {
-            self.ui.footer.set_markup(if self.nav.focus() == Focus::Palette {
-                ui::palette_hints()
-            } else if depth > 0 {
-                ui::cascade_hints()
-            } else {
-                ui::key_hints(Tab::Launcher)
-            });
         }
     }
 
@@ -1558,7 +1622,7 @@ impl App {
                 .as_ref()
                 .and_then(|r| r.compute_bounds(&listbox))
                 .map_or((0.0, 0.0), |b| (f64::from(b.x() + 24.0), f64::from(b.y() + b.height())));
-            ui::MenuAnchor { x, y, end: false }
+            ui::MenuAnchor { x, y }
         });
         // The menu stays a child of the main window even for a Launcher
         // level: a grabbing popup on a non-grabbing one (the level) is
@@ -1567,12 +1631,6 @@ impl App {
             return;
         };
         let menu = &self.ui.menu;
-        // A popover's halign sets which side of `pointing_to` it starts at.
-        menu.set_halign(if anchor.end {
-            gtk::Align::End
-        } else {
-            gtk::Align::Start
-        });
         menu.set_menu_model(Some(&ui::menu_model(&sections, depth, index)));
         menu.set_pointing_to(Some(&gdk::Rectangle::new(at.0 as i32, at.1 as i32, 1, 1)));
         self.nav.menu_opened();
@@ -1718,7 +1776,7 @@ impl App {
                 if edit::descendants(&self.launcher.nodes, &id) > 0 {
                     self.confirm_delete(&id, depth, index);
                 } else {
-                    self.edit_launcher(None, |nodes| edit::remove(nodes, &id).is_some());
+                    self.delete_node(&id);
                 }
             },
             MenuItem::AddToLauncher => {
@@ -1805,7 +1863,7 @@ impl App {
         self.nav.tree_mut().select(depth, index);
         self.nav.menu_opened();
         self.window.popover_opened();
-        dialog.present(Some(&self.ui.root));
+        crate::desktop::present_dialog(&dialog, self.ui.root.upcast_ref());
         self.question = dialog.downgrade();
     }
 
@@ -2308,15 +2366,13 @@ impl App {
                     &item.icons.iter().map(String::as_str).collect::<Vec<_>>(),
                 );
                 let spec = ui::RowSpec {
-                    index,
                     hint: None,
                     icon: Some(icon.upcast()),
                     text: &item.name,
                     tooltip: &item.name,
                     branch: None,
-                    more: false,
                 };
-                let row = ui::build_row(&spec, |_, _| {});
+                let row = ui::build_row(&spec);
                 // Keys stay with the window's handler (see sync_focus).
                 row.set_focusable(false);
                 let (t, e) = (self.tx.clone(), self.tx.clone());
@@ -2361,15 +2417,6 @@ impl App {
     fn unpark(&mut self) {
         for popover in self.parked.drain(..) {
             popover.unparent();
-        }
-    }
-
-    /// Shows the rows' "more" buttons while pinned (organize mode).
-    fn sync_more(&self) {
-        let pinned = self.ui.pin.is_active();
-        let lists = self.ui.lists.values().chain(self.cascade.iter().map(|l| &l.list));
-        for list in lists {
-            ui::show_more_buttons(list, pinned);
         }
     }
 
@@ -2431,7 +2478,6 @@ impl App {
             });
         self.nav.tree_mut().select_near(active.0, active.1);
         self.sync_tree();
-        self.sync_more();
     }
 
     /// Adds a visible Clipboard row to snippets; the history item stays.
@@ -2443,10 +2489,14 @@ impl App {
             return;
         };
         let text = item.text.clone();
-        self.edit_snippets(|s| {
-            s.add(text, None);
+        let mut id = String::new();
+        let saved = self.edit_snippets(|s| {
+            id = s.add(text, None);
             true
         });
+        if saved {
+            self.offer_undo(Change::Added(id));
+        }
     }
 
     /// Deletes a visible row of the current tab (history item or snippet).
@@ -2460,19 +2510,128 @@ impl App {
                 let Some(id) = self.history.items.get(source).map(|i| i.id.clone()) else {
                     return;
                 };
-                self.history.remove_by_id(&id);
-                self.save_history();
+                let removed = self.history.remove_by_id(&id);
+                let saved = self.save_history();
                 self.refresh(Tab::Clipboard);
+                if let Some((at, item)) = removed.filter(|_| saved) {
+                    self.offer_undo(Change::Copy(at, item));
+                }
             },
             Tab::Snippets => {
                 let Some(id) = self.snippets.items.get(source).map(|i| i.id.clone()) else {
                     return;
                 };
-                self.edit_snippets(|s| s.remove(&id));
+                let mut removed = None;
+                let saved = self.edit_snippets(|s| {
+                    removed = s.remove(&id);
+                    removed.is_some()
+                });
+                if let Some((at, item)) = removed.filter(|_| saved) {
+                    self.offer_undo(Change::Snippet(at, item));
+                }
             },
             Tab::Launcher => return,
         }
         self.nav.set_selected(tab, visible_index);
+        self.sync_focus();
+    }
+
+    /// Deletes launcher node `id`, with the items of a folder.
+    fn delete_node(&mut self, id: &str) {
+        let mut removed = None;
+        let saved = self.edit_launcher(None, |nodes| {
+            removed = edit::place_of(nodes, id).zip(edit::remove(nodes, id));
+            removed.is_some()
+        });
+        if let Some((place, node)) = removed.filter(|_| saved) {
+            self.offer_undo(Change::Node(place, node));
+        }
+    }
+
+    /// Offers for some seconds to undo `change`, together with what is still
+    /// offered, if that is of its kind: all deleted, or all added.
+    fn offer_undo(&mut self, change: Change) {
+        let added = |change: &Change| matches!(change, Change::Added(_));
+        let new = added(&change);
+        self.changes.retain(|c| added(c) == new);
+        self.changes.push(change);
+        ui::tell_nothing(&self.ui.root);
+        self.show_undo();
+    }
+
+    /// Shows the button that undoes `changes`, after what is told now.
+    fn show_undo(&mut self) {
+        let new = matches!(self.changes.last(), Some(Change::Added(_)));
+        let title = match (new, self.changes.len()) {
+            (true, 1) => crate::i18n::t("main.undo.added").to_owned(),
+            (true, n) => crate::i18n::t("main.undo.addedMore").replace("{count}", &n.to_string()),
+            (false, 1) => crate::i18n::t("main.undo.deleted").to_owned(),
+            (false, n) => {
+                crate::i18n::t("main.undo.deletedMore").replace("{count}", &n.to_string())
+            },
+        };
+        self.undo_offer += 1;
+        let (undo, gone, offer) = (self.tx.clone(), self.tx.clone(), self.undo_offer);
+        self.undo_toast = ui::offer_undo(
+            &self.ui.root,
+            &title,
+            move || send(&undo, Msg::Undo),
+            move || send(&gone, Msg::UndoGone(offer)),
+        );
+    }
+
+    /// Undoes what is offered, the last first: each item then has the place it had.
+    /// What cannot be saved now stays offered.
+    fn undo(&mut self) {
+        let changes = std::mem::take(&mut self.changes);
+        if let Some(toast) = self.undo_toast.take() {
+            toast.dismiss();
+        }
+        let mut failed = Vec::new();
+        for change in changes.into_iter().rev() {
+            let (tab, id) = match &change {
+                Change::Copy(at, item) => {
+                    self.history.restore(*at, item.clone());
+                    self.save_history();
+                    self.refresh(Tab::Clipboard);
+                    (Tab::Clipboard, item.id.clone())
+                },
+                Change::Snippet(at, item) => {
+                    self.edit_snippets(|s| s.restore(*at, item.clone()));
+                    if !self.snippets.items.iter().any(|i| i.id == item.id) {
+                        failed.push(change);
+                        continue;
+                    }
+                    (Tab::Snippets, item.id.clone())
+                },
+                Change::Node(place, node) => {
+                    self.edit_launcher(Some(node.id.clone()), |nodes| {
+                        edit::restore(nodes, place, node.clone())
+                    });
+                    if edit::find(&self.launcher.nodes, &node.id).is_none() {
+                        failed.push(change);
+                    }
+                    continue;
+                },
+                Change::Added(id) => {
+                    self.edit_snippets(|s| s.remove(id).is_some());
+                    if self.snippets.items.iter().any(|i| i.id == *id) {
+                        failed.push(change);
+                    }
+                    continue;
+                },
+            };
+            if self.nav.tab() == tab {
+                if let Some(row) = self.row_of(tab, &id) {
+                    self.nav.set_selected(tab, row);
+                }
+            }
+        }
+        if !failed.is_empty() {
+            failed.reverse();
+            self.changes = failed;
+            self.show_undo();
+        }
         self.sync_focus();
     }
 
@@ -2558,10 +2717,13 @@ impl App {
         (shown && row > 0).then(|| self.row_id(Tab::Clipboard, row))?
     }
 
-    fn save_history(&mut self) {
-        if let Err(e) = self.history.save(&ClipboardStore::get_storage_path()) {
-            self.not_saved("clipboard.json", &e);
+    /// Saves the history; `false`, and says so, if that failed.
+    fn save_history(&mut self) -> bool {
+        let saved = self.history.save(&ClipboardStore::get_storage_path());
+        if let Err(e) = &saved {
+            self.not_saved("clipboard.json", e);
         }
+        saved.is_ok()
     }
 
     /// Reads the clipboard when the desktop does not report copies.
@@ -2747,6 +2909,7 @@ impl App {
             });
             self.settings = Some(self.populate_settings(&window, page));
         }
+        self.sync_glass();
         if let Some(ui) = &self.settings {
             ui.open(page);
             self.desktop.raise(ui.window.upcast_ref());
@@ -2773,6 +2936,7 @@ impl App {
     fn repopulate_settings(&mut self) {
         if let Some(ui) = self.settings.take() {
             self.settings = Some(self.populate_settings(&ui.window, ui.page()));
+            self.sync_glass();
         }
     }
 
@@ -2780,8 +2944,9 @@ impl App {
     fn apply_setting(&mut self, event: settings::Event) {
         use settings::Event as E;
         // To what is in the file now, edited by hand or not.
-        let reloaded = !matches!(event, E::OpenPalette | E::ResetLauncher | E::Reload)
-            && self.config.reload_if_changed();
+        let reloaded =
+            !matches!(event, E::OpenPalette | E::Shortcuts | E::ResetLauncher | E::Reload)
+                && self.config.reload_if_changed();
         match event {
             settings::Event::OpenPalette => {
                 if self.ui.root.is_visible() && self.nav.tab() == Tab::Launcher {
@@ -2798,6 +2963,7 @@ impl App {
                     self.apply(command);
                 }
             },
+            settings::Event::Shortcuts => send(&self.tx, Msg::OpenShortcuts),
             settings::Event::Language(lang) => {
                 if lang == self.config.language && !reloaded {
                     return;
@@ -2807,6 +2973,14 @@ impl App {
                 // Rebuilt after the combo's handler returns.
                 let t = self.tx.clone();
                 glib::idle_add_local_once(move || send(&t, Msg::RepopulateSettings));
+            },
+            settings::Event::ColorScheme(scheme) => {
+                self.config.theme.color_scheme = scheme;
+                self.apply_color_scheme();
+            },
+            settings::Event::Glass(on) => {
+                self.config.theme.glass = on;
+                self.sync_glass();
             },
             settings::Event::Size(size) => {
                 self.save_window_size();
@@ -2898,9 +3072,44 @@ impl App {
         self.window.set_left_right_click(self.config.mouse.left_right_click);
         self.sync_mouse_triggers();
         self.history.max_items = self.config.clipboard_history_limit;
+        self.apply_color_scheme();
+        self.sync_glass();
         self.apply_size();
         self.apply_scrollbar();
         self.apply_language();
+    }
+
+    /// Applies `theme.colorScheme` to every window.
+    fn apply_color_scheme(&self) {
+        let scheme = match ColorScheme::parse(&self.config.theme.color_scheme) {
+            ColorScheme::System => adw::ColorScheme::Default,
+            ColorScheme::Light => adw::ColorScheme::ForceLight,
+            ColorScheme::Dark => adw::ColorScheme::ForceDark,
+        };
+        adw::StyleManager::default().set_color_scheme(scheme);
+    }
+
+    /// Makes the popup see-through, or not, as `theme.glass` and the desktop
+    /// have it now, and shows in Settings whether it can be.
+    fn sync_glass(&mut self) {
+        let blurs = self.desktop.blurs();
+        let high_contrast = adw::StyleManager::default().is_high_contrast();
+        let on = appearance::glass(self.config.theme.glass, blurs, high_contrast);
+        let display = WidgetExt::display(&self.ui.root);
+        match self.glass.take() {
+            Some(css) if !on => gtk::style_context_remove_provider_for_display(&display, &css),
+            None if on => {
+                let css = ui::stylesheet(GLASS);
+                // Above style.css, whose rules it replaces.
+                let priority = gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1;
+                gtk::style_context_add_provider_for_display(&display, &css, priority);
+                self.glass = Some(css);
+            },
+            unchanged => self.glass = unchanged,
+        }
+        if let Some(ui) = &self.settings {
+            ui.set_glass(blurs, self.config.theme.glass);
+        }
     }
 
     /// Re-labels the main window in the configured language.
@@ -2913,11 +3122,22 @@ impl App {
             }
         }
         self.ui.pin.set_tooltip_text(Some(crate::i18n::t("main.pin")));
+        self.ui.hints.translate();
         self.nav.close_palette();
         self.sync_palette();
         self.show_tab(self.nav.tab());
         for tab in Tab::ALL {
             self.refresh(tab);
+        }
+    }
+
+    /// Hides the popup for Settings, unless it is pinned: where it holds the
+    /// keyboard it would keep it.
+    fn hide_for_settings(&mut self) -> Option<WindowCommand> {
+        if self.ui.pin.is_active() {
+            None
+        } else {
+            self.window.hide()
         }
     }
 
@@ -2993,14 +3213,13 @@ impl App {
         pane.set_overlay_scrolling(style.overlays());
     }
 
-    /// Shows `tab`'s page, tab button state, search text and footer.
+    /// Shows `tab`'s page, tab button state and search text.
     fn show_tab(&self, tab: Tab) {
         let name = ui::page_name(tab);
         self.ui.stack.set_visible_child_name(name);
         if self.ui.tab_group.active_name().as_deref() != Some(name) {
             self.ui.tab_group.set_active_name(Some(name));
         }
-        self.ui.footer.set_markup(ui::key_hints(tab));
         self.ui.search.set_placeholder_text(Some(ui::search_placeholder(tab)));
         let query = self.tabs.get(&tab).map(|d| d.query.as_str()).unwrap_or_default();
         if self.ui.search.text() != query {
@@ -3060,22 +3279,18 @@ impl App {
         }
         for (index, (text, tooltip)) in rows.iter().enumerate() {
             let spec = ui::RowSpec {
-                index,
                 hint: (index < 9).then_some(index + 1),
                 icon: None,
                 text,
                 tooltip,
                 branch: None,
-                more: true,
             };
-            let tx = self.tx.clone();
-            let row = ui::build_row(&spec, move |i, point| send(&tx, Msg::OpenMenu(0, i, point)));
+            let row = ui::build_row(&spec);
             if tab == Tab::Snippets {
                 drag_source(&row, DropList::Snippets, index, &self.tx, &self.ui.pin);
             }
             listbox.append(&row);
         }
-        ui::show_more_buttons(listbox, self.ui.pin.is_active());
         if self.nav.tab() == tab && self.ui.root.is_visible() {
             self.sync_focus();
         }
@@ -3140,7 +3355,6 @@ impl App {
             }
             let (text, tooltip) = self.entry_text(entry, searching);
             let spec = ui::RowSpec {
-                index,
                 hint: None,
                 icon: Some(self.entry_icon(entry)),
                 text: &text,
@@ -3151,16 +3365,13 @@ impl App {
                 } else {
                     ui::Branch::Folder
                 }),
-                more: true,
             };
-            let tx = self.tx.clone();
-            let r = ui::build_row(&spec, move |i, point| send(&tx, Msg::OpenMenu(depth, i, point)));
+            let r = ui::build_row(&spec);
             if !searching && self.sources().drag(entry).is_some() {
                 drag_source(&r, DropList::Launcher(depth), index, &self.tx, &self.ui.pin);
             }
             list.append(&r);
         }
-        ui::show_more_buttons(list, self.ui.pin.is_active());
     }
 
     /// Icon of a Launcher row: folders and file types by theme name, apps
@@ -3278,6 +3489,29 @@ impl App {
             .collect()
     }
 
+    /// Whether the compositor has not shown the last frame of the popup, its
+    /// levels or its menu yet: where the pointer is then still goes to what was there.
+    /// Only asked with glass, which is slow without a graphics card: GTK 4.22,
+    /// which has none, never calls a frame complete in which nothing changed.
+    fn is_drawing(&self) -> bool {
+        let root = &self.ui.root;
+        let mut shown: Vec<&gtk::Widget> = vec![root.upcast_ref()];
+        shown.extend(self.cascade.iter().map(|level| level.popover.upcast_ref::<gtk::Widget>()));
+        let menu = self.ui.menu.upcast_ref::<gtk::Widget>();
+        shown.extend(menu.is_visible().then_some(menu));
+        self.glass.is_some()
+            && root.is_visible()
+            && shown.iter().any(|widget| {
+                let surface = widget.native().and_then(|native| native.surface());
+                let Some(surface) = surface.filter(gdk::Surface::is_mapped) else {
+                    return true;
+                };
+                let clock = surface.frame_clock();
+                let last = clock.timings(clock.frame_counter());
+                last.is_some_and(|frame| !frame.is_complete())
+            })
+    }
+
     fn debug_state(&self) -> serde_json::Value {
         let tree = self.nav.tree();
         let root = &self.ui.root;
@@ -3314,17 +3548,20 @@ impl App {
                     .iter()
                     .map(|e| self.entry_text(e, false).0)
                     .collect();
-                let more = list.map_or(0, ui::visible_more_buttons);
                 serde_json::json!({
                     "texts": texts,
                     "shown": shown,
-                    "more": more,
                     "selected": tree.selected(d),
                     "owner": tree.owner(d),
                     "rows": rows,
                 })
             })
             .collect();
+        let search = self.ui.search.compute_bounds(root).filter(|_| self.ui.search.is_mapped());
+        let search = search.map(|b| [b.x(), b.y(), b.width(), b.height()]);
+        let accent = adw::StyleManager::default().accent_color_rgba();
+        let accent =
+            [accent.red(), accent.green(), accent.blue()].map(|c| (c * 255.0).round() as u8);
         serde_json::json!({
             "visible": root.is_visible(),
             // Has the keyboard.
@@ -3338,6 +3575,7 @@ impl App {
             "tab": ui::page_name(self.nav.tab()),
             // The last tab still fades out, and takes the pointer.
             "fading": self.ui.stack.is_transition_running(),
+            "drawing": self.is_drawing(),
             "active": tree.active(),
             "levels": levels,
             "menu": self.ui.menu.is_visible(),
@@ -3370,8 +3608,14 @@ impl App {
                 .and_downcast::<gtk::Revealer>()
                 .map(|revealer| revealer.is_child_revealed()),
             "told": ui::told(root),
+            "undo": ui::undo_button(root).and_then(|b| b.compute_bounds(root)).map(|b| {
+                [b.x(), b.y(), b.width(), b.height()]
+            }),
+            "undoFocus": ui::undo_button(root).is_some_and(|b| b.has_focus()),
             // In a window of its own while the popup is unpinned.
-            "dialog": self.question.upgrade().is_some_and(|question| question.is_mapped()),
+            "dialog": self.question.upgrade().is_some_and(|question| {
+                desktop::is_in_front(&question, root.upcast_ref())
+            }),
             // What the page says instead of rows.
             "message": self.ui.lists.get(&self.nav.tab()).and_then(|list| {
                 let page = list.first_child().and_downcast::<adw::StatusPage>()?;
@@ -3386,6 +3630,11 @@ impl App {
                 .iter()
                 .find(|s| root.has_css_class(s.css_class()))
                 .map(|s| s.id()),
+            // The entry, where it is shown.
+            "search": search,
+            "hints": self.ui.hints.debug_state(root),
+            "glass": self.glass.is_some(),
+            "accent": accent,
             "dark": adw::StyleManager::default().is_dark(),
             "lightText": ui::is_light(&root.color()),
             "settings": self.settings.as_ref().map(settings::SettingsUi::debug_state),
@@ -3654,19 +3903,12 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
         }
     });
 
-    let footer = gtk::Label::builder()
-        .xalign(0.0)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .css_classes(["dim-label", "caption", "uti-footer"])
-        .build();
-
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
     toolbar.add_top_bar(&search_bar);
     toolbar.set_content(Some(&stack));
-    toolbar.add_bottom_bar(&footer);
-    // Opaque footer with a separator, so list rows never show through.
-    toolbar.set_bottom_bar_style(adw::ToolbarStyle::RaisedBorder);
+    let hints = ui::KeyHints::new();
+    toolbar.add_bottom_bar(&hints.bar);
     toolbar.set_reveal_bottom_bars(size.show_footer());
 
     let (width, height) = theme.window_size();
@@ -3685,6 +3927,21 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
     // made the window transparent and square.
     root.add_css_class("uti-popup");
     root.add_css_class(size.css_class());
+
+    // The last one that matches applies.
+    for (width, hidden) in
+        [(NARROW, &[&hints.number][..]), (NARROWEST, &[&hints.number, &hints.list])]
+    {
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            width,
+            adw::LengthUnit::Sp,
+        ));
+        for hint in hidden {
+            narrow.add_setter(*hint, "visible", Some(&false.to_value()));
+        }
+        root.add_breakpoint(narrow);
+    }
 
     // Resizable while pinned, but still a popup: a double click on the header
     // or a drag to the top edge would maximize it.
@@ -3734,6 +3991,8 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
     let menu = gtk::PopoverMenu::builder()
         .has_arrow(false)
         .position(gtk::PositionType::Bottom)
+        // Starts at `pointing_to` instead of being centered on it.
+        .halign(gtk::Align::Start)
         .build();
     menu.set_parent(&stack);
     crate::desktop::keep_popover_above(menu.upcast_ref());
@@ -3793,7 +4052,22 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
         let on_list = focus.as_ref().is_some_and(|w| w.is_ancestor(&stack_k));
         // Not in a dialog.
         let in_popup = focus.as_ref().is_none_or(|w| w.is_ancestor(&toolbar_k));
+        // The button of `ui::offer_undo`.
+        let on_undo = !in_popup
+            && root_k
+                .content()
+                .zip(focus.as_ref())
+                .is_some_and(|(content, w)| w.is_ancestor(&content));
+        if on_undo && matches!(key, gdk::Key::Return | gdk::Key::KP_Enter) {
+            return glib::Propagation::Proceed;
+        }
         let in_search = focus.is_some_and(|w| w.is_ancestor(&search_k) || w == search_k);
+        // In the search entry it undoes typing.
+        if in_popup && !in_search && ui::is_ctrl(state) && matches!(key, gdk::Key::z | gdk::Key::Z)
+        {
+            send(&t, Msg::Undo);
+            return glib::Propagation::Stop;
+        }
         // Not left to GtkSearchBar: GTK drops keys for an entry that has the
         // focus but is not laid out yet, the second letter of a fast typist.
         let type_there = || {
@@ -3806,7 +4080,6 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
             glib::Propagation::Stop
         };
         let appearing = in_search && !search_k.is_mapped();
-        // `S` adds to the snippets on the Clipboard tab, elsewhere it is a letter.
         let on_clipboard =
             stack_k.visible_child_name().as_deref() == Some(ui::page_name(Tab::Clipboard));
         let mapped = if on_list && ui::is_space(key, state) {
@@ -3853,7 +4126,7 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
         toolbar,
         lists,
         pin,
-        footer,
+        hints,
         menu,
         drop_ok,
     }
@@ -3898,7 +4171,7 @@ fn build_list(tab: Tab, tx: &Sender, drop_ok: &Rc<Cell<bool>>) -> gtk::ListBox {
             drop_target(&listbox, DropList::Snippets, tx, drop_ok);
         }
     }
-    right_click_menu(&listbox, 0, tx);
+    open_menu_on_press(&listbox, 0, tx);
     listbox
 }
 
@@ -3941,21 +4214,20 @@ fn drop_target(list_box: &gtk::ListBox, list: DropList, tx: &Sender, ok: &Rc<Cel
     );
 }
 
-/// Opens the context menu of the row under a right click on `list` (Launcher
-/// level `depth`); below the rows, of the space after them.
-fn right_click_menu(list: &gtk::ListBox, depth: usize, tx: &Sender) {
-    let right_click = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
+/// Opens the context menu of the row under a right click, or a finger that
+/// stays, on `list` (Launcher level `depth`); below the rows, of the space after
+/// them.
+fn open_menu_on_press(list: &gtk::ListBox, depth: usize, tx: &Sender) {
     let t = tx.clone();
     let lb = list.clone();
-    right_click.connect_pressed(move |gesture, _, x, y| {
-        gesture.set_state(gtk::EventSequenceState::Claimed);
+    let open_at = Rc::new(move |x: f64, y: f64| {
         let t = t.clone();
         let open = move |lb: &gtk::ListBox| {
             let index = lb.row_at_y(y as i32).map_or_else(
                 || (0..).take_while(|&i| lb.row_at_index(i).is_some()).count(),
                 |r| r.index() as usize,
             );
-            send(&t, Msg::OpenMenu(depth, index, Some(ui::MenuAnchor { x, y, end: false })));
+            send(&t, Msg::OpenMenu(depth, index, Some(ui::MenuAnchor { x, y })));
         };
         if has_places(&lb) {
             return open(&lb);
@@ -3970,7 +4242,19 @@ fn right_click_menu(list: &gtk::ListBox, depth: usize, tx: &Sender) {
             glib::ControlFlow::Break
         });
     });
+    let right_click = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
+    let open = open_at.clone();
+    right_click.connect_pressed(move |gesture, _, x, y| {
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+        open(x, y);
+    });
     list.add_controller(right_click);
+    let long_press = gtk::GestureLongPress::builder().touch_only(true).build();
+    long_press.connect_pressed(move |gesture, x, y| {
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+        open_at(x, y);
+    });
+    list.add_controller(long_press);
 }
 
 /// Starts `command args.. [extra]` without a shell; `false` if it could not
@@ -4037,7 +4321,7 @@ fn open_uri(parent: &adw::ApplicationWindow, uri: &'static str) {
     });
 }
 
-/// The window size, trimmed so the list ends on a row boundary instead of
+/// The window height, trimmed so the list ends on a row boundary instead of
 /// showing half of the next row above the footer. Row height depends on the
 /// theme and font, so it is measured rather than hard-coded; `None` with too few
 /// rows to do so.
@@ -4045,12 +4329,14 @@ fn fit_to_rows(
     root: &adw::ApplicationWindow,
     lists: &HashMap<Tab, gtk::ListBox>,
     tab: Tab,
-) -> Option<(i32, i32)> {
+) -> Option<i32> {
     // Not one of another tab, which may have other rows.
     let listbox = lists.get(&tab).filter(|list| list.is_mapped())?;
     // Two rows are needed to know the pitch.
-    let a = listbox.row_at_index(0)?.compute_bounds(listbox)?;
-    let b = listbox.row_at_index(1)?.compute_bounds(listbox)?;
+    // In the parent's coordinates, which count the padding of the list.
+    let parent = listbox.parent()?;
+    let a = listbox.row_at_index(0)?.compute_bounds(&parent)?;
+    let b = listbox.row_at_index(1)?.compute_bounds(&parent)?;
     let scrolled = listbox.ancestor(gtk::ScrolledWindow::static_type())?;
     let top = f64::from(a.y());
     let pitch = f64::from(b.y() - a.y());
@@ -4063,7 +4349,7 @@ fn fit_to_rows(
     let rows = ((viewport - 2.0 * top + gap) / pitch).floor().max(1.0);
     let fitted = 2.0 * top + rows * pitch - gap;
     let excess = (viewport - fitted).round() as i32;
-    Some((root.width(), root.height() - excess.max(0)))
+    Some(root.height() - excess.max(0))
 }
 
 /// Origin of `popover` in `root` widget coordinates (popup positions are
@@ -4124,6 +4410,27 @@ fn debug_snapshot(root: &adw::ApplicationWindow, popovers: &[gtk::Popover]) {
     });
 }
 
+/// Development aid: writes the picture `path` to `<path>.rgba` for a check of
+/// its colors: width and height (32 bits, little endian), then the pixels.
+fn decode(path: &str) {
+    let written = gdk::Texture::from_filename(path).map(|texture| {
+        let mut downloader = gdk::TextureDownloader::new(&texture);
+        downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
+        let (pixels, stride) = downloader.download_bytes();
+        let (width, height) = (texture.width(), texture.height());
+        let mut out = [width.to_le_bytes(), height.to_le_bytes()].concat();
+        for line in pixels.chunks(stride) {
+            out.extend(&line[..width as usize * 4]);
+        }
+        // Written whole, then renamed: scripts wait for the file.
+        let tmp = format!("{path}.tmp");
+        std::fs::write(&tmp, out).and_then(|()| std::fs::rename(&tmp, format!("{path}.rgba")))
+    });
+    if !matches!(written, Ok(Ok(()))) {
+        eprintln!("Not decoded: {path}: {written:?}");
+    }
+}
+
 /// The window and the visible ones of `popovers` as a PNG.
 fn render(root: &adw::ApplicationWindow, popovers: &[gtk::Popover]) -> Option<glib::Bytes> {
     let snapshot = gtk::Snapshot::new();
@@ -4175,14 +4482,19 @@ type ActionSpec = (&'static str, fn() -> Msg);
 /// Registers the GActions the extension's panel menu invokes via
 /// `org.freedesktop.Application.ActivateAction`.
 fn register_actions(app: &adw::Application, tx: &Sender) {
-    let actions: [ActionSpec; 6] = [
+    let actions: [ActionSpec; 7] = [
         ("toggle", || Msg::Toggle),
         ("show", || Msg::Show),
         ("hide", || Msg::Hide),
         ("settings", || Msg::OpenSettings(None)),
+        ("shortcuts", || Msg::OpenShortcuts),
         ("check-updates", || Msg::CheckUpdates),
         ("quit", || Msg::Quit),
     ];
+    // The popup hides, Settings closes.
+    app.set_accels_for_action("window.close", &["<Control>w"]);
+    app.set_accels_for_action("app.settings", &["<Control>comma"]);
+    app.set_accels_for_action("app.shortcuts", &["<Control>question"]);
     if std::env::var_os("UTI_DEBUG_KEYS").is_some() {
         // Development aid: inject navigation keys over D-Bus, e.g.
         // ActivateAction debug-key [<"right">] {}
@@ -4206,6 +4518,7 @@ fn register_actions(app: &adw::Application, tx: &Sender) {
                 // The Settings window's close button.
                 Some("close-settings") => return send(&t, Msg::DebugSetting("close".into())),
                 Some("snap-settings") => return send(&t, Msg::DebugSnapshotSettings),
+                Some(key) if key.starts_with("decode:") => return decode(&key["decode:".len()..]),
                 // Anything else: `UTI_DEBUG_SNAPSHOT` with open popovers.
                 _ => return send(&t, Msg::DebugSnapshot),
             };

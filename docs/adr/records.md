@@ -2272,7 +2272,7 @@ is in progress; levels can only be checked by hand (hover timing).
 ### Editing the launcher from the popup
 
 **Date**: 2026-11-27
-**Status**: Accepted; menus and the item editor changed by ADR-043
+**Status**: Accepted; menus and the item editor changed by ADR-043, the ⋮ buttons by ADR-061, deleting by ADR-063
 **Decision Makers**: Project team
 
 ### Context
@@ -3270,3 +3270,163 @@ the reason, and what would change the decision. A review reads all of them befor
 **Positive**: one place to look, also for users. An open issue is still a bug that is going to be fixed.
 
 **Negative**: reading all of them costs more with each one.
+
+---
+
+## ADR-060
+
+### Glass only where the desktop blurs, and pictures checked against what they should show
+
+**Date**: 2027-01-01
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+The popup looked like any libadwaita window, and frosted glass was wanted on every desktop. An app cannot
+blur what is behind it, only ask the compositor, and not each can: GNOME 50 and Sway 1.12 do not.
+
+The comparison of pictures with those of main finds what changed, not what was wrong from the start: dark
+on Windows had black text for three releases.
+
+### Decision
+
+- One look, which replaces the old one: window, tabs, search entry and rows with the same gaps and corners
+  that fit, and the accent color as a light tint for the selected row of every list.
+- `theme.glass` is on by default and has no opacity to choose. uti asks the desktop whether it blurs, and
+  is opaque where it does not: text on a clear window is hard to read. Settings then says so.
+- `theme.colorScheme` is a new key. `theme.color` was ignored for years while uti wrote its default, `dark`,
+  into every file: reading it now would turn everyone dark.
+- The scenario `appearance` knows the colors and gaps uti should have and looks for them in pictures of the
+  popup and of the screen, over black and white stripes.
+
+### Alternatives Considered
+
+1. The old look as a setting: twice the styles to keep right, for a small difference.
+2. Glass without blur: unreadable over other text.
+3. Acrylic on Windows, asked of the Desktop Window Manager by uti itself. Tried: it fills the native window,
+   which is 12 pixels larger on each side than what GTK draws, and the machines of CI only show its plain
+   gray, so that nobody would see whether it is right. uti waits for a GTK that does it.
+4. An opacity setting: each value needs its own check that text stays readable.
+
+### Consequences
+
+**Positive**: a wrong color fails the gate on the desktop that has it, also the first time.
+
+**Negative**: a new version of libadwaita with other colors needs the scenario changed. KWin draws the screen
+only with a graphics card, so its glass is not seen in CI.
+
+---
+
+## ADR-061
+
+### Pinning changes nothing in the rows
+
+**Date**: 2027-01-01
+**Status**: Accepted (updates ADR-038)
+**Decision Makers**: Project team
+
+### Context
+
+Pinned rows had a ⋮ button for their menu (ADR-038). It took its width from every row, so texts were cut
+earlier than in the unpinned popup, and pinning looked like entering a mode for editing.
+
+### Decision
+
+Rows have no button. Their menu opens with a right click, the Menu key or Shift+F10, pinned or not. What
+else pinning allows, dragging rows and the window's edges, shows nothing until it is used.
+
+### Alternatives Considered
+
+1. A "⋮ Menu" button beside the key hints, as the action bar of Raycast: far from the row it is for, and
+   nothing says what it does.
+2. Buttons that show only under the pointer: GNOME's guidelines advise against actions that only hovering
+   reveals, and the row still changes.
+
+### Consequences
+
+**Positive**: the pinned popup looks like the one that is used.
+
+**Negative**: the rows themselves do not show that they have a menu; the hints under them do (ADR-062).
+
+---
+
+## ADR-062
+
+### Three hints under the list, and a list of all keys
+
+**Date**: 2027-01-01
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+A line under the list named up to four keys of the tab. In a popup 200 wide, the smallest, or with text at
+150%, its end was cut. It changed with each tab, and left out the one thing that nothing else in the popup
+shows since ADR-061: that a right click on a row opens a menu, which names the keys of its entries.
+
+### Decision
+
+The line is the same on every tab: 1-9 to choose, right-click for the menu, Ctrl+? for the keys.
+Where it does not fit, 1-9 goes first, as the rows show their numbers, and then the word after Ctrl+?. The
+widths follow the size of the text.
+
+Ctrl+?, GNOME's standard key for it, a click on that hint and a row in Settings > General open the list
+of keys (`AdwShortcutsDialog`) over Settings. It starts with the ways to open the menu, and leaves out what
+anyone tries, such as Enter and Esc, to stay short.
+
+"Right-click" stays, although GNOME's guidelines avoid the names of buttons: "secondary button" and "Shift+F10"
+say less to most people. The list names the other ways. A finger that stays on a row opens the menu, too:
+the `more` button of ADR-038 was the only way to it on a touchscreen.
+
+### Alternatives Considered
+
+1. No hints at all: a new user would see neither the menu nor the list.
+2. A menu button beside the hints: it says less than "Right-click" and is cramped.
+
+### Consequences
+
+**Positive**: nothing is cut, and there is room to say what a key does.
+
+**Negative**: keys for one tab are a step away.
+
+---
+
+## ADR-063
+
+### Deleting can be undone, and standard keys
+
+**Date**: 2027-01-01
+**Status**: Accepted (updates ADR-038)
+**Decision Makers**: Project team
+
+### Context
+
+uti was compared with the [GNOME Human Interface Guidelines](https://developer.gnome.org/hig/).
+Deleting a copy, a snippet or a launcher item was immediate and final, and Enter confirmed deleting a
+folder; the guidelines want an undo or a question for each, and no destructive action on Enter. `S` on the
+list of copies adds one to the snippets without a word, also when it was meant to start a search. The usual
+keys for settings and for closing a window did nothing.
+
+### Decision
+
+- A toast offers Undo after each deletion, also with Ctrl+Z. All that was deleted while one was shown
+  comes back together. What is offered is only in memory, and gone with the toast.
+- A folder with items still asks first, and so does resetting the launcher. Enter cancels: uti gives Cancel
+  the focus itself, as GTK 4.24 gives it to the last button.
+- Ctrl+D adds to the snippets: the guidelines' key for adding a bookmark. A toast says so and offers Undo.
+  Digits still pick at once; they are what makes uti quick.
+- Ctrl+, opens Settings. Ctrl+W closes it, and hides the popup.
+
+### Alternatives Considered
+
+1. Ask before each deletion: the guidelines prefer undo, and clearing some rows would take twice the keys.
+2. Undo until the next deletion or exit: a deleted copy may be a password, which should not stay around.
+3. Keep `S` and only say that it added a snippet: a search for "switch" would still look for "witch".
+
+### Consequences
+
+**Positive**: a wrong key loses nothing, and every letter starts a search.
+
+**Negative**: `S` no longer adds, which users of earlier versions have to learn. A recent file removed from
+the system's history does not come back: that list is not uti's.

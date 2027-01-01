@@ -7,8 +7,10 @@ mod keys;
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
 mod os;
+pub mod picture;
 mod state;
 
+use picture::Picture;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::fmt::Debug;
@@ -267,9 +269,14 @@ impl Uti {
         let mut same = 0;
         wait_for(|| {
             let now = self.ask();
-            // Where frames are slow, a tab fades longer than nothing else moves.
-            let fading = now.as_ref().is_some_and(|state| state.contains(r#""fading":true"#));
-            same = if now == last && !fading { same + 1 } else { 0 };
+            // Where frames are slow, a tab fades longer than nothing else moves,
+            // and a level is open before it can be pointed at.
+            let busy = now.as_ref().is_some_and(|state| {
+                [r#""fading":true"#, r#""drawing":true"#]
+                    .iter()
+                    .any(|what| state.contains(what))
+            });
+            same = if now == last && !busy { same + 1 } else { 0 };
             last = now;
             sleep(20);
             same == 4
@@ -413,7 +420,7 @@ impl Uti {
 
     /// Moves the pointer to the middle of `rect`.
     pub fn hover(&self, rect: Rect) {
-        self.input.glide(self.place(rect, 0.5));
+        self.input.glide_around(self.place(rect, 0.5));
     }
 
     /// Points at row `text` of level `level`, and waits until it is selected.
@@ -515,14 +522,14 @@ impl Uti {
     /// and waits for the end of the drag.
     pub fn drag(&self, from: Point, to: Point, during: impl FnOnce()) {
         self.begin_drag(from);
-        self.input.glide(to);
+        self.input.glide_around(to);
         during();
         self.end_drag();
     }
 
     /// Presses at `from` and moves past the distance where a drag begins.
     pub fn begin_drag(&self, from: Point) {
-        self.input.glide(from);
+        self.input.glide_around(from);
         self.input.button(true);
         self.input.glide([from[0] + 20.0, from[1] + 12.0]);
         // Not for long: some rows cannot be dragged.
@@ -817,6 +824,39 @@ impl Uti {
         if !poll(2 * PATIENCE, || last.exists() && fs::copy(&last, &copy).is_ok()) {
             panic!("no picture for {name}");
         }
+    }
+
+    /// The picture that [`Uti::snapshot`] saved as `name`.
+    pub fn snapshot_picture(&self, name: &str) -> Picture {
+        self.picture(&format!("{name}.look.png"))
+    }
+
+    /// The one that [`Uti::screenshot`] saved.
+    pub fn screen_picture(&self, name: &str) -> Picture {
+        self.picture(&format!("{name}.png"))
+    }
+
+    /// uti decodes it: nothing else here can on every desktop.
+    fn picture(&self, file: &str) -> Picture {
+        let path = self.work.join(file);
+        let path = path.to_str().expect("a path in UTF-8");
+        let decoded = format!("{path}.rgba");
+        self.action("debug-key", &format!("decode:{path}"));
+        assert!(wait_for(|| Path::new(&decoded).exists()), "{file} is not decoded");
+        let picture = Picture::new(&fs::read(&decoded).expect("the decoded picture"));
+        let _ = fs::remove_file(decoded);
+        picture
+    }
+
+    /// Whether this desktop blurs what is behind a see-through window, by what
+    /// it is and not by what uti finds.
+    pub fn desktop_blurs(&self) -> bool {
+        os::blurs(self.desktop)
+    }
+
+    /// Turns high contrast on or off.
+    pub fn set_high_contrast(&self, on: bool) {
+        os::set_high_contrast(on);
     }
 
     /// Bares the desktop's background until it is dropped.

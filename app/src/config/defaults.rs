@@ -6,6 +6,9 @@
 /// Default color theme
 pub const DEFAULT_COLOR: &str = "dark";
 
+/// Default color scheme
+pub const DEFAULT_COLOR_SCHEME: &str = "system";
+
 /// Default size theme
 pub const DEFAULT_SIZE: &str = "normal";
 
@@ -29,6 +32,8 @@ mod tests {
     fn test_defaults_are_valid() {
         // Color must be one of the valid options
         assert!(matches!(DEFAULT_COLOR, "midnight" | "dark" | "light"));
+
+        assert!(matches!(DEFAULT_COLOR_SCHEME, "system" | "light" | "dark"));
 
         // Size must be one of the valid options
         assert!(matches!(DEFAULT_SIZE, "minimal" | "normal" | "wide"));

@@ -43,7 +43,7 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [035](records.md#adr-035) | Pointer input: each sensor reports what only it can see | 2026-11-22 | Accepted |
 | [036](records.md#adr-036) | Context menus in the popup: focus loss is ignored while a menu is open | 2026-11-23 | Accepted |
 | [037](records.md#adr-037) | Launcher tree and cascading levels | 2026-11-26 | Accepted |
-| [038](records.md#adr-038) | Editing the launcher from the popup | 2026-11-27 | Accepted; changed by ADR-043 |
+| [038](records.md#adr-038) | Editing the launcher from the popup | 2026-11-27 | Accepted; changed by ADR-043, ADR-061 and ADR-063 |
 | [039](records.md#adr-039) | Organizing by drag-and-drop in the popup | 2026-11-27 | Accepted |
 | [040](records.md#adr-040) | Special item palette | 2026-11-27 | Accepted; changed by ADR-043 |
 | [041](records.md#adr-041) | File, folder, link and recent-files items; drops from other apps | 2026-11-28 | Accepted |
@@ -63,4 +63,9 @@ ADR-001 to ADR-029 mostly describe the Tauri-era app; ADR-030 and later describe
 | [055](records.md#adr-055) | Each system's usual package service, and the Open Build Service for Arch | 2026-12-24 | Accepted (extends ADR-046, ADR-051) |
 | [056](records.md#adr-056) | The merge gate is the quality check | 2026-12-24 | Accepted (extends ADR-050; changed by ADR-057) |
 | [057](records.md#adr-057) | A review ends with a decision on every finding | 2026-12-26 | Accepted (updates ADR-056; changed by ADR-058) |
-| [058](records.md#adr-058) | Minor old bugs are neither fixed nor filed | 2026-12-29 | Accepted (updates ADR-057) |
+| [058](records.md#adr-058) | Minor old bugs are neither fixed nor filed | 2026-12-29 | Accepted (updates ADR-057; changed by ADR-059) |
+| [059](records.md#adr-059) | Known bugs that are not fixed are closed issues | 2026-12-29 | Accepted (updates ADR-058) |
+| [060](records.md#adr-060) | Glass only where the desktop blurs, and pictures checked against what they should show | 2027-01-01 | Accepted |
+| [061](records.md#adr-061) | Pinning changes nothing in the rows | 2027-01-01 | Accepted (updates ADR-038) |
+| [062](records.md#adr-062) | Three hints under the list, and a list of all keys | 2027-01-01 | Accepted |
+| [063](records.md#adr-063) | Deleting can be undone, and standard keys | 2027-01-01 | Accepted (updates ADR-038) |

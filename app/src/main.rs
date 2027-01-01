@@ -71,16 +71,9 @@ fn main() -> gtk::glib::ExitCode {
     };
     let app = adw::Application::builder().application_id(APP_ID).flags(flags).build();
     app.connect_startup(move |app| {
-        let css = gtk::CssProvider::new();
-        css.load_from_string(STYLE);
+        let css = ui::stylesheet(STYLE);
         if let Some(settings) = gtk::Settings::default() {
             sys::fonts::apply(&settings);
-            // GTK tells only its own stylesheets: without this, `@media (prefers-color-scheme)`
-            // in ours is always light.
-            settings
-                .bind_property("gtk-interface-color-scheme", &css, "prefers-color-scheme")
-                .sync_create()
-                .build();
         }
         if let Some(display) = gtk::gdk::Display::default() {
             sys::icons::register(&display);

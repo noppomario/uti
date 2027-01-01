@@ -114,6 +114,11 @@ fn look(uti: &Uti) -> Value {
     look["snippets"].take();
     // Told late, and a level may be opened again under the pointer.
     look["hovered"].take();
+    // True for a moment after each change of the picture.
+    look["drawing"].take();
+    // The offer to undo what the situation before deleted ends by itself.
+    look["told"].take();
+    look["undo"].take();
     let clipboard = look["clipboard"].take();
     if look["tab"] == "clipboard" {
         look["levels"].take();
@@ -205,7 +210,13 @@ fn interruptions() {
         }
 
         uti.feature("act");
-        uti.stays(&format!("{situation}: nothing changes later"), || look(&uti) == before);
+        uti.stays(&format!("{situation}: nothing changes later"), || {
+            let now = look(&uti);
+            if now != before {
+                eprintln!("was {before}, now {now}");
+            }
+            now == before
+        });
         let does = |what: &str, done: &dyn Fn() -> bool| {
             uti.check(&format!("{situation}: {what}"), done);
         };
@@ -259,6 +270,8 @@ fn interruptions() {
                 });
             },
             "question" => {
+                // From Cancel to Delete.
+                input.key(Key::Tab);
                 input.key(Key::Enter);
                 does("Enter deletes the folder", &|| children(&items(), "Office").is_empty());
             },

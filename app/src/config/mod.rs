@@ -6,7 +6,8 @@ pub mod defaults;
 
 use crate::state::size::Size;
 use defaults::{
-    DEFAULT_CLIPBOARD_LIMIT, DEFAULT_COLOR, DEFAULT_LANGUAGE, DEFAULT_SCROLLBAR, DEFAULT_SIZE,
+    DEFAULT_CLIPBOARD_LIMIT, DEFAULT_COLOR, DEFAULT_COLOR_SCHEME, DEFAULT_LANGUAGE,
+    DEFAULT_SCROLLBAR, DEFAULT_SIZE,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -17,9 +18,18 @@ use std::path::PathBuf;
 /// Defines color and size theme settings.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThemeConfig {
-    /// Color theme: 'midnight', 'dark', or 'light'
+    /// Ignored, but in every file: uti wrote its default, 'dark', for years.
+    /// What counts is `color_scheme`.
     #[serde(default = "default_color")]
     pub color: String,
+
+    /// 'system' (follow it), 'light' or 'dark'
+    #[serde(default = "default_color_scheme", rename = "colorScheme")]
+    pub color_scheme: String,
+
+    /// Frosted glass, where the desktop blurs what is behind a window
+    #[serde(default = "default_glass")]
+    pub glass: bool,
 
     /// Size theme: 'minimal', 'normal', or 'wide'
     #[serde(default = "default_size")]
@@ -54,6 +64,14 @@ fn default_color() -> String {
     DEFAULT_COLOR.to_string()
 }
 
+fn default_color_scheme() -> String {
+    DEFAULT_COLOR_SCHEME.to_string()
+}
+
+fn default_glass() -> bool {
+    true
+}
+
 fn default_size() -> String {
     DEFAULT_SIZE.to_string()
 }
@@ -70,6 +88,8 @@ impl Default for ThemeConfig {
     fn default() -> Self {
         Self {
             color: default_color(),
+            color_scheme: default_color_scheme(),
+            glass: default_glass(),
             size: default_size(),
             scrollbar: default_scrollbar(),
             window_sizes: BTreeMap::new(),
@@ -108,6 +128,14 @@ impl ThemeConfig {
         if !matches!(self.color.as_str(), "midnight" | "dark" | "light") {
             eprintln!("Invalid color theme '{}', falling back to '{}'", self.color, DEFAULT_COLOR);
             self.color = DEFAULT_COLOR.to_string();
+        }
+
+        if !matches!(self.color_scheme.as_str(), "system" | "light" | "dark") {
+            eprintln!(
+                "Invalid color scheme '{}', falling back to '{}'",
+                self.color_scheme, DEFAULT_COLOR_SCHEME
+            );
+            self.color_scheme = DEFAULT_COLOR_SCHEME.to_string();
         }
 
         // Validate size
@@ -379,6 +407,27 @@ mod tests {
         theme.resize((450, 800));
         let json = serde_json::to_string(&theme).unwrap();
         assert!(json.contains(r#""windowSizes":{"normal":[450,800]}"#), "{json}");
+    }
+
+    #[test]
+    fn a_file_of_an_older_version_stays_with_the_system_and_gets_glass() {
+        let json = r#"{"theme": {"color": "dark", "size": "normal"}}"#;
+        let config: AppConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(config.theme.color_scheme, "system");
+        assert!(config.theme.glass);
+    }
+
+    #[test]
+    fn an_invalid_color_scheme_falls_back_to_the_system() {
+        let mut theme = ThemeConfig {
+            color_scheme: "midnight".into(),
+            ..Default::default()
+        };
+        theme.validate();
+        assert_eq!(theme.color_scheme, "system");
+        theme.color_scheme = "light".into();
+        theme.validate();
+        assert_eq!(theme.color_scheme, "light");
     }
 
     #[test]

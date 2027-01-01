@@ -18,7 +18,11 @@ windows = "Windows"
 [unchecked.sway]
 "mouse.desktop-double-click" = "not offered: Sway does not tell whether the pointer is on a window"
 
+[unchecked.kwin]
+"appearance.screen" = "not visible: KWin draws the screen only with a graphics card"
+
 [unchecked.windows]
+"appearance.contrast" = "no difference: uti has no glass there"
 "apps-power.category" = "does not exist: the Start menu has no categories"
 "apps-power.installed" = "not offered: Windows does not tell uti what the Start menu gets"
 "external.app" = "does not exist: Windows has no desktop files"
@@ -32,6 +36,7 @@ windows = "Windows"
 hotkey = ["windows"]
 look = ["sway", "windows"] # in the others uti draws the same
 screens = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # the runner has one screen,
+touch = ["kwin"] # in the others a test cannot put a finger on the screen
 scaled = ["gnome", "fedora44", "rawhide", "kwin", "sway", "hyprland", "ubuntu"] # at 100%
 upgrade = ["ubuntu"] # where a released package can be installed as it is
 
@@ -52,6 +57,7 @@ upgrade = ["ubuntu"] # where a released package can be installed as it is
 
 # How long each takes about, one at a time, to share them out evenly.
 [seconds]
+appearance = 25
 apps-power = 14
 basics = 10
 clipboard = 26
@@ -73,6 +79,7 @@ scaled = 9
 screens = 8
 settings = 13
 snippet-edit = 11
+touch = 6
 tray = 6
 upgrade = 9
 
@@ -120,12 +127,13 @@ copy-generated = "dragging a generated row copies it"
 snippets = "snippets are reordered by dragging"
 
 [edit]
-more = "pinned rows show their more buttons, unpinned ones do not"
+pinned-rows = "pinning leaves the rows as they are"
 add-separator = "the row menu adds a separator before the row"
 move-delete = "Move Up and Delete change the rows and the file"
 in-folder = "edits inside an open folder keep it open"
 add-app = "an installed app can be added to the Launcher"
-delete-folder = "deleting a folder with items asks first"
+delete-folder = "deleting a folder with items asks first, and Enter alone keeps it"
+undo = "for some seconds Ctrl+Z puts a deleted item back, a folder with all in it"
 rename = "F2 edits a command in the editor beside the popup"
 invalid-link = "a link without a scheme cannot be saved, and Esc cancels"
 add-command = "a new command is added by mouse, unpinned, without losing the popup"
@@ -143,8 +151,8 @@ text = "plain text is not taken"
 
 [failures]
 settings = "settings that cannot be saved are named, the file stays as it is, and the next change is saved"
-snippet = "nor does a snippet that cannot be saved get lost: its editor stays open until it can"
-launcher = "a Launcher item whose change cannot be saved stays"
+snippet = "nor does a snippet that cannot be saved get lost: its editor stays open until it can, and one that was deleted can still be put back"
+launcher = "a Launcher item whose change cannot be saved stays, and a deleted one can be put back later"
 history = "copies that cannot be saved are there to pick, and are saved with the next one; a failure to delete is told"
 link = "a link that no app opens is named, and the popup stays"
 power = "a power action that is refused is named in the popup"
@@ -196,6 +204,7 @@ unpinned = "it cannot be resized while unpinned"
 
 [snippet-edit]
 menu = "a snippet's menu edits, adds, moves and deletes"
+undo = "the button Undo, clicked or pressed with Enter, puts all snippets just deleted back in their places"
 new = "a new snippet can have several lines and is saved with Ctrl+Enter"
 edit = "F2 or the menu edits a snippet: Esc keeps it, Save saves its label"
 outside = "a click on another app closes the editor and the popup; it works when opened again"
@@ -211,7 +220,8 @@ click = "a click picks the row under the pointer"
 search = "typing or Ctrl+F searches, Enter picks the hit, Escape clears; opened again nothing is filtered"
 delete = "Delete removes a copy for good, until it is copied again"
 menu = "right click and the Menu key open a copy's menu, Escape closes only that"
-add-snippet = "S or the menu adds a copy to the snippets"
+undo = "Ctrl+Z puts a deleted copy back where it was"
+add-snippet = "Ctrl+D or the menu adds a copy to the snippets, and says so; Ctrl+Z takes it out again"
 secret = "a password manager's copy is never recorded"
 restart = "the history survives a restart of uti"
 killed = "the history survives a crash of uti"
@@ -240,6 +250,8 @@ unpin = "unpinned, a click elsewhere hides it again"
 
 [settings]
 open = "Settings opens in front with all its rows"
+keys = "Ctrl+, in the popup opens Settings; Ctrl+W closes it, or hides the popup"
+shortcuts = "the list of keys opens from Settings and with Ctrl+?"
 autostart = "Launch at Login starts uti hidden with the session, or not, and says when it cannot"
 size = "each window size applies at once; keys, search and clicks work in it"
 scrollbar = "each scrollbar style applies at once"
@@ -252,6 +264,15 @@ reset-launcher = "resetting the Launcher asks first, then brings the default ite
 broken-files = "with broken files uti starts, and nothing written in them is lost"
 first-start = "uti starts without any files, with default Launcher items"
 
+[appearance]
+hints = "the hints under the list are the same on every tab, fit the narrowest popup, and open the list of keys"
+scheme = "light, dark or the system's colors, as Settings says, at once and after a restart"
+glass = "frosted glass is on from the start and can be turned off; where the desktop has no blur, Settings says so"
+contrast = "with high contrast nothing shines through"
+shape = "window, tabs, search entry and rows have the same gap to each other, and round corners, in every size"
+colors = "background, selected row and text are drawn in the colors they should have, readable, the same on every tab: light and dark, with glass and without"
+screen = "on the screen the glass shows a blur of what is behind it, and without glass nothing of it"
+
 [hotkey]
 shows = "the hotkey of config.json shows and hides it"
 instead = "double Ctrl then does nothing"
@@ -260,6 +281,10 @@ invalid = "a hotkey that does not exist leaves double Ctrl"
 [mouse]
 left-right = "right click while holding left opens the Launcher, only when turned on"
 desktop-double-click = "a double click on the desktop, not on apps, opens the Launcher, only when turned on"
+
+[touch]
+menu = "a finger that stays on a row opens its menu"
+tap = "a short touch copies"
 
 [tray]
 icon = "uti is in the panel or tray, on GNOME until its setting or the extension is turned off"

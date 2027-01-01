@@ -28,7 +28,7 @@ pub enum Focus {
 /// What the UI must do after a key press, besides moving focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Effect {
-    /// Show `tab` (stack page, tab buttons, search text, footer).
+    /// Show `tab` (stack page, tab buttons, search text).
     ShowTab(Tab),
     /// Highlight this row of the current tab.
     SelectRow(usize),

@@ -11,6 +11,7 @@
 //! elsewhere (Sway and other wlroots compositors, COSMIC) the popup opens at
 //! the center of the active monitor.
 
+pub mod blur;
 mod catcher;
 mod clipboard;
 mod hyprland;
@@ -355,6 +356,9 @@ impl Desktop for Wayland {
     fn init_window(&self, window: &gtk::Window) {
         window.init_layer_shell();
         window.add_css_class("uti-layer");
+        if self.compositor == Compositor::Hyprland {
+            window.add_css_class("uti-opaque-levels");
+        }
         window.set_namespace(Some("uti"));
         window.set_layer(Layer::Overlay);
         // Other surfaces' exclusive zones (panels) would shift the margins.
@@ -362,6 +366,10 @@ impl Desktop for Wayland {
         window.set_keyboard_mode(KeyboardMode::OnDemand);
         resize::watch(window);
         watch_keyboard(window);
+    }
+
+    fn blurs(&self) -> bool {
+        blur::supported()
     }
 
     fn position_at_pointer(&self, ready: Box<dyn FnOnce()>) {

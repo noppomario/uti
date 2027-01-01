@@ -14,6 +14,8 @@ use crate::config::AppConfig;
 use crate::i18n::{tr, LANGUAGES};
 use crate::launcher::{default_file, get_launcher_config_path, LauncherFile};
 use crate::snippets::SnippetsStore;
+use crate::state::appearance::ColorScheme;
+use crate::state::menu::MenuItem;
 use crate::state::scrollbar::Scrollbar;
 use crate::state::settings::SettingsPage;
 use crate::sys::{autostart, update};
@@ -30,6 +32,8 @@ const GITHUB_URL: &str = "https://github.com/noppomario/uti";
 #[derive(Debug)]
 pub enum Event {
     Language(String),
+    ColorScheme(String),
+    Glass(bool),
     Size(String),
     /// Back to the default window size of the current `theme.size`.
     ResetWindowSize,
@@ -41,6 +45,8 @@ pub enum Event {
     Reload,
     /// Show the popup with the item palette open.
     OpenPalette,
+    /// Show the list of keys.
+    Shortcuts,
     /// Replace launcher.json with the default items (confirmed).
     ResetLauncher,
 }
@@ -69,12 +75,34 @@ pub struct SettingsUi {
     /// Says why launcher.json cannot be edited.
     launcher_invalid: adw::ActionRow,
     reset_size: gtk::Button,
+    glass: adw::SwitchRow,
+    /// Reports a change of `glass`.
+    glass_changed: glib::SignalHandlerId,
+    /// Subtitles of `glass` where it can be used and where not.
+    glass_says: [String; 2],
 }
 
 impl SettingsUi {
+    /// Shows the list of keys, unless something is open already.
+    pub fn show_shortcuts(&self, lang: &str) {
+        if self.window.visible_dialog().is_none() {
+            shortcuts(lang).present(Some(&self.window));
+        }
+    }
+
     /// Enables the reset button if the popup was `resized`.
     pub fn set_resized(&self, resized: bool) {
         self.reset_size.set_sensitive(resized);
+    }
+
+    /// Shows whether the glass is `on`, or that it is not `available`. Not
+    /// reported as a change.
+    pub fn set_glass(&self, available: bool, on: bool) {
+        self.glass.block_signal(&self.glass_changed);
+        self.glass.set_active(available && on);
+        self.glass.unblock_signal(&self.glass_changed);
+        self.glass.set_subtitle(&self.glass_says[usize::from(!available)]);
+        self.glass.set_sensitive(available);
     }
 
     /// Page shown now.
@@ -128,6 +156,8 @@ impl SettingsUi {
     /// The open page and the rows of all pages by title, with their value.
     pub fn debug_state(&self) -> serde_json::Value {
         let mut rows = serde_json::Map::new();
+        let mut disabled = Vec::new();
+        let mut focus = None;
         self.find_row(&mut |row| {
             let value = if let Some(r) = row.downcast_ref::<adw::SwitchRow>() {
                 serde_json::json!(r.is_active())
@@ -141,6 +171,12 @@ impl SettingsUi {
             };
             if row.is_visible() {
                 rows.insert(row.title().to_string(), value);
+                if row.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN) {
+                    focus = Some(row.title().to_string());
+                }
+                if !row.get_sensitive() {
+                    disabled.push(row.title().to_string());
+                }
             }
             None::<()>
         });
@@ -149,9 +185,18 @@ impl SettingsUi {
             "active": self.window.is_active(),
             "page": self.page().id(),
             "rows": rows,
+            "focus": focus,
+            "disabled": disabled,
             "told": ui::told(&self.window),
             "dialog": self.window.visible_dialog().is_some(),
+            "shortcuts": self.window.visible_dialog().is_some_and(|d| d.is::<adw::ShortcutsDialog>()),
         })
+    }
+
+    /// Gives the row titled `title` the keyboard, as Tab does; `false` without it.
+    pub fn debug_focus(&self, title: &str) -> bool {
+        self.find_row(&mut |row| (row.title() == title).then(|| row.grab_focus()))
+            .unwrap_or(false)
     }
 
     /// Changes the row titled `title` to `value` (the shown option, `true`
@@ -261,6 +306,13 @@ pub fn populate(
         }
     });
     general.add(&language);
+    let e = on_event.clone();
+    general.add(&link_row(
+        &t("shortcuts.label"),
+        Some(&t("shortcuts.description")),
+        "go-next-symbolic",
+        move || e(Event::Shortcuts),
+    ));
 
     // Mouse
     let mouse = group(&t("sections.mouse"));
@@ -283,6 +335,31 @@ pub fn populate(
 
     // Appearance
     let appearance = adw::PreferencesGroup::new();
+    let scheme_labels: Vec<String> = ColorScheme::ALL
+        .iter()
+        .map(|s| t(&format!("appearance.theme.colorScheme.options.{}", s.id())))
+        .collect();
+    let current = ColorScheme::parse(&config.theme.color_scheme);
+    let scheme = combo(
+        &t("appearance.theme.colorScheme.label"),
+        &scheme_labels,
+        ColorScheme::ALL.iter().position(|s| *s == current).unwrap_or(0) as u32,
+    );
+    let e = on_event.clone();
+    scheme.connect_selected_notify(move |row| {
+        if let Some(s) = ColorScheme::ALL.get(row.selected() as usize) {
+            e(Event::ColorScheme(s.id().to_string()));
+        }
+    });
+    appearance.add(&scheme);
+    // App says whether it can be used (`set_glass`).
+    let glass = adw::SwitchRow::builder()
+        .title(t("appearance.theme.glass.label"))
+        .sensitive(false)
+        .build();
+    let e = on_event.clone();
+    let glass_changed = glass.connect_active_notify(move |row| e(Event::Glass(row.is_active())));
+    appearance.add(&glass);
     let size_labels: Vec<String> =
         SIZES.iter().map(|s| t(&format!("appearance.theme.size.options.{s}"))).collect();
     let size = combo(
@@ -394,6 +471,7 @@ pub fn populate(
             ]);
             dialog.set_response_appearance("reset", adw::ResponseAppearance::Destructive);
             dialog.set_close_response("cancel");
+            crate::ui::focus_cancel(&dialog, &t("launcher.editor.cancel"));
             let e = e.clone();
             dialog.connect_response(Some("reset"), move |_, _| e(Event::ResetLauncher));
             dialog.present(Some(&w));
@@ -464,12 +542,10 @@ pub fn populate(
     // Sidebar
     let sidebar = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     for p in SettingsPage::ALL {
-        sidebar.append(
-            &gtk::Label::builder()
-                .label(t(&format!("sections.{}", p.id())))
-                .xalign(0.0)
-                .build(),
-        );
+        let row = gtk::Box::builder().spacing(12).build();
+        row.append(&gtk::Image::from_icon_name(p.icon()));
+        row.append(&gtk::Label::new(Some(&t(&format!("sections.{}", p.id())))));
+        sidebar.append(&row);
     }
     let split = adw::NavigationSplitView::new();
     let content = adw::NavigationPage::builder()
@@ -512,6 +588,10 @@ pub fn populate(
         stack,
         launcher_invalid,
         reset_size,
+        glass,
+        glass_changed,
+        glass_says: ["description", "unavailable"]
+            .map(|says| t(&format!("appearance.theme.glass.{says}"))),
     };
     ui.set_launcher(launcher);
     ui.open(page);
@@ -541,6 +621,62 @@ fn link_row(
     row.add_suffix(&gtk::Image::from_icon_name(icon));
     row.connect_activated(move |_| on_activate());
     row
+}
+
+/// The keys of the popup by where they work: what the popup does not show, not
+/// what anyone tries (Enter, Esc).
+fn shortcuts(lang: &str) -> adw::ShortcutsDialog {
+    let key_of = |item| ui::menu_action(item).1.unwrap_or_default();
+    let sections = [
+        (
+            "shortcuts.everywhere",
+            vec![
+                ("shortcuts.menu", "<Shift>F10 Menu"),
+                ("shortcuts.number", "1...9"),
+                ("shortcuts.search", "<Control>f"),
+                ("shortcuts.move", "Left Right Up Down"),
+                ("main.undo.button", "<Control>z"),
+            ],
+        ),
+        (
+            "sections.clipboard",
+            vec![
+                ("main.menu.addToSnippets", key_of(MenuItem::AddToSnippets)),
+                ("main.menu.deleteFromHistory", key_of(MenuItem::DeleteFromHistory)),
+            ],
+        ),
+        (
+            "sections.snippets",
+            vec![
+                ("main.menu.edit", key_of(MenuItem::Edit)),
+                ("main.menu.delete", key_of(MenuItem::Delete)),
+            ],
+        ),
+        (
+            "sections.launcher",
+            vec![
+                ("shortcuts.open", "Right Left"),
+                ("main.menu.edit", key_of(MenuItem::Edit)),
+                ("main.menu.delete", key_of(MenuItem::Delete)),
+            ],
+        ),
+    ];
+    let dialog = adw::ShortcutsDialog::new();
+    for (title, keys) in sections {
+        let section = adw::ShortcutsSection::new(Some(&tr(lang, title)));
+        for (title, key) in keys {
+            let item = adw::ShortcutsItem::new(&tr(lang, title), key);
+            // What works without the key.
+            match title {
+                "shortcuts.menu" => item.set_subtitle(&tr(lang, "shortcuts.rightClick")),
+                "shortcuts.search" => item.set_subtitle(&tr(lang, "shortcuts.typing")),
+                _ => {},
+            }
+            section.add(item);
+        }
+        dialog.add(section);
+    }
+    dialog
 }
 
 /// A row showing a selectable shell `command` with a copy button.
@@ -638,6 +774,10 @@ mod tests {
         for lang in LANGUAGES {
             for s in SIZES {
                 let key = format!("appearance.theme.size.options.{s}");
+                assert_ne!(tr(lang, &key), key);
+            }
+            for s in ColorScheme::ALL {
+                let key = format!("appearance.theme.colorScheme.options.{}", s.id());
                 assert_ne!(tr(lang, &key), key);
             }
             for s in Scrollbar::ALL {

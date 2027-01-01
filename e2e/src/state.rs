@@ -47,11 +47,29 @@ pub struct State {
     pub told: Option<String>,
     /// Whether it asks something.
     pub dialog: bool,
+    /// The button that puts back what was just deleted.
+    pub undo: Option<Rect>,
+    /// Whether that button has the keyboard.
+    pub undo_focus: bool,
     pub scrollbar: Option<String>,
+    /// The entry, where it is shown.
+    pub search: Option<Rect>,
+    /// The key hints under the list that are not cut.
+    pub hints: Vec<Hint>,
     pub dark: bool,
+    /// Whether the popup is see-through.
+    pub glass: bool,
+    /// The accent color.
+    pub accent: [u8; 3],
     /// Whether the text of the popup is light, as it has to be on a dark background.
     pub light_text: bool,
     pub settings: Option<Settings>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Hint {
+    pub text: String,
+    pub rect: Rect,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -63,9 +81,6 @@ pub struct List {
     pub selected: Option<usize>,
     /// The row that a list of the Launcher belongs to.
     pub owner: Option<usize>,
-    /// How many rows show the button of their menu.
-    #[serde(default)]
-    pub more: usize,
 }
 
 impl List {
@@ -133,8 +148,14 @@ pub struct Settings {
     pub page: String,
     /// Titles and values.
     pub rows: Map<String, Value>,
+    /// Title of the row with the keyboard.
+    pub focus: Option<String>,
+    /// Titles of the rows that cannot be changed.
+    pub disabled: Vec<String>,
     /// What it says at the bottom for some seconds.
     pub told: Option<String>,
     /// Whether it asks something.
     pub dialog: bool,
+    /// Whether the list of keys is open.
+    pub shortcuts: bool,
 }

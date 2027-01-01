@@ -2,6 +2,7 @@
 //! beside the popup (ADR-043): `launcher.json` and the rows after each edit.
 //! Rows as in launcher.rs.
 
+use uti_e2e::picture::near;
 use uti_e2e::{children, names, wait_for, Desktop, Key, Point, Uti};
 
 /// Room on the left for the editor.
@@ -31,11 +32,26 @@ fn edit() {
         uti.state().editor.expect("an editor").fields[name].rect
     };
 
-    uti.feature("more");
+    uti.feature("pinned-rows");
     uti.show_launcher(POINTER);
-    uti.expect("no more buttons while unpinned", 0, || uti.state().levels[0].more);
+    uti.settle();
+    let rows = || uti.state().levels[0].rows.clone();
+    let places = rows();
+    uti.snapshot("edit-unpinned");
+    let unpinned = uti.snapshot_picture("edit-unpinned");
     uti.toggle_pin();
-    uti.expect("pinned rows show their more buttons", 11, || uti.state().levels[0].more);
+    uti.expect("every row stays where it was", places.clone(), rows);
+    uti.snapshot("edit-pinned");
+    let pinned = uti.snapshot_picture("edit-pinned");
+    let changed = places.iter().position(|[x, y, width, height]| {
+        (*x as u32..(x + width) as u32).any(|px| {
+            (*y as u32..(y + height) as u32).any(|py| {
+                let at = [f64::from(px), f64::from(py)];
+                !near(unpinned.at(at), pinned.at(at), 3)
+            })
+        })
+    });
+    uti.expect("and looks the same", None, || changed);
 
     uti.feature("add-separator");
     let of_node = [&["edit"], &ADD[..], &["move-up", "move-down", "delete"]].concat();
@@ -63,6 +79,14 @@ fn edit() {
     uti.check("a separator has no Edit", || !menu(0, 5).iter().any(|a| a == "edit"));
     uti.pick("delete");
     uti.expect("Delete removes the separator", 13, || items().len());
+
+    uti.feature("undo");
+    uti.check("it can be undone", || uti.state().undo.is_some());
+    // The pointer on it would keep it.
+    uti.hover(uti.entry(0, "Files"));
+    uti.check("for some seconds", || uti.state().undo.is_none());
+    input.ctrl('z');
+    uti.stays("then it is gone", || items().len() == 13);
 
     // The folder stays open after the edit.
     uti.feature("in-folder");
@@ -104,8 +128,10 @@ fn edit() {
     uti.menu(uti.entry(0, "Office"));
     uti.pick("delete");
     uti.check("a folder with items asks first", || uti.state().dialog);
+    uti.screenshot("edit-question");
     let has_office = || names(&items()).iter().any(|n| n == "Office");
     uti.stays("the folder stays until confirmed", has_office);
+    let with_office = items();
     uti.hide();
     uti.show_launcher(POINTER);
     uti.check("the question is gone with the popup", || !uti.state().dialog && has_office());
@@ -113,8 +139,22 @@ fn edit() {
     uti.pick("delete");
     wait_for(|| uti.state().dialog);
     input.key(Key::Enter);
+    uti.check("Enter alone closes the question", || !uti.state().dialog);
+    uti.stays("and keeps the folder", has_office);
+    uti.menu(uti.entry(0, "Office"));
+    uti.pick("delete");
+    uti.check("asked again", || uti.state().dialog);
+    uti.settle();
+    // From Cancel to Delete.
+    input.key(Key::Tab);
+    input.key(Key::Enter);
     uti.check("confirming deletes it", || !has_office());
     uti.check("and its row", || !uti.state().levels[0].has("Office") && !uti.state().dialog);
+
+    uti.feature("undo");
+    input.ctrl('z');
+    uti.check("Ctrl+Z puts the folder back with its items", || items() == with_office);
+    uti.check("and its row", || uti.state().levels[0].has("Office"));
 
     uti.feature("rename");
     uti.select(0, "Files");
@@ -158,7 +198,7 @@ fn edit() {
     uti.snapshot("edit-url-invalid");
     input.key(Key::Escape);
     uti.check("Esc closes the editor", no_editor);
-    uti.expect("nothing is saved", 13, || items().len());
+    uti.expect("nothing is saved", 14, || items().len());
     let selected = || uti.state().levels[0].selected;
     let before = selected();
     input.key(Key::Up);

@@ -162,6 +162,22 @@ fn clipboard() {
     uti.expect("Delete removes the selected copy", ["keep 2", "keep 1"], || start(2));
     uti.check("also from the file", || !uti.history().iter().any(|t| t == "drop"));
     uti.stays("and keeps the popup", || uti.visible());
+
+    show();
+    input.type_text("switch");
+    uti.expect("a word with s searches, too", "switch", || uti.state().query);
+    uti.hide();
+    show();
+
+    uti.feature("undo");
+    input.ctrl('z');
+    uti.expect("Ctrl+Z puts it back where it was", ["keep 2", "drop", "keep 1"], || start(3));
+    uti.expect("also in the file", ["keep 2", "drop", "keep 1"], || {
+        uti.history().into_iter().take(3).collect::<Vec<_>>()
+    });
+    uti.expect("and selects it", Some(1), || uti.state().clipboard.selected);
+    input.key(Key::Delete);
+    uti.expect("deleted again", ["keep 2", "keep 1"], || start(2));
     uti.hide();
     uti.check("copied again, it is back", || copy("drop"));
     ["keep 1", "keep 2"]
@@ -181,8 +197,14 @@ fn clipboard() {
 
     uti.feature("add-snippet");
     let is_snippet = |text: &str| uti.items("snippets.json").iter().any(|i| i["value"] == text);
-    input.key('s');
-    uti.check("S adds the selected copy to the snippets", || is_snippet("keep 1"));
+    input.ctrl('d');
+    uti.check("Ctrl+D adds the selected copy to the snippets", || is_snippet("keep 1"));
+    uti.expect("and says so", Some("Added to Snippets".into()), || uti.state().told);
+    uti.snapshot("snippet-added");
+    input.ctrl('z');
+    uti.check("Ctrl+Z takes it out again", || !is_snippet("keep 1"));
+    input.ctrl('d');
+    uti.check("Ctrl+D adds it again", || is_snippet("keep 1"));
     uti.expect("it stays in the history", ["keep 1"], || start(1));
     let second = rows()[1].clone();
     uti.menu(row(1));
