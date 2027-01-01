@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
-use crate::clipboard::ClipboardStore;
+use crate::clipboard::{ClipboardItem, ClipboardStore};
 use crate::config::{AppConfig, ThemeConfig};
 use crate::desktop::{self, Desktop, DesktopEvent};
 use crate::editor::{self, EditorEvent, EditorUi, Saved};
@@ -31,7 +31,7 @@ use crate::launcher::power::PowerAction;
 use crate::launcher::recent_files;
 use crate::launcher::{get_launcher_config_path, LauncherFile, LauncherNode, NodeKind};
 use crate::settings;
-use crate::snippets::SnippetsStore;
+use crate::snippets::{SnippetItem, SnippetsStore};
 use crate::state::appearance::{self, ColorScheme};
 use crate::state::drop::{self, Hit, Spot};
 use crate::state::editor::{EditTarget, NewNode};
@@ -119,6 +119,10 @@ pub enum Msg {
     PowerFailed(PowerAction),
     /// The folder delete confirmation closed; the folder id when confirmed.
     DeleteConfirmed(Option<String>),
+    /// Undo what is offered ([`App::changes`]).
+    Undo,
+    /// The offer with this number to undo is gone.
+    UndoGone(u64),
     /// A Launcher row at this depth (0: the tab's list) was clicked.
     TreeClick(usize, usize),
     /// The pointer moved onto a Launcher row at this depth.
@@ -252,6 +256,15 @@ struct OpenEditor {
     name: String,
 }
 
+/// What can be undone: something deleted with where it was, or the id of a
+/// snippet added from the history.
+enum Change {
+    Copy(usize, ClipboardItem),
+    Snippet(usize, SnippetItem),
+    Node(Place, LauncherNode),
+    Added(String),
+}
+
 /// An open Launcher level below the tab's list.
 struct CascadeLevel {
     popover: gtk::Popover,
@@ -301,6 +314,11 @@ struct App {
     desktop: Box<dyn Desktop>,
     tabs: HashMap<Tab, TabData>,
     history: ClipboardStore,
+    /// What can be put back while `undo_toast` offers it, the first first.
+    changes: Vec<Change>,
+    undo_toast: Option<adw::Toast>,
+    /// Number of the last offer to undo.
+    undo_offer: u64,
     /// Text last read on focus ([`App::read_clipboard`]).
     clipboard_read: Option<String>,
     snippets: SnippetsStore,
@@ -529,6 +547,9 @@ pub fn start(app: &adw::Application, minimized: bool, open_settings: bool) {
         desktop,
         tabs: Tab::ALL.iter().map(|t| (*t, TabData::default())).collect(),
         history,
+        changes: Vec::new(),
+        undo_toast: None,
+        undo_offer: 0,
         clipboard_read: None,
         snippets: SnippetsStore::load(&SnippetsStore::get_storage_path()),
         menu_id: None,
@@ -715,8 +736,10 @@ impl App {
                         if fitted.get() {
                             return;
                         }
-                        if let Some(size) = fit_to_rows(root, &lists, tab) {
+                        if let Some(height) = fit_to_rows(root, &lists, tab) {
                             fitted.set(true);
+                            // Not the width it has: that can be the one before.
+                            let size = (applied.get().0, height);
                             applied.set(size);
                             crate::desktop::set_size(root.upcast_ref(), size.0, size.1);
                         }
@@ -772,7 +795,12 @@ impl App {
             },
             Msg::OpenSettings(page) => {
                 self.open_settings(page.unwrap_or_default());
-                None
+                // Where the popup holds the keyboard it would keep it.
+                if self.ui.pin.is_active() {
+                    None
+                } else {
+                    self.window.hide()
+                }
             },
             Msg::Setting(event) => {
                 self.apply_setting(event);
@@ -868,6 +896,10 @@ impl App {
             Msg::FocusMoved(focus) => {
                 self.nav.focus_moved(focus);
                 self.sync_search_bar();
+                // To a row that was made anew behind the question.
+                if let Some(question) = self.question.upgrade() {
+                    ui::keep_focus(&question, crate::i18n::t("launcher.editor.cancel"));
+                }
                 None
             },
             Msg::FocusSearch => {
@@ -908,12 +940,22 @@ impl App {
             },
             Msg::DeleteConfirmed(id) => {
                 if let Some(id) = id {
-                    self.edit_launcher(None, |nodes| edit::remove(nodes, &id).is_some());
+                    self.delete_node(&id);
                 }
                 self.nav.menu_closed();
                 self.sync_focus();
                 let t = self.tx.clone();
                 glib::timeout_add_local_once(MENU_SETTLE, move || send(&t, Msg::MenuSettled));
+                None
+            },
+            Msg::Undo => {
+                self.undo();
+                None
+            },
+            Msg::UndoGone(offer) => {
+                if offer == self.undo_offer {
+                    self.changes.clear();
+                }
                 None
             },
             Msg::ClipboardText(text) => {
@@ -1735,7 +1777,7 @@ impl App {
                 if edit::descendants(&self.launcher.nodes, &id) > 0 {
                     self.confirm_delete(&id, depth, index);
                 } else {
-                    self.edit_launcher(None, |nodes| edit::remove(nodes, &id).is_some());
+                    self.delete_node(&id);
                 }
             },
             MenuItem::AddToLauncher => {
@@ -1822,7 +1864,7 @@ impl App {
         self.nav.tree_mut().select(depth, index);
         self.nav.menu_opened();
         self.window.popover_opened();
-        dialog.present(Some(&self.ui.root));
+        crate::desktop::present_dialog(&dialog, self.ui.root.upcast_ref());
         self.question = dialog.downgrade();
     }
 
@@ -2460,10 +2502,14 @@ impl App {
             return;
         };
         let text = item.text.clone();
-        self.edit_snippets(|s| {
-            s.add(text, None);
+        let mut id = String::new();
+        let saved = self.edit_snippets(|s| {
+            id = s.add(text, None);
             true
         });
+        if saved {
+            self.offer_undo(Change::Added(id));
+        }
     }
 
     /// Deletes a visible row of the current tab (history item or snippet).
@@ -2477,19 +2523,105 @@ impl App {
                 let Some(id) = self.history.items.get(source).map(|i| i.id.clone()) else {
                     return;
                 };
-                self.history.remove_by_id(&id);
-                self.save_history();
+                let removed = self.history.remove_by_id(&id);
+                let saved = self.save_history();
                 self.refresh(Tab::Clipboard);
+                if let Some((at, item)) = removed.filter(|_| saved) {
+                    self.offer_undo(Change::Copy(at, item));
+                }
             },
             Tab::Snippets => {
                 let Some(id) = self.snippets.items.get(source).map(|i| i.id.clone()) else {
                     return;
                 };
-                self.edit_snippets(|s| s.remove(&id));
+                let mut removed = None;
+                let saved = self.edit_snippets(|s| {
+                    removed = s.remove(&id);
+                    removed.is_some()
+                });
+                if let Some((at, item)) = removed.filter(|_| saved) {
+                    self.offer_undo(Change::Snippet(at, item));
+                }
             },
             Tab::Launcher => return,
         }
         self.nav.set_selected(tab, visible_index);
+        self.sync_focus();
+    }
+
+    /// Deletes launcher node `id`, with the items of a folder.
+    fn delete_node(&mut self, id: &str) {
+        let mut removed = None;
+        let saved = self.edit_launcher(None, |nodes| {
+            removed = edit::place_of(nodes, id).zip(edit::remove(nodes, id));
+            removed.is_some()
+        });
+        if let Some((place, node)) = removed.filter(|_| saved) {
+            self.offer_undo(Change::Node(place, node));
+        }
+    }
+
+    /// Offers for some seconds to undo `change`, together with what is still
+    /// offered, if that is of its kind: all deleted, or all added.
+    fn offer_undo(&mut self, change: Change) {
+        let added = |change: &Change| matches!(change, Change::Added(_));
+        let new = added(&change);
+        self.changes.retain(|c| added(c) == new);
+        self.changes.push(change);
+        let title = match (new, self.changes.len()) {
+            (true, 1) => crate::i18n::t("main.undo.added").to_owned(),
+            (true, n) => crate::i18n::t("main.undo.addedMore").replace("{count}", &n.to_string()),
+            (false, 1) => crate::i18n::t("main.undo.deleted").to_owned(),
+            (false, n) => {
+                crate::i18n::t("main.undo.deletedMore").replace("{count}", &n.to_string())
+            },
+        };
+        self.undo_offer += 1;
+        let (undo, gone, offer) = (self.tx.clone(), self.tx.clone(), self.undo_offer);
+        self.undo_toast = ui::offer_undo(
+            &self.ui.root,
+            &title,
+            move || send(&undo, Msg::Undo),
+            move || send(&gone, Msg::UndoGone(offer)),
+        );
+    }
+
+    /// Undoes what is offered, the last first: each item then has the place it had.
+    fn undo(&mut self) {
+        let changes = std::mem::take(&mut self.changes);
+        if let Some(toast) = self.undo_toast.take() {
+            toast.dismiss();
+        }
+        for change in changes.into_iter().rev() {
+            let (tab, id) = match change {
+                Change::Copy(at, item) => {
+                    let id = item.id.clone();
+                    self.history.restore(at, item);
+                    self.save_history();
+                    self.refresh(Tab::Clipboard);
+                    (Tab::Clipboard, id)
+                },
+                Change::Snippet(at, item) => {
+                    let id = item.id.clone();
+                    self.edit_snippets(|s| s.restore(at, item));
+                    (Tab::Snippets, id)
+                },
+                Change::Node(place, node) => {
+                    let id = node.id.clone();
+                    self.edit_launcher(Some(id), |nodes| edit::restore(nodes, &place, node));
+                    continue;
+                },
+                Change::Added(id) => {
+                    self.edit_snippets(|s| s.remove(&id).is_some());
+                    continue;
+                },
+            };
+            if self.nav.tab() == tab {
+                if let Some(row) = self.row_of(tab, &id) {
+                    self.nav.set_selected(tab, row);
+                }
+            }
+        }
         self.sync_focus();
     }
 
@@ -2575,10 +2707,13 @@ impl App {
         (shown && row > 0).then(|| self.row_id(Tab::Clipboard, row))?
     }
 
-    fn save_history(&mut self) {
-        if let Err(e) = self.history.save(&ClipboardStore::get_storage_path()) {
-            self.not_saved("clipboard.json", &e);
+    /// Saves the history; `false`, and says so, if that failed.
+    fn save_history(&mut self) -> bool {
+        let saved = self.history.save(&ClipboardStore::get_storage_path());
+        if let Err(e) = &saved {
+            self.not_saved("clipboard.json", e);
         }
+        saved.is_ok()
     }
 
     /// Reads the clipboard when the desktop does not report copies.
@@ -3437,8 +3572,13 @@ impl App {
                 .and_downcast::<gtk::Revealer>()
                 .map(|revealer| revealer.is_child_revealed()),
             "told": ui::told(root),
+            "undo": ui::undo_button(root).and_then(|b| b.compute_bounds(root)).map(|b| {
+                [b.x(), b.y(), b.width(), b.height()]
+            }),
             // In a window of its own while the popup is unpinned.
-            "dialog": self.question.upgrade().is_some_and(|question| question.is_mapped()),
+            "dialog": self.question.upgrade().is_some_and(|question| {
+                desktop::is_in_front(&question, root.upcast_ref())
+            }),
             // What the page says instead of rows.
             "message": self.ui.lists.get(&self.nav.tab()).and_then(|list| {
                 let page = list.first_child().and_downcast::<adw::StatusPage>()?;
@@ -3863,6 +4003,12 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
         // Not in a dialog.
         let in_popup = focus.as_ref().is_none_or(|w| w.is_ancestor(&toolbar_k));
         let in_search = focus.is_some_and(|w| w.is_ancestor(&search_k) || w == search_k);
+        // In the search entry it undoes typing.
+        if in_popup && !in_search && ui::is_ctrl(state) && matches!(key, gdk::Key::z | gdk::Key::Z)
+        {
+            send(&t, Msg::Undo);
+            return glib::Propagation::Stop;
+        }
         // Not left to GtkSearchBar: GTK drops keys for an entry that has the
         // focus but is not laid out yet, the second letter of a fast typist.
         let type_there = || {
@@ -3875,7 +4021,6 @@ fn build_ui(app: &adw::Application, tx: &Sender, theme: &ThemeConfig) -> Ui {
             glib::Propagation::Stop
         };
         let appearing = in_search && !search_k.is_mapped();
-        // `S` adds to the snippets on the Clipboard tab, elsewhere it is a letter.
         let on_clipboard =
             stack_k.visible_child_name().as_deref() == Some(ui::page_name(Tab::Clipboard));
         let mapped = if on_list && ui::is_space(key, state) {
@@ -4106,7 +4251,7 @@ fn open_uri(parent: &adw::ApplicationWindow, uri: &'static str) {
     });
 }
 
-/// The window size, trimmed so the list ends on a row boundary instead of
+/// The window height, trimmed so the list ends on a row boundary instead of
 /// showing half of the next row above the footer. Row height depends on the
 /// theme and font, so it is measured rather than hard-coded; `None` with too few
 /// rows to do so.
@@ -4114,7 +4259,7 @@ fn fit_to_rows(
     root: &adw::ApplicationWindow,
     lists: &HashMap<Tab, gtk::ListBox>,
     tab: Tab,
-) -> Option<(i32, i32)> {
+) -> Option<i32> {
     // Not one of another tab, which may have other rows.
     let listbox = lists.get(&tab).filter(|list| list.is_mapped())?;
     // Two rows are needed to know the pitch.
@@ -4134,7 +4279,7 @@ fn fit_to_rows(
     let rows = ((viewport - 2.0 * top + gap) / pitch).floor().max(1.0);
     let fitted = 2.0 * top + rows * pitch - gap;
     let excess = (viewport - fitted).round() as i32;
-    Some((root.width(), root.height() - excess.max(0)))
+    Some(root.height() - excess.max(0))
 }
 
 /// Origin of `popover` in `root` widget coordinates (popup positions are
@@ -4275,6 +4420,9 @@ fn register_actions(app: &adw::Application, tx: &Sender) {
         ("check-updates", || Msg::CheckUpdates),
         ("quit", || Msg::Quit),
     ];
+    // The popup hides, Settings closes.
+    app.set_accels_for_action("window.close", &["<Control>w"]);
+    app.set_accels_for_action("app.settings", &["<Control>comma"]);
     if std::env::var_os("UTI_DEBUG_KEYS").is_some() {
         // Development aid: inject navigation keys over D-Bus, e.g.
         // ActivateAction debug-key [<"right">] {}

@@ -47,11 +47,19 @@ impl SnippetsStore {
         true
     }
 
-    /// Removes snippet `id`; `false` if absent.
-    pub fn remove(&mut self, id: &str) -> bool {
-        let len = self.items.len();
-        self.items.retain(|i| i.id != id);
-        self.items.len() != len
+    /// Removes snippet `id`; returns it and where it was.
+    pub fn remove(&mut self, id: &str) -> Option<(usize, SnippetItem)> {
+        let index = self.items.iter().position(|i| i.id == id)?;
+        Some((index, self.items.remove(index)))
+    }
+
+    /// Puts a removed snippet back at `index`; `false` if it is there again.
+    pub fn restore(&mut self, index: usize, item: SnippetItem) -> bool {
+        if self.items.iter().any(|i| i.id == item.id) {
+            return false;
+        }
+        self.items.insert(index.min(self.items.len()), item);
+        true
     }
 
     /// Moves snippet `id` by `delta` positions, clamped to the list;
@@ -200,7 +208,7 @@ mod tests {
             }
             assert_eq!(s.items[0].id, "a");
             let (second, third) = (s.items[1].id.clone(), s.items[2].id.clone());
-            assert!(s.update(&second, None, "two".into()) && s.remove(&third));
+            assert!(s.update(&second, None, "two".into()) && s.remove(&third).is_some());
             assert_eq!(values(&s), ["1", "two", "4"]);
         }
     }
@@ -337,9 +345,9 @@ mod tests {
     fn remove_by_id() {
         let mut s = store(&["a", "b"]);
         let id = s.items[0].id.clone();
-        assert!(s.remove(&id));
+        assert!(s.remove(&id).is_some());
         assert_eq!(values(&s), ["b"]);
-        assert!(!s.remove(&id));
+        assert!(s.remove(&id).is_none());
     }
 
     #[test]
@@ -380,5 +388,18 @@ mod tests {
         let json = r#"{}"#;
         let store: SnippetsStore = serde_json::from_str(json).unwrap();
         assert!(store.items.is_empty());
+    }
+
+    #[test]
+    fn a_removed_snippet_goes_back_to_its_place() {
+        let mut s = store(&["a", "b", "c"]);
+        let id = s.items[1].id.clone();
+        let (at, item) = s.remove(&id).unwrap();
+        assert!(s.restore(at, item.clone()));
+        assert_eq!(values(&s), ["a", "b", "c"]);
+        assert!(!s.restore(0, item.clone()), "it is there");
+        s.items.clear();
+        assert!(s.restore(at, item));
+        assert_eq!(values(&s), ["b"]);
     }
 }

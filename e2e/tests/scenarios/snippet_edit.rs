@@ -101,6 +101,21 @@ fn snippet_edit() {
     choose(0, "delete");
     uti.expect("Delete", saved[1..].to_vec(), values);
     uti.expect("the rows as well", saved[1..].to_vec(), || uti.state().snippets.texts);
+    uti.feature("undo");
+    choose(0, "delete");
+    uti.expect("two are offered", Some("2 items deleted".into()), || uti.state().told);
+    // The pointer on it keeps it.
+    uti.hover(uti.state().undo.expect("a button"));
+    uti.settle();
+    uti.snapshot("snippet-undo");
+    input.click();
+    uti.expect("Undo puts both back in their places", saved, values);
+    uti.expect("the rows as well", saved, || uti.state().snippets.texts);
+    uti.check("the popup stays", || uti.visible() && uti.state().undo.is_none());
+
+    uti.feature("menu");
+    choose(0, "delete");
+    uti.expect("deleted again", saved[1..].to_vec(), values);
     // Written by hand while uti runs: an edit keeps it.
     let mut by_hand = uti.config("snippets.json");
     by_hand["items"]

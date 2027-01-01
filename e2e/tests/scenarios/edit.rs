@@ -64,6 +64,14 @@ fn edit() {
     uti.pick("delete");
     uti.expect("Delete removes the separator", 13, || items().len());
 
+    uti.feature("undo");
+    uti.check("it can be undone", || uti.state().undo.is_some());
+    // The pointer on it would keep it.
+    uti.hover(uti.entry(0, "Files"));
+    uti.check("for some seconds", || uti.state().undo.is_none());
+    input.ctrl('z');
+    uti.stays("then it is gone", || items().len() == 13);
+
     // The folder stays open after the edit.
     uti.feature("in-folder");
     uti.click(uti.entry(0, "Dev"));
@@ -104,8 +112,10 @@ fn edit() {
     uti.menu(uti.entry(0, "Office"));
     uti.pick("delete");
     uti.check("a folder with items asks first", || uti.state().dialog);
+    uti.screenshot("edit-question");
     let has_office = || names(&items()).iter().any(|n| n == "Office");
     uti.stays("the folder stays until confirmed", has_office);
+    let with_office = items();
     uti.hide();
     uti.show_launcher(POINTER);
     uti.check("the question is gone with the popup", || !uti.state().dialog && has_office());
@@ -113,8 +123,22 @@ fn edit() {
     uti.pick("delete");
     wait_for(|| uti.state().dialog);
     input.key(Key::Enter);
+    uti.check("Enter alone closes the question", || !uti.state().dialog);
+    uti.stays("and keeps the folder", has_office);
+    uti.menu(uti.entry(0, "Office"));
+    uti.pick("delete");
+    uti.check("asked again", || uti.state().dialog);
+    uti.settle();
+    // From Cancel to Delete.
+    input.key(Key::Tab);
+    input.key(Key::Enter);
     uti.check("confirming deletes it", || !has_office());
     uti.check("and its row", || !uti.state().levels[0].has("Office") && !uti.state().dialog);
+
+    uti.feature("undo");
+    input.ctrl('z');
+    uti.check("Ctrl+Z puts the folder back with its items", || items() == with_office);
+    uti.check("and its row", || uti.state().levels[0].has("Office"));
 
     uti.feature("rename");
     uti.select(0, "Files");
@@ -158,7 +182,7 @@ fn edit() {
     uti.snapshot("edit-url-invalid");
     input.key(Key::Escape);
     uti.check("Esc closes the editor", no_editor);
-    uti.expect("nothing is saved", 13, || items().len());
+    uti.expect("nothing is saved", 14, || items().len());
     let selected = || uti.state().levels[0].selected;
     let before = selected();
     input.key(Key::Up);

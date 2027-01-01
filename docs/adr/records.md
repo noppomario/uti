@@ -2272,7 +2272,7 @@ is in progress; levels can only be checked by hand (hover timing).
 ### Editing the launcher from the popup
 
 **Date**: 2026-11-27
-**Status**: Accepted; menus and the item editor changed by ADR-043
+**Status**: Accepted; menus and the item editor changed by ADR-043, deleting by ADR-062
 **Decision Makers**: Project team
 
 ### Context
@@ -3315,3 +3315,44 @@ on Windows had black text for three releases.
 
 **Negative**: a new version of libadwaita with other colors needs the scenario changed. KWin draws the screen
 only with a graphics card, so its glass is not seen in CI.
+
+---
+
+## ADR-062
+
+### Deleting can be undone, and standard keys
+
+**Date**: 2027-01-01
+**Status**: Accepted (updates ADR-038)
+**Decision Makers**: Project team
+
+### Context
+
+uti was compared with the [GNOME Human Interface Guidelines](https://developer.gnome.org/hig/).
+Deleting a copy, a snippet or a launcher item was immediate and final, and Enter confirmed deleting a
+folder; the guidelines want an undo or a question for each, and no destructive action on Enter. `S` on the
+list of copies adds one to the snippets without a word, also when it was meant to start a search. The usual
+keys for settings and for closing a window did nothing.
+
+### Decision
+
+- A toast offers Undo after each deletion, also with Ctrl+Z. All that was deleted while one was shown
+  comes back together. What is offered is only in memory, and gone with the toast.
+- A folder with items still asks first, and so does resetting the launcher. Enter cancels: uti gives Cancel
+  the focus itself, as GTK 4.24 gives it to the last button.
+- Ctrl+D adds to the snippets: the guidelines' key for adding a bookmark. A toast says so and offers Undo.
+  Digits still pick at once; they are what makes uti quick.
+- Ctrl+, opens Settings. Ctrl+W closes it, and hides the popup.
+
+### Alternatives Considered
+
+1. Ask before each deletion: the guidelines prefer undo, and clearing some rows would take twice the keys.
+2. Undo until the next deletion or exit: a deleted copy may be a password, which should not stay around.
+3. Keep `S` and only say that it added a snippet: a search for "switch" would still look for "witch".
+
+### Consequences
+
+**Positive**: a wrong key loses nothing, and every letter starts a search.
+
+**Negative**: `S` no longer adds, which users of earlier versions have to learn. A recent file removed from
+the system's history does not come back: that list is not uti's.

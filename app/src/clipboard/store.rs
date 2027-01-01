@@ -81,11 +81,20 @@ impl ClipboardStore {
         crate::sys::fs::replace(path, json.as_bytes(), &mut self.at_risk)
     }
 
-    /// Removes the item with `id`; returns whether one was removed.
-    pub fn remove_by_id(&mut self, id: &str) -> bool {
-        let before = self.items.len();
-        self.items.retain(|item| item.id != id);
-        self.items.len() != before
+    /// Removes the item with `id`; returns it and where it was.
+    pub fn remove_by_id(&mut self, id: &str) -> Option<(usize, ClipboardItem)> {
+        let index = self.items.iter().position(|item| item.id == id)?;
+        Some((index, self.items.remove(index)))
+    }
+
+    /// Puts a removed item back at `index`, unless its text was copied again
+    /// since. The limit still holds.
+    pub fn restore(&mut self, index: usize, item: ClipboardItem) {
+        if self.items.iter().any(|i| i.text == item.text) {
+            return;
+        }
+        self.items.insert(index.min(self.items.len()), item);
+        self.items.truncate(self.max_items);
     }
 
     /// Loads the history from its XDG data location
@@ -321,8 +330,11 @@ mod tests {
         store.add("second".to_string());
         let first_id = store.items[1].id.clone();
 
-        assert!(store.remove_by_id(&first_id));
-        assert!(!store.remove_by_id(&first_id));
+        assert_eq!(
+            store.remove_by_id(&first_id).map(|(at, i)| (at, i.id)),
+            Some((1, first_id.clone()))
+        );
+        assert!(store.remove_by_id(&first_id).is_none());
 
         let texts: Vec<_> = store.items.iter().map(|i| i.text.as_str()).collect();
         assert_eq!(texts, vec!["second"]);
@@ -341,5 +353,29 @@ mod tests {
         assert!(!legacy.exists());
         let on_disk = ClipboardStore::load(&path);
         assert_eq!(on_disk.items[0].id, store.items[0].id);
+    }
+
+    #[test]
+    fn a_removed_item_goes_back_to_its_place() {
+        let mut store = ClipboardStore::new_with_limit(3);
+        ["a", "b", "c"].into_iter().for_each(|t| store.add(t.to_string()));
+        let texts = |s: &ClipboardStore| s.items.iter().map(|i| i.text.clone()).collect::<Vec<_>>();
+        let id = store.items[1].id.clone();
+        let (at, item) = store.remove_by_id(&id).unwrap();
+        store.restore(at, item.clone());
+        assert_eq!(texts(&store), ["c", "b", "a"]);
+        assert_eq!(store.items[1].id, id);
+        // Copied again meanwhile: once is enough.
+        store.restore(0, item.clone());
+        assert_eq!(texts(&store), ["c", "b", "a"]);
+        // The limit holds, and a place past the end is the end.
+        store.remove_by_id(&id);
+        store.add("d".to_string());
+        store.restore(0, item.clone());
+        assert_eq!(texts(&store), ["b", "d", "c"]);
+        store.items.truncate(1);
+        store.items[0].text = "e".to_string();
+        store.restore(9, item);
+        assert_eq!(texts(&store), ["e", "b"]);
     }
 }

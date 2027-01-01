@@ -92,6 +92,13 @@ fn is_plain(state: gdk::ModifierType) -> bool {
     )
 }
 
+/// With Ctrl, and neither Shift, Alt nor Super.
+pub fn is_ctrl(state: gdk::ModifierType) -> bool {
+    state.contains(gdk::ModifierType::CONTROL_MASK)
+        && is_plain(state - gdk::ModifierType::CONTROL_MASK)
+        && !state.contains(gdk::ModifierType::SHIFT_MASK)
+}
+
 /// Whether a key press types something to search for: a character, or an
 /// accent for the next one (also with Compose). A space presses the button with the focus.
 pub fn starts_search(key: gdk::Key, state: gdk::ModifierType) -> bool {
@@ -103,6 +110,9 @@ pub fn starts_search(key: gdk::Key, state: gdk::ModifierType) -> bool {
 
 /// Maps a key press to a list key; `None` for keys the lists ignore.
 pub fn map_key(key: gdk::Key, state: gdk::ModifierType) -> Option<Key> {
+    if is_ctrl(state) && matches!(key, gdk::Key::d | gdk::Key::D) {
+        return Some(Key::AddSnippet);
+    }
     if !is_plain(state) {
         return None;
     }
@@ -116,7 +126,6 @@ pub fn map_key(key: gdk::Key, state: gdk::ModifierType) -> Option<Key> {
         gdk::Key::Right | gdk::Key::KP_Right => Key::Right,
         gdk::Key::Return | gdk::Key::KP_Enter => Key::Enter,
         gdk::Key::Escape => Key::Escape,
-        gdk::Key::s | gdk::Key::S => Key::AddSnippet,
         gdk::Key::Menu => Key::Menu,
         gdk::Key::Delete | gdk::Key::KP_Delete => Key::Delete,
         gdk::Key::F2 => Key::Rename,
@@ -163,6 +172,23 @@ pub fn not_opened(window: &adw::ApplicationWindow, name: &str, error: &glib::Err
     }
 }
 
+/// Says `title` at the bottom of `window`, with a button that calls `on_undo`;
+/// `on_gone` once that is no longer offered.
+pub fn offer_undo(
+    window: &adw::ApplicationWindow,
+    title: &str,
+    on_undo: impl Fn() + 'static,
+    on_gone: impl Fn() + 'static,
+) -> Option<adw::Toast> {
+    let overlay = window.content().and_downcast::<adw::ToastOverlay>()?;
+    overlay.dismiss_all();
+    let toast = adw::Toast::builder().title(title).button_label(t("main.undo.button")).build();
+    toast.connect_button_clicked(move |_| on_undo());
+    toast.connect_dismissed(move |_| on_gone());
+    overlay.add_toast(toast.clone());
+    Some(toast)
+}
+
 /// The content of a window that [`tell`] is for.
 pub fn toast_overlay(child: &impl IsA<gtk::Widget>) -> adw::ToastOverlay {
     let overlay = adw::ToastOverlay::new();
@@ -173,6 +199,25 @@ pub fn toast_overlay(child: &impl IsA<gtk::Widget>) -> adw::ToastOverlay {
 /// Whether `color` is nearer to white than to black, for e2e tests.
 pub fn is_light(color: &gtk::gdk::RGBA) -> bool {
     color.red() + color.green() + color.blue() > 1.5
+}
+
+/// The button in `widget` that says `label`.
+fn button(widget: &gtk::Widget, label: &str) -> Option<gtk::Button> {
+    if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+        if button.label().as_deref() == Some(label) {
+            return Some(button.clone());
+        }
+    }
+    std::iter::successors(widget.first_child(), gtk::Widget::next_sibling)
+        .find_map(|child| button(&child, label))
+}
+
+/// The button of [`offer_undo`] in `window`, while it is offered (for e2e tests).
+pub fn undo_button(window: &adw::ApplicationWindow) -> Option<gtk::Button> {
+    let overlay = window.content().and_downcast::<adw::ToastOverlay>()?;
+    std::iter::successors(overlay.first_child(), gtk::Widget::next_sibling)
+        .filter(|child| Some(child) != overlay.child().as_ref())
+        .find_map(|toast| button(&toast, t("main.undo.button")))
 }
 
 /// What [`tell`] shows in `window` (for e2e tests).
@@ -576,8 +621,30 @@ pub fn visible_more_buttons(list: &gtk::ListBox) -> usize {
 /// Response id of the delete button of [`delete_folder_dialog`].
 pub const DELETE_RESPONSE: &str = "delete";
 
+/// Gives the button `cancel` of `dialog` the focus when it opens, so that Enter
+/// alone loses nothing. GTK 4.24 focuses the last button instead of the first.
+pub fn focus_cancel(dialog: &adw::AlertDialog, cancel: &str) {
+    let label = cancel.to_owned();
+    dialog.connect_map(move |dialog| {
+        if let Some(cancel) = button(dialog.upcast_ref(), &label) {
+            cancel.grab_focus();
+        }
+    });
+}
+
+/// Gives the focus back to the button `cancel` of the open `dialog`, if what is
+/// behind it got the focus.
+pub fn keep_focus(dialog: &adw::AlertDialog, cancel: &str) {
+    let inside = |root: gtk::Root| root.focus().is_some_and(|w| w.is_ancestor(dialog));
+    if dialog.is_mapped() && !dialog.root().is_some_and(inside) {
+        if let Some(cancel) = button(dialog.upcast_ref(), cancel) {
+            cancel.grab_focus();
+        }
+    }
+}
+
 /// Asks before deleting a folder with its items: `title`, `body` and the
-/// cancel and delete button labels.
+/// cancel and delete button labels. Enter cancels: deleting takes a choice.
 pub fn delete_folder_dialog(
     title: &str,
     body: &str,
@@ -587,8 +654,8 @@ pub fn delete_folder_dialog(
     let dialog = adw::AlertDialog::new(Some(title), Some(body));
     dialog.add_responses(&[("cancel", cancel), (DELETE_RESPONSE, delete)]);
     dialog.set_response_appearance(DELETE_RESPONSE, adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some(DELETE_RESPONSE));
     dialog.set_close_response("cancel");
+    focus_cancel(&dialog, cancel);
     dialog
 }
 
@@ -599,7 +666,7 @@ pub const ROW_ACTIONS: &str = "row";
 pub fn menu_action(item: MenuItem) -> (&'static str, Option<&'static str>) {
     use MenuItem::*;
     match item {
-        AddToSnippets => ("add-snippet", Some("s")),
+        AddToSnippets => ("add-snippet", Some("<Control>d")),
         DeleteFromHistory => ("delete", Some("Delete")),
         Edit => ("edit", Some("F2")),
         NewSnippet => ("new", None),
@@ -880,5 +947,20 @@ mod tests {
             assert!(!starts_search(key, none), "{key:?}");
         }
         assert!(!starts_search(gdk::Key::Shift_L, gdk::ModifierType::SHIFT_MASK));
+    }
+
+    #[test]
+    fn letters_search_and_ctrl_d_adds_to_the_snippets() {
+        use gdk::ModifierType as M;
+        for key in [gdk::Key::s, gdk::Key::S, gdk::Key::d, gdk::Key::D] {
+            assert_eq!(map_key(key, M::empty()), None, "{key:?}");
+            assert!(starts_search(key, M::empty()), "{key:?}");
+        }
+        assert_eq!(map_key(gdk::Key::d, M::CONTROL_MASK), Some(Key::AddSnippet));
+        // With Caps Lock.
+        assert_eq!(map_key(gdk::Key::D, M::CONTROL_MASK | M::LOCK_MASK), Some(Key::AddSnippet));
+        for more in [M::SHIFT_MASK, M::ALT_MASK, M::SUPER_MASK] {
+            assert_eq!(map_key(gdk::Key::d, M::CONTROL_MASK | more), None, "{more:?}");
+        }
     }
 }

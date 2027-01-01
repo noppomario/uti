@@ -47,6 +47,8 @@ pub struct State {
     pub told: Option<String>,
     /// Whether it asks something.
     pub dialog: bool,
+    /// The button that puts back what was just deleted.
+    pub undo: Option<Rect>,
     pub scrollbar: Option<String>,
     /// The entry, where it is shown.
     pub search: Option<Rect>,
