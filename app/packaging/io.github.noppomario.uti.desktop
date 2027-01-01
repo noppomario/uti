@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=uti
-Comment=Clipboard history, snippets and app launcher in one popup
+Comment=Clipboard manager and app launcher in one
 Exec=uti
 Icon=io.github.noppomario.uti
 Terminal=false

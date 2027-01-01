@@ -2,8 +2,8 @@
 
 <p><img src="docs/assets/hero.png" alt="Copy. Find. Launch. uti: clipboard history and app launcher in one"></p>
 
-**Everything you copied and everything you open, in one small popup.**\
-Clipboard history, snippets and an app launcher for Linux and Windows.
+**Clipboard manager and app launcher in one, for Linux and Windows.**\
+Find what you copied, paste snippets, open apps.
 
 [![Release](https://img.shields.io/github/v/release/noppomario/uti)](https://github.com/noppomario/uti/releases)
 [![CI](https://github.com/noppomario/uti/actions/workflows/ci.yml/badge.svg)](https://github.com/noppomario/uti/actions/workflows/ci.yml)

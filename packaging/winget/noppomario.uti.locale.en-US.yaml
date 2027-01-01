@@ -10,7 +10,7 @@ PackageName: uti
 PackageUrl: https://github.com/noppomario/uti
 License: MIT
 LicenseUrl: https://github.com/noppomario/uti/blob/main/LICENSE
-ShortDescription: Clipboard history, snippets and app launcher in one popup
+ShortDescription: Clipboard manager and app launcher in one
 Moniker: uti
 Tags:
 - clipboard

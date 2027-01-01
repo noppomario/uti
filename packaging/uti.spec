@@ -8,7 +8,7 @@ Name:           uti
 # Set from `git describe` by packaging/make-srpm.sh.
 Version:        0
 Release:        1%{?dist}
-Summary:        Clipboard history, snippets and app launcher in one popup
+Summary:        Clipboard manager and app launcher in one
 
 # uti itself; vendored crates are limited to the licenses allowed in deny.toml.
 License:        MIT

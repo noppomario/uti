@@ -18,7 +18,7 @@ Architecture: any
 Depends: ${misc:Depends}, ${shlibs:Depends}, libgtk-4-1 (>= 4.22), libadwaita-1-0 (>= 1.9)
 Recommends: uti-daemon
 Suggests: gnome-shell-extension-uti
-Description: Clipboard history, snippets and app launcher in one popup
+Description: Clipboard manager and app launcher in one
  GTK4 / libadwaita popup with clipboard history, snippets and an app
  launcher. Opened by uti-daemon on double Ctrl; positioned by the "uti for
  GNOME" extension on GNOME and by the layer shell on KDE Plasma and other

@@ -76,7 +76,7 @@ OSCRC
 osc meta prj "$project" -F - << META
 <project name="$project">
   <title>uti</title>
-  <description>Clipboard history, snippets and app launcher in one popup: https://github.com/noppomario/uti</description>
+  <description>Clipboard manager and app launcher in one: https://github.com/noppomario/uti</description>
   <person userid="$user" role="maintainer"/>
   <repository name="Arch">
     <path project="Arch:Extra" repository="standard"/>
