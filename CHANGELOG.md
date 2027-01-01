@@ -2,6 +2,54 @@
 
 Notes for users, newest first. Older versions: [releases](https://github.com/noppomario/uti/releases).
 
+## 0.13.0
+
+**A new look, with frosted glass where the desktop can blur**, and a way back when you delete something by mistake. On Windows, text in dark mode can be read again.
+
+### New
+
+- **New look**: window, tabs, search bar and rows fit together, and the selected row has a light tint of your accent color. As many rows and as much text as before.
+- **Frosted glass**: the blurred background shows through the popup on GNOME 51 (Fedora 45), KDE Plasma 6.7 and Hyprland 0.56 or later, with GTK 4.24. Elsewhere, also on Windows, the popup stays opaque. Turn it off in Settings > Appearance.
+- **Light or dark**: follow the system as before, or choose one in Settings > Appearance.
+- **Undo**: after you delete a copy, a snippet or a Launcher item, **Undo** or **Ctrl+Z** puts it back for a few seconds.
+- **More keys**: **Ctrl+?** lists them all, **Ctrl+,** opens Settings, **Ctrl+W** closes a window. On a touchscreen, hold a row for its menu.
+
+### Changed
+
+- **Ctrl+D** adds a copy to the snippets, no longer **S**: typing a word that starts with S now searches for it.
+- The **⋮** button of the rows in the pinned popup is gone, which leaves more room for text. Right-click the row, or press **Menu** or **Shift+F10**.
+- Enter no longer confirms deleting a folder of the Launcher.
+
+### Fixed
+
+Bugs that 0.12.0 has, too.
+
+Windows:
+
+- In dark mode, text and icons were nearly black on a dark background.
+- The popup kept its first size when you chose another window size.
+
+Linux:
+
+- KDE Plasma: the pin button had the sign for a missing picture.
+- KDE Plasma, Hyprland and Sway: the question before a folder is deleted could open behind the popup, where Enter deleted the folder unseen.
+- Hyprland: an open folder or the recent files of an app covered the menu of their row.
+- Sway: Settings opened from the popup did not get the keyboard.
+
+Everywhere:
+
+- After you chose another window size, the popup could keep its old width.
+
+### Known issues
+
+- Sway: uti opens at the center of the screen, because Sway does not tell where the pointer is.
+- Windows: quit uti before you update it. The files are not code-signed, so Windows may warn at the first start.
+- Not tested: frosted glass on KDE Plasma, COSMIC, typing with input methods such as Japanese, and several or scaled screens on Windows.
+
+**Update**: Fedora `sudo dnf upgrade --refresh`; Ubuntu `sudo apt update && sudo apt upgrade` (some hours after the release); Omarchy and Arch Linux `sudo pacman -Syu`; Scoop `scoop update uti`. On Linux, log out and back in afterwards.
+
+**All changes**: [v0.12.0...v0.13.0](https://github.com/noppomario/uti/compare/v0.12.0...v0.13.0)
+
 ## 0.12.0
 
 uti now comes from the package service of each system: **one command installs it, and it is updated with everything else**. On Windows, commands and links in the Launcher start again, and many bugs are gone on every system.
