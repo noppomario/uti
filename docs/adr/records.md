@@ -2272,7 +2272,7 @@ is in progress; levels can only be checked by hand (hover timing).
 ### Editing the launcher from the popup
 
 **Date**: 2026-11-27
-**Status**: Accepted; menus and the item editor changed by ADR-043, deleting by ADR-062
+**Status**: Accepted; menus and the item editor changed by ADR-043, deleting by ADR-063
 **Decision Makers**: Project team
 
 ### Context
@@ -3318,7 +3318,7 @@ only with a graphics card, so its glass is not seen in CI.
 
 ---
 
-## ADR-062
+## ADR-063
 
 ### Deleting can be undone, and standard keys
 
