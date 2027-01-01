@@ -1,6 +1,6 @@
 {
     "version": "@VERSION@",
-    "description": "Clipboard history, snippets and launcher popup, opened by double Ctrl",
+    "description": "Clipboard history, snippets and app launcher in one popup",
     "homepage": "https://github.com/noppomario/uti",
     "license": "MIT",
     "architecture": {

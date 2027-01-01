@@ -1,21 +1,36 @@
 <div align="center">
 
-<img src="docs/assets/hero.png" alt="Copy. Find. Launch. uti: clipboard history and app launcher in one">
+<p><img src="docs/assets/hero.png" alt="Copy. Find. Launch. uti: clipboard history and app launcher in one"></p>
 
-# uti
+**Everything you copied and everything you open, in one small popup.**\
+Clipboard history, snippets and an app launcher for Linux and Windows.
 
 [![Release](https://img.shields.io/github/v/release/noppomario/uti)](https://github.com/noppomario/uti/releases)
 [![CI](https://github.com/noppomario/uti/actions/workflows/ci.yml/badge.svg)](https://github.com/noppomario/uti/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey.svg)](https://github.com/noppomario/uti)
+[![Code scanning](https://github.com/noppomario/uti/actions/workflows/codeql.yml/badge.svg)](https://github.com/noppomario/uti/actions/workflows/codeql.yml)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Telemetry: none](https://img.shields.io/badge/telemetry-none-brightgreen)](docs/PRODUCT.md)
+[![Last commit](https://img.shields.io/github/last-commit/noppomario/uti)](https://github.com/noppomario/uti/commits/main)
+
+[![Fedora](https://img.shields.io/badge/Fedora-51A2DA?logo=fedora&logoColor=white)](#-system-requirements)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?logo=ubuntu&logoColor=white)](#-system-requirements)
+[![Arch Linux](https://img.shields.io/badge/Arch%20Linux-1793D1?logo=archlinux&logoColor=white)](#-system-requirements)
+[![Omarchy](https://img.shields.io/badge/Omarchy-1A1B26?logo=omarchy&logoColor=white)](#-system-requirements)
+[![Windows 11](https://img.shields.io/badge/Windows%2011-0078D4)](#-windows)
+
+[![Wayland](https://img.shields.io/badge/Wayland-FFBC00?logo=wayland&logoColor=black)](#-system-requirements)
+[![GNOME](https://img.shields.io/badge/GNOME-4A86CF?logo=gnome&logoColor=white)](#-system-requirements)
+[![KDE Plasma](https://img.shields.io/badge/KDE%20Plasma-1D99F3?logo=kdeplasma&logoColor=white)](#-kde-plasma-hyprland-and-sway)
+[![Hyprland](https://img.shields.io/badge/Hyprland-58E1FF?logo=hyprland&logoColor=black)](#hyprland-and-omarchy)
+[![Sway](https://img.shields.io/badge/Sway-68751C?logo=sway&logoColor=white)](#-kde-plasma-hyprland-and-sway)
 
 [![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![GTK4](https://img.shields.io/badge/GTK4-4A86CF?logo=gtk&logoColor=white)](https://gtk-rs.org/)
 [![libadwaita](https://img.shields.io/badge/libadwaita-4A86CF?logo=gnome&logoColor=white)](https://gnome.pages.gitlab.gnome.org/libadwaita/)
+[![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)](https://sqlite.org/)
+[![GJS](https://img.shields.io/badge/GJS-F7DF1E?logo=javascript&logoColor=black)](https://gjs.guide/)
 [![Biome](https://img.shields.io/badge/Biome-60A5FA?logo=biome&logoColor=white)](https://biomejs.dev/)
-
-> Everything you copied and everything you open, in one small popup.
-> Clipboard history, snippets and an app launcher for Linux and Windows.
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-FE5196?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org/)
 
 </div>
 
