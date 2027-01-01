@@ -1,7 +1,7 @@
 //! Which jobs of `ci.yml` a change needs, and whether they all passed.
 
 use crate::spec::Spec;
-use crate::{blocks, output, regex};
+use crate::{blocks, output, regex, words};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::env;
@@ -19,6 +19,8 @@ const RUST: &[&str] = &["rust", "mutants"];
 /// The commands of README.md, with the packages that they need.
 const INSTALL: &[&str] =
     &["install-fedora", "package", "install-ubuntu", "deb", "install-arch", "arch"];
+/// What builds the packages: enough where only words for people change in one.
+const BUILDS: &[&str] = &["package", "deb", "ppa", "arch", "winget", "windows"];
 /// Every change: they take seconds.
 pub const ALWAYS: &[&str] = &["changes", "lint"];
 /// On pull requests only for a change of the check itself: what they check
@@ -61,6 +63,9 @@ pub const RULES: &[(&str, &[&[&str]])] = &[
         r"app/src/(desktop/(wayland/|gnome\.rs$)|sys/\w+/linux\.rs$)",
         &[&["rust", "install-ubuntu"], DESKTOPS, UBUNTU],
     ),
+    // Linux only, and read by uti on no system: the desktops use a build that
+    // is not installed, except on Ubuntu.
+    (r"app/packaging/(io\.|LICENSE)", &[INSTALL, UBUNTU]),
     (r"app/packaging/", &[INSTALL, DESKTOPS, UBUNTU, WINDOWS]),
     (r"app/(src|data)/", &[&["rust", "install-ubuntu"], DESKTOPS, UBUNTU, WINDOWS]),
     (r"daemon/(systemd|udev)/", &[INSTALL, UBUNTU]),
@@ -80,11 +85,10 @@ pub const RULES: &[(&str, &[&[&str]])] = &[
         r"packaging/(uti\.spec|make-srpm\.sh)$|\.copr/",
         &[&["package", "install-fedora"]],
     ),
-    (
-        r"packaging/(windows|scoop)/|\.github/actions/windows-gtk/",
-        &[&["deb"], WINDOWS],
-    ),
-    (r"packaging/winget/", &[&["winget", "windows-test"]]),
+    (r"packaging/windows/|\.github/actions/windows-gtk/", &[&["deb"], WINDOWS]),
+    (r"packaging/scoop/", &[&["deb", "windows"]]),
+    (r"packaging/winget/.*\.ps1$", &[&["winget", "windows-test"]]),
+    (r"packaging/winget/", &[&["winget"]]),
     (
         r"\.github/workflows/(release|build-(windows|deb))\.yml$|tools/src/release\.rs$",
         &[&["rust"], UBUNTU, WINDOWS],
@@ -130,6 +134,11 @@ pub fn select(files: &[&str]) -> Names {
         .collect()
 }
 
+/// What a change of nothing but the words (words.rs) in `files` needs.
+fn select_builds(files: &[&str]) -> Names {
+    &select(files) & &union(&[BUILDS])
+}
+
 /// `tested`: this very tree passed the merge gate already.
 fn selected(event: &str, files: &[&str], tested: bool) -> Names {
     match event {
@@ -148,9 +157,11 @@ fn selected(event: &str, files: &[&str], tested: bool) -> Names {
 }
 
 /// Runners that share the scenarios: more where only one can run at a time,
-/// and where everything waits for a build. The others run some at once: one job
-/// each leaves runners (20 at most) for the jobs that everything waits for.
+/// where everything waits for a build, and where a desktop is slow: GNOME 51
+/// blurs without a graphics card. The others run some at once: one job each
+/// leaves runners (20 at most) for the jobs that everything waits for.
 const HYPRLAND_RUNNERS: usize = 5;
+const BLUR_RUNNERS: usize = 2;
 const UBUNTU_RUNNERS: usize = 2;
 const WINDOWS_RUNNERS: usize = 6;
 
@@ -173,10 +184,10 @@ pub fn matrix(names: &Names) -> Vec<Value> {
         };
         let mut rows = shares(
             desktop,
-            if desktop == "hyprland" {
-                HYPRLAND_RUNNERS
-            } else {
-                1
+            match *name {
+                "hyprland" => HYPRLAND_RUNNERS,
+                "gnome" => BLUR_RUNNERS,
+                _ => 1,
             },
         );
         let runners = rows.len();
@@ -238,7 +249,10 @@ pub fn print_selected() {
     let files: Vec<&str> = (files.split_terminator('\0'))
         .filter(|file| *file != "README.md" || !same_commands())
         .collect();
-    let names = selected(&event, &files, tested);
+    let (worded, files): (Vec<&str>, Vec<&str>) = files
+        .iter()
+        .partition(|file| event == "pull_request" && words::only(file, "HEAD^1", "HEAD"));
+    let names = &selected(&event, &files, tested) | &select_builds(&worded);
     println!("jobs={}", json!(jobs(&names)));
     println!("desktops={}", json!(matrix(&names)));
     println!("ubuntu={}", json!(shares("ubuntu", UBUNTU_RUNNERS)));
@@ -317,6 +331,20 @@ mod tests {
     #[test]
     fn the_scoop_manifest_is_part_of_the_windows_build() {
         assert!(select(&["packaging/scoop/uti.json"]).contains("windows"));
+    }
+
+    #[test]
+    fn a_description_needs_the_packages_that_have_it() {
+        let metainfo = "app/packaging/io.github.noppomario.uti.metainfo.xml";
+        let whole = select(&[metainfo]);
+        assert!(has(&whole, &["install-fedora", "ubuntu-desktop"]));
+        assert!(!whole.contains("gnome") && !whole.contains("windows"));
+        assert_eq!(select_builds(&[metainfo]), Names::from(["arch", "deb", "package"]));
+        for (path, _) in words::WORDS {
+            let files = output("git", &["ls-files"]);
+            let file = files.lines().find(|file| regex(path).is_match(file)).expect(path);
+            assert!(!select_builds(&[file]).is_empty(), "{file}");
+        }
     }
 
     #[test]

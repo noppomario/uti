@@ -30,5 +30,5 @@ commit-msg:
 
 pre-push:
   jobs:
-    - name: clippy-and-test
-      run: just lint-rust test
+    - name: everything-without-a-desktop
+      run: just ci

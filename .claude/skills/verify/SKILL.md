@@ -22,6 +22,17 @@ Seconds here instead of minutes in CI: the gate checks every desktop, this one G
 
    The `-e SSL_CERT_FILE`, `CARGO_HTTP_CAINFO` and `~/.ccr` parts are for the proxy of cloud sessions only.
 
+   The tools of `just` in a cloud session, in seconds (the version is the one in `ci.yml`):
+
+   ```bash
+   curl -fsSL --create-dirs -o ~/.local/bin/mise https://github.com/jdx/mise/releases/download/v2026.11.8/mise-v2026.11.8-linux-x64
+   chmod +x ~/.local/bin/mise && export PATH=~/.local/bin:~/.local/share/mise/shims:$PATH
+   mise trust && mise install
+   ```
+
+   Then `just ci` in two parts: `just lint-rust test` in the container, as it compiles the app, and the rest
+   outside: `just lint-md lint-ext lint-gha lint-sh lint-tools lint-notes deny test-tools`.
+
 2. Run the scenarios of what changed (`tools/e2e/spec.toml` names them). It builds uti first:
 
    ```bash
@@ -31,6 +42,10 @@ Seconds here instead of minutes in CI: the gate checks every desktop, this one G
 3. Look at the pictures in `target/e2e/`, do not only read `ok`. If size, color or language matter, run
    the scenario `look` too (1 minute, `target/e2e/look/*.look.png`). Each run empties `target/e2e/`:
    `E2E_OUT=/src/target/before` keeps one to compare with.
+
+   A new or changed check also runs on KDE and Sway before the push, in the same container:
+   `apt-get install -y --no-install-recommends sway wtype grim kwin-wayland` there, then
+   `E2E_DESKTOP=kwin tools/e2e/run.sh NAME`, and the same with `sway`.
 
 4. Try what should not work: a broken file, an empty list, the action twice. For a new check, break the
    code once and see it fail.

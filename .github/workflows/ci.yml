@@ -279,9 +279,10 @@ jobs:
           path: look.html
           archive: false
           overwrite: true # when this job runs again
-      # Where only the log can be read, such as in a cloud session.
+      # Where only the log can be read, such as in a cloud session. It takes a
+      # minute: only for an approval.
       - name: The page as text
-        if: hashFiles('look.html') != ''
+        if: steps.compare.outputs.look != '0' && hashFiles('look.html') != ''
         run: base64 -w 8000 look.html
       - name: Report
         env:
