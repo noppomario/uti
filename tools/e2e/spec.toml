@@ -45,8 +45,8 @@ upgrade = ["ubuntu"] # where a released package can be installed as it is
 [operations]
 "msg=" = "app/src/app.rs Msg"
 "msg=RowAction(" = "app/src/state/menu.rs MenuItem"
-"msg=Setting(" = "app/src/settings.rs Event"
-"msg=Editor(" = "app/src/editor.rs EditorEvent"
+"msg=Setting(" = "app/src/ui/settings/mod.rs Event"
+"msg=Editor(" = "app/src/ui/main_window/item_form.rs EditorEvent"
 "key=" = "app/src/state/list.rs Key"
 "command=" = "app/src/state/window.rs WindowCommand"
 

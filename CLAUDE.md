@@ -50,7 +50,7 @@ just bump X.Y.Z  # set the release version (used by the release skill)
 - English only in code, comments, docs and commit messages. Terminal output ASCII only.
 - No personal information in commits or files.
 - TDD: write the failing test first. UI logic goes in `app/src/state/` (no GTK types), with unit
-  tests; `app.rs` / `ui.rs` only apply state, and scenarios in `e2e/` check what the user sees.
+  tests; `app.rs` and `ui/` only apply state, and scenarios in `e2e/` check what the user sees.
 - Use what you changed before you commit it: the `verify` skill, also without a screen.
 - Rust doc comments on public items; no comments that restate the code.
 - Recipes fail when a tool is missing (point to `mise install`); never skip checks silently.

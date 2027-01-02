@@ -1,5 +1,8 @@
 //! Where a dragged row would land in a list (no GTK types)
 
+use crate::launcher::edit::{check_move, is_noop, Place};
+use crate::launcher::LauncherNode;
+
 /// Fraction of a folder row's height at its top and bottom that drops
 /// before or after it; the middle drops into it.
 const FOLDER_EDGE: f64 = 0.25;
@@ -72,6 +75,28 @@ impl Spot {
     }
 }
 
+/// Whether a node may be dropped at `place` of the tree `nodes`, where `moved`
+/// is its id if it is there already: not into itself, not where it is, and not
+/// among the rows found by a search, which do not show the tree's order.
+pub fn node_goes(
+    nodes: &[LauncherNode],
+    moved: Option<&str>,
+    place: &Place,
+    searching: bool,
+) -> bool {
+    !searching
+        && moved.is_none_or(|id| check_move(nodes, id, place).is_ok() && !is_noop(nodes, id, place))
+}
+
+/// The same for row `from` of a flat list of `len` rows.
+pub fn row_goes(len: usize, from: usize, spot: Spot, searching: bool) -> bool {
+    let stays = match spot {
+        Spot::Before(row) => row == from || row == from + 1,
+        _ => from + 1 == len,
+    };
+    !searching && !stays
+}
+
 /// Pixels to scroll for the pointer at `y` in a viewport `height` high:
 /// negative near the top, positive near the bottom, faster at the edge.
 pub fn autoscroll(y: f64, height: f64) -> f64 {
@@ -132,6 +157,52 @@ mod tests {
         );
         assert_eq!(Spot::End.line(0), None);
         assert_eq!(Spot::Into(1).line(3), None);
+    }
+
+    fn tree() -> Vec<LauncherNode> {
+        let json = r#"{"items": [
+            {"type": "folder", "id": "f", "name": "F", "children": []},
+            {"type": "separator", "id": "s"}]}"#;
+        serde_json::from_str::<crate::launcher::LauncherConfig>(json)
+            .unwrap()
+            .into_tree()
+    }
+
+    #[test]
+    fn a_node_moves_to_another_place_only() {
+        let nodes = tree();
+        let at = |parent: Option<&str>, index| Place {
+            parent: parent.map(str::to_owned),
+            index,
+        };
+        let goes = |id, place| node_goes(&nodes, Some(id), &place, false);
+        assert!(goes("s", at(None, 0)));
+        assert!(goes("s", at(Some("f"), 0)));
+        assert!(!goes("s", at(None, 1)), "where it is");
+        assert!(!goes("s", at(None, 2)), "right after itself");
+        assert!(!goes("f", at(Some("f"), 0)), "into itself");
+        assert!(node_goes(&nodes, None, &at(None, 1), false), "a new one goes anywhere");
+    }
+
+    #[test]
+    fn a_row_moves_to_another_place_only() {
+        let goes = |from, spot| row_goes(3, from, spot, false);
+        assert!(goes(1, Spot::Before(0)));
+        assert!(!goes(1, Spot::Before(1)));
+        assert!(!goes(1, Spot::Before(2)));
+        assert!(goes(1, Spot::End));
+        assert!(!goes(2, Spot::End), "the last one");
+    }
+
+    #[test]
+    fn nothing_is_dropped_among_found_rows() {
+        let first = Place {
+            parent: None,
+            index: 0,
+        };
+        assert!(!node_goes(&tree(), Some("s"), &first, true));
+        assert!(!node_goes(&tree(), None, &first, true));
+        assert!(!row_goes(3, 1, Spot::Before(0), true));
     }
 
     #[test]

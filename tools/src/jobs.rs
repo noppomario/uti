@@ -360,8 +360,8 @@ mod tests {
 
     #[test]
     fn main_is_not_checked_twice() {
-        assert_eq!(selected("push", &["app/src/ui.rs"], true), Names::new());
-        let again = selected("push", &["app/src/ui.rs"], false);
+        assert_eq!(selected("push", &["app/src/ui/notice.rs"], true), Names::new());
+        let again = selected("push", &["app/src/ui/notice.rs"], false);
         assert_eq!(&everything() - &again, Names::from(["mutants"]));
         assert_eq!(selected("push", &["Cargo.lock"], true), union(&[CACHES, DESKTOPS]));
         assert!(has(

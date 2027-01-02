@@ -73,6 +73,13 @@ What the threat model accepts is in [SECURITY](SECURITY.md), and is no finding e
   was added there just to pass.
 - Scenarios wait for a state, not for a time.
 
+## Structure
+
+- New code is where [the rules](.claude/rules/structure.md) say. `app.rs` still only starts, receives and hands on.
+- A decision that could be tested without a screen is in `app/src/state/` and is tested there, not in the middle of
+  code for widgets.
+- The same decision is not made in a second place.
+
 ## Docs
 
 Read the sentences about what changed, also in files that the change does not touch. Search for what

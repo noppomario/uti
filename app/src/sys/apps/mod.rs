@@ -24,6 +24,40 @@ fn is_app(name: &str, parsing: &str) -> bool {
     !document && !uninstalls && !name.contains("アンインストール")
 }
 
+use gtk::prelude::*;
+use gtk::{gio, glib};
+
+use crate::launcher::apps::AppMeta;
+
+/// Each app's command line without `%` field codes.
+pub fn app_argv(apps: &[gio::AppInfo]) -> Vec<Vec<String>> {
+    apps.iter()
+        .map(|a| {
+            a.commandline()
+                .and_then(|c| glib::shell_parse_argv(c).ok())
+                .unwrap_or_default()
+                .into_iter()
+                .map(|s| s.to_string_lossy().into_owned())
+                .filter(|s| !s.starts_with('%'))
+                .collect()
+        })
+        .collect()
+}
+
+/// Launcher metadata of each app; `argv` from [`app_argv`].
+pub fn app_meta(apps: &[gio::AppInfo], argv: &[Vec<String>]) -> Vec<AppMeta> {
+    apps.iter()
+        .zip(argv)
+        .map(|(a, argv)| AppMeta {
+            id: crate::sys::apps::id(a),
+            name: a.name().to_string(),
+            description: a.description().map(|d| d.to_string()).unwrap_or_default(),
+            exec: argv.first().cloned(),
+            categories: crate::sys::apps::categories(a),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

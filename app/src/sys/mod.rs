@@ -1,12 +1,14 @@
-//! OS services: each module picks `linux.rs` or `windows.rs` at compile time,
-//! so `#[cfg]` stays at file level
+//! OS services: where systems differ, a module picks `linux.rs` or `windows.rs`
+//! at compile time, so `#[cfg]` stays at file level
 
 pub mod apps;
 pub mod autostart;
 pub mod fonts;
 pub mod fs;
 pub mod icons;
+pub mod open;
 pub mod paths;
+pub mod places;
 pub mod power;
 pub mod recent;
 pub mod setup;
@@ -40,4 +42,9 @@ pub fn has_to_fail(what: &str) -> bool {
 #[cfg(windows)]
 pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Development aid: `UTI_DEBUG_KEYS` logs keys, messages and window commands.
+pub fn debug_keys() -> bool {
+    std::env::var_os("UTI_DEBUG_KEYS").is_some()
 }
