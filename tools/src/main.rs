@@ -9,6 +9,8 @@ mod jobs;
 mod look;
 mod release;
 mod results;
+#[cfg(test)]
+mod size;
 mod spec;
 mod stores;
 mod words;

@@ -3517,3 +3517,50 @@ Settings had the sign for a missing picture, and the other icons were Breeze's.
 
 **Negative**: 95 KB more in the packages, and new drawings of GNOME have to be copied. A desktop with another
 style of symbolic icons, such as Ubuntu's, has GNOME's in uti.
+
+---
+
+## ADR-066
+
+### Files by subject, at most 800 lines, and decisions apart from widgets
+
+**Date**: 2027-01-02
+**Status**: Accepted
+**Decision Makers**: Project team
+
+### Context
+
+`app/src/app.rs` had grown to 4,603 lines without a unit test. No review had said so: reviews looked for bugs and
+for sentences that are not true.
+
+Of the 117 fixes since 2026-11-15, 46 touched it. Read one by one, 9 of them were wrong decisions that a test without
+a screen would have shown, 18 were timing and quirks of GTK and the desktops, 16 concerned the system, icons or the look, and 3 only the checks.
+For its size it was not fixed more often than other code with widgets (10 fixes per 1,000 lines; `ui.rs` 14, `settings.rs` 11).
+Whether the lists may be made anew was fixed five times after it was introduced. The scenarios ran about 93% of the lines on
+GNOME, but take minutes, and some decisions never came up in them.
+
+No bug came from the name of a folder or from which module uses which.
+
+### Decision
+
+- `app.rs` starts the app, receives messages and hands them on. The code for widgets is in `ui/`, a folder for each
+  window with a file for each subject, as `impl App` blocks. There is still one loop and one list of messages.
+- Seven decisions that were between widgets are in `state/` with unit tests: when new rows have to wait, what one undo
+  button undoes, whether something may be dropped, which drag a late signal is about, whether text read from the
+  clipboard is a new copy, which row an open menu is of, and what a reload does with a broken file.
+- No Rust file has more than 800 lines without its unit tests; a test checks that.
+- Reviews ask whether code is where it belongs.
+
+### Alternatives Considered
+
+1. Other names for folders and crates for the layers: more to move, and no bug or slow test would be gone.
+2. A test that forbids modules to use each other the wrong way: the same.
+3. Only the limit: the next file would grow up to it, with its decisions still between widgets.
+4. Another framework, such as Relm4: everything would have to be written again.
+
+### Consequences
+
+**Positive**: what a message does is found by its subject, and the decisions are tested in seconds.
+
+**Negative**: the files in `ui/` share all fields of `App`, so a split does not keep them from using each other.
+Timing and quirks of the desktops still need the scenarios. The limit says nothing about whether a split is a good one.
