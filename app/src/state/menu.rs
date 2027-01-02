@@ -195,6 +195,18 @@ pub fn launcher_menu(row: LauncherRow, editable: bool) -> Sections {
     }
 }
 
+/// The row that an entry of the menu is for. Rows move while the menu is open,
+/// when something is copied: the menu is of item `id`, whose row now is what
+/// `row_of` says. None if the item is gone: not of the one in its place.
+/// Without an id it is the `row` that the menu was opened on.
+pub fn row_meant(
+    id: Option<&str>,
+    row: usize,
+    row_of: impl FnOnce(&str) -> Option<usize>,
+) -> Option<usize> {
+    id.map_or(Some(row), row_of)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -300,5 +312,14 @@ mod tests {
         for row in [node(0, 2), LauncherRow::Generated, LauncherRow::Empty { searching: false }] {
             assert_eq!(launcher_menu(row, false), [vec![FixConfig]]);
         }
+    }
+
+    #[test]
+    fn an_entry_is_for_the_item_and_not_for_its_old_row() {
+        let now = ["new", "a", "b"];
+        let row_of = |id: &str| now.iter().position(|i| *i == id);
+        assert_eq!(row_meant(Some("a"), 0, row_of), Some(1));
+        assert_eq!(row_meant(Some("gone"), 0, row_of), None);
+        assert_eq!(row_meant(None, 2, row_of), Some(2));
     }
 }

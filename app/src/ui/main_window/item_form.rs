@@ -1,4 +1,4 @@
-//! The item editor beside the popup: launcher items and snippets
+//! The form of the item editor beside the popup: launcher items and snippets
 //! (ADR-043). Field rules live in `launcher::form`; this module only builds
 //! widgets and reports what was saved.
 
@@ -8,6 +8,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
+use super::launcher::CASCADE_OVERLAP;
 use crate::i18n::t;
 use crate::launcher::apps::{AppMeta, Category};
 use crate::launcher::form::{self, History};
@@ -49,7 +50,7 @@ pub struct EditorUi {
     /// The file chooser button of a path.
     pub browse: Option<gtk::Button>,
     /// The line with the keys, or why it is still open.
-    hint: gtk::Label,
+    pub hint: gtk::Label,
 }
 
 impl EditorUi {
@@ -90,20 +91,20 @@ fn buffer_text(buffer: &gtk::TextBuffer) -> String {
     buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string()
 }
 
-fn entry(key: &'static str, text: &str) -> adw::EntryRow {
+pub fn entry(key: &'static str, text: &str) -> adw::EntryRow {
     adw::EntryRow::builder().title(t(key)).text(text).build()
 }
 
 /// A choice shown inline (an expander with radio rows): a drop-down's
 /// popup would close at once inside the non-grabbing editor (ADR-040).
-struct Choice {
-    row: adw::ExpanderRow,
-    selected: Rc<Cell<u32>>,
+pub struct Choice {
+    pub row: adw::ExpanderRow,
+    pub selected: Rc<Cell<u32>>,
     buttons: Vec<gtk::CheckButton>,
 }
 
 impl Choice {
-    fn new(title: &str, labels: &[String], selected: u32) -> Self {
+    pub fn new(title: &str, labels: &[String], selected: u32) -> Self {
         let row = adw::ExpanderRow::builder()
             .title(title)
             .subtitle(labels.get(selected as usize).cloned().unwrap_or_default())
@@ -134,7 +135,7 @@ impl Choice {
         }
     }
 
-    fn connect_changed(&self, f: impl Fn(u32) + Clone + 'static) {
+    pub fn connect_changed(&self, f: impl Fn(u32) + Clone + 'static) {
         for b in &self.buttons {
             let (f, cell) = (f.clone(), self.selected.clone());
             b.connect_toggled(move |b| {
@@ -195,18 +196,18 @@ fn browse_button(
 }
 
 /// Fields of a launcher item editor and how to read them.
-struct Form {
-    rows: Vec<gtk::Widget>,
-    fields: Vec<(&'static str, gtk::Widget)>,
-    entries: Vec<adw::EntryRow>,
+pub struct Form {
+    pub rows: Vec<gtk::Widget>,
+    pub fields: Vec<(&'static str, gtk::Widget)>,
+    pub entries: Vec<adw::EntryRow>,
     choices: Vec<Choice>,
-    description: Option<&'static str>,
-    browse: Option<gtk::Button>,
+    pub description: Option<&'static str>,
+    pub browse: Option<gtk::Button>,
     read: Read,
 }
 
 impl Form {
-    fn new(read: Read) -> Self {
+    pub fn new(read: Read) -> Self {
         Self {
             rows: Vec::new(),
             fields: Vec::new(),
@@ -218,7 +219,7 @@ impl Form {
         }
     }
 
-    fn entry(&mut self, name: &'static str, entry: &adw::EntryRow) {
+    pub fn entry(&mut self, name: &'static str, entry: &adw::EntryRow) {
         self.rows.push(entry.clone().upcast());
         self.fields.push((name, entry.clone().upcast()));
         self.entries.push(entry.clone());
@@ -489,7 +490,7 @@ fn tr_dyn(key: &str) -> String {
     crate::i18n::tr(crate::i18n::language(), key)
 }
 
-fn save(read: &Read, on_event: &OnEvent) {
+pub fn save(read: &Read, on_event: &OnEvent) {
     if let Some(saved) = read() {
         on_event(EditorEvent::Save(saved));
     }
@@ -556,7 +557,7 @@ pub fn snippet_editor(
 /// Enter in an entry saves (Ctrl+Enter in a `multiline` editor), Esc
 /// cancels.
 #[allow(clippy::too_many_arguments)]
-fn panel(
+pub fn panel(
     parent: &impl IsA<gtk::Widget>,
     title: &str,
     content: &gtk::Box,
@@ -621,7 +622,7 @@ fn panel(
         .css_classes(["uti-cascade", "uti-editor"])
         .child(&body)
         .build();
-    popover.set_offset(-crate::ui::CASCADE_OVERLAP, 0);
+    popover.set_offset(-CASCADE_OVERLAP, 0);
     crate::desktop::keep_popover_above(&popover);
     popover.set_parent(parent);
 

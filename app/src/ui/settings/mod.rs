@@ -4,11 +4,13 @@
 //! (autostart, opening files and links) is handled here. Launcher items and
 //! snippets are edited in the popup (ADR-043).
 
-use std::path::{Path, PathBuf};
+mod apply;
+
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use gtk::{gio, glib};
+use gtk::glib;
 
 use crate::config::AppConfig;
 use crate::i18n::{tr, LANGUAGES};
@@ -19,12 +21,14 @@ use crate::state::menu::MenuItem;
 use crate::state::scrollbar::Scrollbar;
 use crate::state::settings::SettingsPage;
 use crate::sys::{autostart, update};
-use crate::ui;
+use crate::ui::main_window::menu;
+use crate::ui::notice;
+use crate::ui::open::{open_path, open_uri};
 
 /// `theme.size` values, in the order the settings window lists them.
-pub const SIZES: [&str; 3] = ["minimal", "normal", "wide"];
+const SIZES: [&str; 3] = ["minimal", "normal", "wide"];
 /// Clipboard history limit range and step.
-pub const HISTORY_LIMIT: (f64, f64, f64) = (10.0, 500.0, 10.0);
+const HISTORY_LIMIT: (f64, f64, f64) = (10.0, 500.0, 10.0);
 
 const GITHUB_URL: &str = "https://github.com/noppomario/uti";
 
@@ -51,10 +55,10 @@ pub enum Event {
     ResetLauncher,
 }
 
-type OnEvent = Rc<dyn Fn(Event)>;
+pub type OnEvent = Rc<dyn Fn(Event)>;
 
 /// Position of `value` in `options`, or 0 when absent.
-pub fn index_of(options: &[&str], value: &str) -> u32 {
+fn index_of(options: &[&str], value: &str) -> u32 {
     options.iter().position(|o| *o == value).unwrap_or(0) as u32
 }
 
@@ -71,11 +75,11 @@ pub fn new_window(app: &adw::Application) -> adw::ApplicationWindow {
 pub struct SettingsUi {
     pub window: adw::ApplicationWindow,
     sidebar: gtk::ListBox,
-    stack: gtk::Stack,
+    pub stack: gtk::Stack,
     /// Says why launcher.json cannot be edited.
     launcher_invalid: adw::ActionRow,
     reset_size: gtk::Button,
-    glass: adw::SwitchRow,
+    pub glass: adw::SwitchRow,
     /// Reports a change of `glass`.
     glass_changed: glib::SignalHandlerId,
     /// Subtitles of `glass` where it can be used and where not.
@@ -187,7 +191,7 @@ impl SettingsUi {
             "rows": rows,
             "focus": focus,
             "disabled": disabled,
-            "told": ui::told(&self.window),
+            "told": notice::told(&self.window),
             "dialog": self.window.visible_dialog().is_some(),
             "shortcuts": self.window.visible_dialog().is_some_and(|d| d.is::<adw::ShortcutsDialog>()),
         })
@@ -289,7 +293,7 @@ pub fn populate(
         }
         if let Err(e) = autostart::set_enabled(on) {
             eprintln!("Failed to update autostart: {e}");
-            ui::tell(&w, &failed);
+            notice::tell(&w, &failed);
             // Comes back here, with nothing left to do.
             row.set_active(!on);
         }
@@ -471,7 +475,7 @@ pub fn populate(
             ]);
             dialog.set_response_appearance("reset", adw::ResponseAppearance::Destructive);
             dialog.set_close_response("cancel");
-            crate::ui::focus_cancel(&dialog, &t("launcher.editor.cancel"));
+            notice::focus_cancel(&dialog, &t("launcher.editor.cancel"));
             let e = e.clone();
             dialog.connect_response(Some("reset"), move |_, _| e(Event::ResetLauncher));
             dialog.present(Some(&w));
@@ -490,7 +494,7 @@ pub fn populate(
             let dir = AppConfig::get_config_dir();
             if let Err(e) = std::fs::create_dir_all(&dir) {
                 eprintln!("Failed to create {}: {e}", dir.display());
-                ui::tell_failed(&w, "main.failed.save", &dir.display().to_string());
+                notice::tell_failed(&w, "main.failed.save", &dir.display().to_string());
                 return;
             }
             open_path(&w, &dir);
@@ -527,7 +531,7 @@ pub fn populate(
         &t("about.checkForUpdates.label"),
         None,
         "adw-external-link-symbolic",
-        move || crate::app::open_software_updates(&w),
+        move || crate::ui::open::open_software_updates(&w),
     ));
     let w = window.clone();
     about.add(&link_row(
@@ -585,7 +589,7 @@ pub fn populate(
     // The overlay stays, with what it tells, when the page is built again.
     match window.content().and_downcast::<adw::ToastOverlay>() {
         Some(overlay) => overlay.set_child(Some(&split)),
-        None => window.set_content(Some(&ui::toast_overlay(&split))),
+        None => window.set_content(Some(&notice::toast_overlay(&split))),
     }
 
     let ui = SettingsUi {
@@ -604,7 +608,7 @@ pub fn populate(
     ui
 }
 
-fn group(title: &str) -> adw::PreferencesGroup {
+pub fn group(title: &str) -> adw::PreferencesGroup {
     adw::PreferencesGroup::builder().title(title).build()
 }
 
@@ -631,8 +635,8 @@ fn link_row(
 
 /// The keys of the popup by where they work: what the popup does not show, not
 /// what anyone tries (Enter, Esc).
-fn shortcuts(lang: &str) -> adw::ShortcutsDialog {
-    let key_of = |item| ui::menu_action(item).1.unwrap_or_default();
+pub fn shortcuts(lang: &str) -> adw::ShortcutsDialog {
+    let key_of = |item| menu::menu_action(item).1.unwrap_or_default();
     let sections = [
         (
             "shortcuts.everywhere",
@@ -730,38 +734,12 @@ fn open_json(
                 .and_then(|()| crate::sys::fs::write_atomic(&path, default().as_bytes()));
             if let Err(e) = created {
                 eprintln!("Failed to create {}: {e}", path.display());
-                ui::tell_failed(&window, "main.failed.save", &path.display().to_string());
+                notice::tell_failed(&window, "main.failed.save", &path.display().to_string());
                 return;
             }
         }
         open_path(&window, &path);
     }
-}
-
-fn open_path(window: &adw::ApplicationWindow, path: &Path) {
-    let file = gio::File::for_path(path);
-    let shown = path.display().to_string();
-    if crate::sys::dry_open(&shown) {
-        return;
-    }
-    let w = window.clone();
-    gtk::FileLauncher::new(Some(&file)).launch(Some(window), None::<&gio::Cancellable>, move |r| {
-        if let Err(e) = r {
-            ui::not_opened(&w, &shown, &e);
-        }
-    });
-}
-
-fn open_uri(window: &adw::ApplicationWindow, uri: &'static str) {
-    if crate::sys::dry_open(uri) {
-        return;
-    }
-    let w = window.clone();
-    gtk::UriLauncher::new(uri).launch(Some(window), None::<&gio::Cancellable>, move |r| {
-        if let Err(e) = r {
-            ui::not_opened(&w, uri, &e);
-        }
-    });
 }
 
 #[cfg(test)]

@@ -187,9 +187,9 @@ fn options_of_the_configuration() {
 
 /// The shortcuts in the code, as the docs write them: `<Control>d` is `Ctrl+D`.
 fn shortcuts() -> Names {
-    let code = ["app", "settings", "ui"]
-        .map(|file| read(format!("app/src/{file}.rs")))
-        .concat();
+    let files = files();
+    let files = files.iter().filter(|file| file.starts_with("app/src/ui/"));
+    let code: String = files.map(read).collect();
     let key = regex(r"^(<(Control|Shift|Alt)>)+\w+$|^(F\d+|Delete|Menu)$");
     let literals = all(r#""([^"\n]*)""#, &code).into_iter().flat_map(str::split_whitespace);
     let keys = literals.filter(|word| key.is_match(word)).map(|word| {
